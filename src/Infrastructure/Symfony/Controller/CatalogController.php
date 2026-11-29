@@ -337,10 +337,10 @@ final readonly class CatalogController
         $tax      = $this->text($form, 'tax_rate');
         $rate     = $tax === null ? new TaxRate(0) : TaxRate::parse($tax);
         $errors   = [];
-        if ($price === null) {
-            $errors[MinorMoney::parse('0', $currency) === null ? 'currency' : 'unit_price'] = 'error.invalid';
+        if (!$price instanceof MinorMoney) {
+            $errors[MinorMoney::parse('0', $currency) instanceof MinorMoney ? 'unit_price' : 'currency'] = 'error.invalid';
         }
-        if ($rate === null) {
+        if (!$rate instanceof TaxRate) {
             $errors['tax_rate'] = 'error.invalid';
         }
         if ($errors !== []) {
@@ -377,7 +377,7 @@ final readonly class CatalogController
         $text = $this->text($form, 'quantity');
         if ($text !== null) {
             $quantity = Quantity::parse($text);
-            if ($quantity === null) {
+            if (!$quantity instanceof Quantity) {
                 $errors['quantity'] = 'error.invalid';
             }
             $fields[] = 'quantity';
@@ -386,8 +386,8 @@ final readonly class CatalogController
         if ($text !== null || !$adding) {
             $price    = MinorMoney::parse($text ?? '', $currency ?? '');
             $fields[] = 'unit_price';
-            if ($price === null) {
-                $errors[MinorMoney::parse('0', $currency ?? '') === null ? 'currency' : 'unit_price'] = 'error.invalid';
+            if (!$price instanceof MinorMoney) {
+                $errors[MinorMoney::parse('0', $currency ?? '') instanceof MinorMoney ? 'unit_price' : 'currency'] = 'error.invalid';
             }
         }
         $percent = $this->text($form, 'discount_percent');
@@ -396,14 +396,14 @@ final readonly class CatalogController
             $errors['discount_amount'] = 'error.discount_one';
         } elseif ($percent !== null) {
             $parsed = Discount::parsePercent($percent);
-            if ($parsed === null) {
+            if (!$parsed instanceof Discount) {
                 $errors['discount_percent'] = 'error.invalid';
             } else {
                 $discount = $parsed;
             }
         } elseif ($amount !== null) {
             $money = MinorMoney::parse($amount, $currency ?? '');
-            if ($money === null) {
+            if (!$money instanceof MinorMoney) {
                 $errors['discount_amount'] = 'error.invalid';
             } else {
                 $discount = Discount::amount($money->minor);
@@ -416,7 +416,7 @@ final readonly class CatalogController
         if ($text !== null || !$adding) {
             $rate     = $text === null ? new TaxRate(0) : TaxRate::parse($text);
             $fields[] = 'tax_rate';
-            if ($rate === null) {
+            if (!$rate instanceof TaxRate) {
                 $errors['tax_rate'] = 'error.invalid';
             }
         }

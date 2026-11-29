@@ -114,7 +114,7 @@ final readonly class HubSpotCatalogWriter
             $period  = $this->period($item);
             $price   = $item->value('price');
             $money   = $currency === null || $price === null || trim($price) === '' ? null : self::money($price, $currency);
-            if ($name === null || $period === false || ($price !== null && trim($price) !== '' && !$money instanceof MinorMoney) || ($money === null && !$product instanceof Product && $currency === null)) {
+            if ($name === null || $period === false || ($price !== null && trim($price) !== '' && !$money instanceof MinorMoney) || (!$money instanceof MinorMoney && !$product instanceof Product && $currency === null)) {
                 $rows[] = [RowOutcome::Invalid, null, 'import.hubspot.catalog_invalid', $hid, null];
 
                 continue;

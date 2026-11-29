@@ -118,7 +118,7 @@ final readonly class FunnelStatistics
                     $amounts ? array_values($values) : null,
                     $flowData !== null && $next !== null && $stage->kind === StageKind::Open && $reached > 0 ? round(($flowData['reached'][$next->id] ?? 0) / $reached, 4) : null,
                     $flowData['seconds'][$stage->id] ?? null,
-                    $recurring === null ? null : self::sorted($recurring[$stage->id] ?? []),
+                    $recurring === null ? null : $this->sorted($recurring[$stage->id] ?? []),
                 );
             }
 
@@ -198,7 +198,7 @@ final readonly class FunnelStatistics
      *
      * @return list<array{currency: string, mrr: string, arr: string}>
      */
-    private static function sorted(array $rows): array
+    private function sorted(array $rows): array
     {
         ksort($rows);
 

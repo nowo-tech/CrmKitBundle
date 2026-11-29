@@ -103,7 +103,7 @@ final readonly class MinorMoney
         $negative = $money->amount[0] === '-';
         $parsed   = self::parse($negative ? substr($money->amount, 1) : $money->amount, $money->currency);
 
-        return $parsed === null ? null : new self($negative ? -$parsed->minor : $parsed->minor, $money->currency);
+        return $parsed instanceof self ? new self($negative ? -$parsed->minor : $parsed->minor, $money->currency) : null;
     }
 
     /**

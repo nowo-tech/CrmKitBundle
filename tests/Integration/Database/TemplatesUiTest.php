@@ -31,7 +31,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+use Symfony\Component\Routing\RouterInterface;
 
+use function array_intersect_key;
 use function is_array;
 
 /**
@@ -41,6 +43,21 @@ use function is_array;
 final class TemplatesUiTest extends TemplatesTestCase
 {
     private const DIALOG = ['HTTP_X_NOWO_DIALOG' => '1'];
+
+    public function testWriteEmailCarriesTheRecordTypeAsARouteParameter(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada    = $this->contact('Ada', 'Lovelace', 'ada@example.test');
+        $router = $this->kernel->getContainer()->get('router');
+        self::assertInstanceOf(RouterInterface::class, $router);
+        // 0.14.0 (Beacon request 2026-11-28): the same URL, with `type` among the route's parameters.
+        self::assertSame('/crm/contacts/' . $ada . '/write-email', $router->generate('nowo_crm_kit_mail_write', ['id' => $ada]));
+        self::assertSame('/crm/contacts/' . $ada . '/write-email', $router->generate('nowo_crm_kit_mail_write', ['type' => 'contacts', 'id' => $ada]));
+        self::assertSame(['type' => 'contacts', 'id' => $ada], array_intersect_key($router->match('/crm/contacts/' . $ada . '/write-email'), ['type' => 1, 'id' => 1]));
+        self::assertSame(404, $this->httpStatus('GET', '/crm/companies/' . $ada . '/write-email'));
+        self::assertSame(200, $this->httpStatus('GET', '/crm/contacts/' . $ada . '/write-email'));
+    }
 
     public function testTheTemplatesPageCreatesEditsAndDeletes(): void
     {

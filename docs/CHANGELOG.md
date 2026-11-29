@@ -66,6 +66,15 @@ deal amount from line items, MRR / ARR, HubSpot products and line items). No BC 
 - `CrmDealBatchLookupInterface::companiesOfDeals()` (Beacon specs 250 / 251): the active company of each of a tenant's
   deals in one query per 500 deals, for host roll-ups (system API, implemented by the `CrmBatchLookup` service).
 
+### Fixed
+
+- Activities: the edit dialog of an activity someone else logged is refused (403) on GET and POST for a person with
+  `edit` only, as its save already was (`manage` is needed for someone else's activity); the author and managers open
+  it as before (Beacon request 2026-11-28).
+- *Write e-mail*: the route `nowo_crm_kit_mail_write` has the record type as a route parameter
+  (`/{ui.path}/{type}/{id}/write-email`, `type` only `contacts` and its default), so a breadcrumb can name the contact's
+  page as parent; the generated URL is unchanged and `['id' => …]` still generates it (Beacon request 2026-11-28).
+
 ### Changed
 
 - `CrmMetadataListener` compares `sku` columns exactly (binary collation on MySQL / MariaDB), as ids and keys.

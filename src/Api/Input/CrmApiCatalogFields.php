@@ -52,7 +52,7 @@ final class CrmApiCatalogFields
             return null;
         }
 
-        return is_string($currency) && MinorMoney::parse('0', $currency) !== null ? $currency : throw CrmApiRefusal::malformed('currency');
+        return is_string($currency) && MinorMoney::parse('0', $currency) instanceof MinorMoney ? $currency : throw CrmApiRefusal::malformed('currency');
     }
 
     /**
@@ -104,7 +104,7 @@ final class CrmApiCatalogFields
         }
         $money = is_string($amount) ? MinorMoney::parse($amount, $currency) : null;
 
-        return $money === null ? throw CrmApiRefusal::malformed('discount_amount') : Discount::amount($money->minor);
+        return $money instanceof MinorMoney ? Discount::amount($money->minor) : throw CrmApiRefusal::malformed('discount_amount');
     }
 
     /**

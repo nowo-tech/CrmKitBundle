@@ -82,7 +82,7 @@ final class CatalogValuesTest extends TestCase
         self::assertTrue(Sku::isValid('A B'));
         self::assertFalse(Sku::isValid("A\tB"));
         self::assertFalse(Sku::isValid(str_repeat('x', 65)));
-        foreach ([static fn () => new TaxRate(-1), static fn () => new Quantity(0), static fn () => Discount::of(1, 1), static fn () => Discount::percent(10001), static fn () => Discount::amount(-1), static fn () => new Sku('')] as $bad) {
+        foreach ([static fn (): TaxRate => new TaxRate(-1), static fn (): Quantity => new Quantity(0), static fn (): Discount => Discount::of(1, 1), static fn (): Discount => Discount::percent(10001), static fn (): Discount => Discount::amount(-1), static fn (): Sku => new Sku('')] as $bad) {
             try {
                 $bad();
                 self::fail('accepted');

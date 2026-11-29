@@ -36,10 +36,10 @@ final class ApiCatalogInputTest extends TestCase
             CrmApiCode::INPUT_MISSING   => [['name' => 'X'], ['name' => 'X', 'unit_price' => '1'], ['unit_price' => '1', 'currency' => 'EUR']],
         ] as $code => $cases) {
             foreach ($cases as $data) {
-                $this->refused($code, static fn () => CrmApiProductDraft::fromArray($data));
+                $this->refused($code, static fn (): CrmApiProductDraft => CrmApiProductDraft::fromArray($data));
             }
         }
-        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn () => new CrmApiProductQuery(str_repeat('x', 101)));
+        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiProductQuery => new CrmApiProductQuery(str_repeat('x', 101)));
     }
 
     public function testLineItemInputs(): void
@@ -64,11 +64,11 @@ final class ApiCatalogInputTest extends TestCase
             ['quantity' => '0'],
             ['product_id' => 'nope'],
         ] as $data) {
-            $this->refused(CrmApiCode::INPUT_MALFORMED, static fn () => CrmApiLineItemDraft::fromArray($data));
+            $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiLineItemDraft => CrmApiLineItemDraft::fromArray($data));
         }
-        $this->refused(CrmApiCode::INPUT_MISSING, static fn () => CrmApiLineItemDraft::fromArray(['discount_amount' => '1']));
-        $this->refused(CrmApiCode::INPUT_MISSING, static fn () => CrmApiLineItemChanges::fromArray(['unit_price' => '1']));
-        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn () => CrmApiLineItemChanges::fromArray(['other' => 1]));
+        $this->refused(CrmApiCode::INPUT_MISSING, static fn (): CrmApiLineItemDraft => CrmApiLineItemDraft::fromArray(['discount_amount' => '1']));
+        $this->refused(CrmApiCode::INPUT_MISSING, static fn (): CrmApiLineItemChanges => CrmApiLineItemChanges::fromArray(['unit_price' => '1']));
+        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiLineItemChanges => CrmApiLineItemChanges::fromArray(['other' => 1]));
     }
 
     private function refused(string $code, callable $call): void

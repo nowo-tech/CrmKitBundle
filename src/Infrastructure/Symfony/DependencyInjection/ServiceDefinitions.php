@@ -719,7 +719,7 @@ final class ServiceDefinitions
         $p = self::P;
         $s->set($p . 'activity_dialogs', PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid(), true, PipelineDialogs::ACTIVITY_DIALOG]);
         $s->set(ActivityRecordBlock::class)->args([service(UiSupport::class), service(ActivityFeedInterface::class), service(CrmAccess::class), service(CrmReaderInterface::class), service($p . 'activity_dialogs'), service('request_stack'), $mentions ? service(Mentions::class) : null, $mentions, $templates]);
-        $s->set(ActivityController::class)->args([service(UiSupport::class), service(EngagementServiceInterface::class), service(ActivityFeedInterface::class), service(PinnedNotesInterface::class), service(CrmReaderInterface::class), service($p . 'activity_dialogs'), param($p . 'activities.call_outcomes'), $mentions ? service(MentionDirectoryInterface::class) : null])->public()->tag('controller.service_arguments');
+        $s->set(ActivityController::class)->args([service(UiSupport::class), service(EngagementServiceInterface::class), service(ActivityFeedInterface::class), service(PinnedNotesInterface::class), service(CrmReaderInterface::class), service($p . 'activity_dialogs'), param($p . 'activities.call_outcomes'), $mentions ? service(MentionDirectoryInterface::class) : null, service(CrmAccess::class)])->public()->tag('controller.service_arguments');
         foreach ([EngagementType::class, FeedFilterType::class] as $type) {
             $s->set($type)->tag('form.type');
         }

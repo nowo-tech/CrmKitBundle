@@ -65,6 +65,28 @@ final class ActivitiesUiTest extends CrmTestCase
         parent::boot($merged);
     }
 
+    public function testSomeoneElsesActivityOpensForItsAuthorAndManagersOnly(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada  = $this->contact();
+        $call = $this->engagements()->log(SubjectType::Contact, $ada, new EngagementInput(ActivityKind::Call, new DateTimeImmutable('2026-11-20 10:00:00'), 'Intro', null, ActivityDirection::Out));
+        // 0.14.0 (Beacon request 2026-11-28): `edit` only, not the author: the dialog is refused on GET and on POST.
+        $this->actAs('bob', 'view', 'edit');
+        self::assertSame(403, $this->httpStatus('GET', '/crm/activities/' . $call . '/edit'));
+        $this->client->request('GET', '/crm/activities/' . $call . '/edit', [], [], self::DIALOG);
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+        $this->client->request('POST', '/crm/activities/' . $call . '/edit', ['crm_activity' => ['title' => 'Hijacked']]);
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+        self::assertSame('Intro', $this->text('SELECT title FROM nowo_crm_engagement WHERE id = ?', [$call]));
+        self::assertCount(0, $this->client->request('GET', '/crm/contacts/' . $ada)->filter('a[href="/crm/activities/' . $call . '/edit"]'), 'no Edit on the record page');
+        // The author and a manager open it.
+        $this->admin();
+        self::assertSame(200, $this->httpStatus('GET', '/crm/activities/' . $call . '/edit'));
+        $this->actAs('mia', 'view', 'edit', 'manage');
+        self::assertSame(200, $this->httpStatus('GET', '/crm/activities/' . $call . '/edit'));
+    }
+
     public function testTheRecordPageOpensTheLogDialogsOnDemand(): void
     {
         $this->boot();

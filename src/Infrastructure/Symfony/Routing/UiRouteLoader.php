@@ -201,7 +201,9 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'template_new', $base . '/templates/new/{kind}', $c . 'create', ['GET', 'POST'], ['kind' => 'template|snippet']);
         $this->add($routes, 'template_edit', $base . '/templates/{id}', $c . 'edit', ['GET', 'POST'], $id);
         $this->add($routes, 'template_delete', $base . '/templates/{id}/delete', $c . 'delete', ['POST'], $id);
-        $this->add($routes, 'mail_write', $base . '/contacts/{id}/write-email', $c . 'write', ['GET', 'POST'], $id);
+        // 0.14.0 (Beacon request 2026-11-28): `type` is a route parameter (only `contacts`, its default), so a breadcrumb can
+        // name the contact's page as parent; the generated URL does not change.
+        $this->add($routes, 'mail_write', $base . '/{type}/{id}/write-email', $c . 'write', ['GET', 'POST'], ['type' => SubjectType::Contact->segment()] + $id, defaults: ['type' => SubjectType::Contact->segment()]);
     }
 
     /**
@@ -209,10 +211,11 @@ final class UiRouteLoader extends Loader
      *
      * @param list<string> $methods
      * @param array<string, string> $requirements
+     * @param array<string, string> $defaults extra route defaults (0.14.0)
      */
-    private function add(RouteCollection $routes, string $name, string $path, string $controller, array $methods, array $requirements = [], bool $hidden = false): void
+    private function add(RouteCollection $routes, string $name, string $path, string $controller, array $methods, array $requirements = [], bool $hidden = false, array $defaults = []): void
     {
-        $defaults = ['_controller' => $controller, self::ROUTE_ATTRIBUTE => true];
+        $defaults = ['_controller' => $controller, self::ROUTE_ATTRIBUTE => true] + $defaults;
         if ($hidden) {
             $defaults[self::HIDDEN_ATTRIBUTE] = true;
         }

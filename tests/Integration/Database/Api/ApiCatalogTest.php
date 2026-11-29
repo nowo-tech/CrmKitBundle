@@ -40,7 +40,7 @@ final class ApiCatalogTest extends ApiTestCase
         $manager = $this->principal(CrmApiLevel::Manage);
         $made    = $ops->create($manager, $this->acme(), $this->key('p1'), CrmApiProductDraft::fromArray(['name' => 'Seat', 'sku' => 'S-1', 'unit_price' => '12.50', 'currency' => 'EUR', 'tax_rate' => '21', 'recurring_period' => 'monthly']));
         self::assertSame(201, $made->status);
-        $product = self::facts($made->result);
+        $product = $this->facts($made->result);
         self::assertSame(['amount' => '12.50', 'currency' => 'EUR'], $product['unit_price'] ?? null);
         $id = $product['id'] ?? null;
         self::assertIsString($id);
@@ -48,11 +48,11 @@ final class ApiCatalogTest extends ApiTestCase
         // An edit level cannot manage the catalogue; no amounts tick, no price.
         $this->refused(CrmApiCode::TOKEN, fn () => $ops->create($this->principal(), $this->acme(), $this->key(), CrmApiProductDraft::fromArray(['name' => 'X', 'unit_price' => '1', 'currency' => 'EUR'])));
         self::assertNull($ops->get($this->principal(amounts: false), $this->acme(), new RecordId($id))->jsonSerialize()['unit_price'] ?? null);
-        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn () => CrmApiProductDraft::fromArray(['name' => 'X', 'unit_price' => '1.234', 'currency' => 'EUR']));
-        $this->refused(CrmApiCode::INPUT_MISSING, static fn () => CrmApiProductDraft::fromArray(['name' => 'X', 'unit_price' => '1']));
+        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiProductDraft => CrmApiProductDraft::fromArray(['name' => 'X', 'unit_price' => '1.234', 'currency' => 'EUR']));
+        $this->refused(CrmApiCode::INPUT_MISSING, static fn (): CrmApiProductDraft => CrmApiProductDraft::fromArray(['name' => 'X', 'unit_price' => '1']));
         $this->refused(CrmApiCode::INPUT_REFUSED, fn () => $ops->create($manager, $this->acme(), $this->key(), CrmApiProductDraft::fromArray(['name' => 'Y', 'sku' => 'S-1', 'unit_price' => '1', 'currency' => 'EUR'])));
         $updated = $ops->update($manager, $this->acme(), $this->key(), new RecordId($id), new RecordVersion(1), CrmApiProductChanges::fromArray(['unit_price' => '15', 'currency' => 'EUR']));
-        self::assertSame(2, self::facts($updated->result)['version'] ?? null);
+        self::assertSame(2, $this->facts($updated->result)['version'] ?? null);
         $stale = $this->refused(CrmApiCode::STALE, fn () => $ops->update($manager, $this->acme(), $this->key(), new RecordId($id), new RecordVersion(1), CrmApiProductChanges::fromArray(['name' => 'Z'])));
         self::assertSame(2, $stale->extra['current_version'] ?? null);
         $page = $ops->search($this->principal(), $this->acme(), new CrmApiProductQuery('seat', false, new CrmApiPageRequest(null, 1)));
@@ -61,7 +61,7 @@ final class ApiCatalogTest extends ApiTestCase
         $funnel = $this->service(FunnelService::class)->create(FunnelKind::Deal, null, 'Sales');
         $deal   = $this->service(DealService::class)->create(new DealInput('D', $funnel, null, $this->company('Acme')));
         $added  = $ops->add($this->principal(), $this->acme(), $this->key('l1'), new RecordId($deal), CrmApiLineItemDraft::fromArray(['product_id' => $id, 'quantity' => '2', 'discount_amount' => '5', 'currency' => 'EUR']));
-        $items  = self::facts($added->result);
+        $items  = $this->facts($added->result);
         self::assertSame(['amount' => '25.00', 'currency' => 'EUR'], $items['total'] ?? null);
         self::assertSame(['amount' => '25.00', 'currency' => 'EUR'], $items['mrr'] ?? null);
         $line   = is_array($items['items'] ?? null) && is_array($items['items'][0] ?? null) ? $items['items'][0] : [];
@@ -70,14 +70,14 @@ final class ApiCatalogTest extends ApiTestCase
         $this->refused(CrmApiCode::INPUT_REFUSED, fn () => $ops->add($this->principal(), $this->acme(), $this->key(), new RecordId($deal), CrmApiLineItemDraft::fromArray(['name' => 'X', 'unit_price' => '1', 'currency' => 'USD'])));
         $this->refused(CrmApiCode::TOKEN, fn () => $ops->add($this->principal(amounts: false), $this->acme(), $this->key(), new RecordId($deal), CrmApiLineItemDraft::fromArray(['name' => 'X', 'unit_price' => '1', 'currency' => 'EUR'])));
         $changed = $ops->updateLine($this->principal(), $this->acme(), $this->key(), new RecordId($deal), new RecordId($lineId), new RecordVersion(1), CrmApiLineItemChanges::fromArray(['discount_percent' => '50']));
-        self::assertSame(['amount' => '15.00', 'currency' => 'EUR'], self::facts($changed->result)['total'] ?? null);
+        self::assertSame(['amount' => '15.00', 'currency' => 'EUR'], $this->facts($changed->result)['total'] ?? null);
         $this->refused(CrmApiCode::STALE, fn () => $ops->updateLine($this->principal(), $this->acme(), $this->key(), new RecordId($deal), new RecordId($lineId), new RecordVersion(1), CrmApiLineItemChanges::fromArray(['name' => 'Q'])));
         $hidden = $ops->lineItems($this->principal(amounts: false), $this->acme(), new RecordId($deal))->jsonSerialize();
         self::assertTrue($hidden['amounts_hidden'] ?? false);
         self::assertNull($hidden['total'] ?? null);
         $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->remove($this->principal(), $this->acme(), $this->key(), new RecordId($deal), new RecordId($id), null));
         $removed = $ops->remove($this->principal(), $this->acme(), $this->key(), new RecordId($deal), new RecordId($lineId), new RecordVersion(2));
-        self::assertSame([], self::facts($removed->result)['items'] ?? null);
+        self::assertSame([], $this->facts($removed->result)['items'] ?? null);
     }
 
     public function testTheJsonRoutesAndTheSwitch(): void
@@ -126,7 +126,7 @@ final class ApiCatalogTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private static function facts(JsonSerializable $result): array
+    private function facts(JsonSerializable $result): array
     {
         $data = $result->jsonSerialize();
         self::assertIsArray($data);

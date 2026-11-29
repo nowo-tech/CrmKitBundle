@@ -51,6 +51,10 @@ Planned as **0.14.0** (Beacon spec 254, C-1 product catalogue and line items). N
   gains `catalog()` and `currency()`.
 - `sku` columns are compared exactly (binary collation on MySQL / MariaDB): only the new `crm_product` /
   `crm_line_item` have one.
+- Activities: a person with `edit` but not `manage` now gets 403 on the edit dialog of someone else's activity (the save
+  was already refused); a host test that opened it expects the refusal now.
+- `nowo_crm_kit_mail_write` is `/{ui.path}/{type}/{id}/write-email` with `type: contacts` (requirement and default):
+  the URL is the same; `_route_params` now hold `type` (a breadcrumb can parent it on `nowo_crm_kit_show`).
 
 ### Product catalogue and line items (0.14.0, opt-in)
 

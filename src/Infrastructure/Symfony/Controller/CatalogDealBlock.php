@@ -44,12 +44,12 @@ final readonly class CatalogDealBlock
         foreach ($items->items as $item) {
             $rows[] = [
                 'item'     => $item,
-                'price'    => self::money($item->unitPrice),
-                'net'      => self::money($item->net),
-                'tax'      => self::money($item->tax),
+                'price'    => $this->money($item->unitPrice),
+                'net'      => $this->money($item->net),
+                'tax'      => $this->money($item->tax),
                 'discount' => match (true) {
                     $item->discount?->percentE2 !== null && $item->discount->percentE2 > 0 => $item->discount->percentText() . ' %',
-                    $item->discount?->minor !== null && $item->discount->minor > 0         => self::money(new MinorMoney($item->discount->minor, $item->currency)),
+                    $item->discount?->minor !== null && $item->discount->minor > 0         => $this->money(new MinorMoney($item->discount->minor, $item->currency)),
                     default                                                                => null,
                 },
                 'actions' => $writes ? $this->actions($item, $token) : [],
@@ -59,10 +59,10 @@ final readonly class CatalogDealBlock
         return [
             'items'      => $items,
             'rows'       => $rows,
-            'total'      => self::money($items->total),
-            'tax'        => self::money($items->tax),
-            'mrr'        => self::money($items->mrr),
-            'arr'        => self::money($items->arr),
+            'total'      => $this->money($items->total),
+            'tax'        => $this->money($items->tax),
+            'mrr'        => $this->money($items->mrr),
+            'arr'        => $this->money($items->arr),
             'add'        => $writes ? $this->dialogs->opener('create', 'line_item.add', 'nowo_crm_kit_line_item_new', ['id' => $dealId], 'crm-line-item-new', 'secondary') : null,
             'crm_dialog' => $writes ? $this->dialogs->shell('line_item.add') : null,
         ];
@@ -102,7 +102,7 @@ final readonly class CatalogDealBlock
     /**
      * An amount as a page shows it, or null.
      */
-    private static function money(?MinorMoney $money): ?string
+    private function money(?MinorMoney $money): ?string
     {
         return $money instanceof MinorMoney ? $money->decimal() . ' ' . $money->currency : null;
     }

@@ -21,6 +21,8 @@ use Nowo\CrmKitBundle\Domain\Enum\ImportStatus;
 use Nowo\CrmKitBundle\Domain\Enum\RecurringPeriod;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
+use Nowo\CrmKitBundle\Domain\Read\Catalog\LineItemView;
+use Nowo\CrmKitBundle\Domain\Read\Catalog\ProductView;
 use Nowo\CrmKitBundle\Domain\Read\ImportView;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotImportScope;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotMapping;
@@ -80,16 +82,16 @@ final class HubSpotCatalogTest extends HubSpotTestCase
         $done = $this->finish($this->catalog());
         self::assertSame(['created' => 4, 'updated' => 0, 'duplicate' => 1, 'invalid' => 6, 'limit' => 0], $done->counts);
         $products = $this->service(ProductReader::class)->products()->products;
-        self::assertSame(['Copy', 'Seat'], array_map(static fn ($p) => $p->name, $products));
-        self::assertSame([null, 'SEAT'], array_map(static fn ($p) => $p->sku, $products));
+        self::assertSame(['Copy', 'Seat'], array_map(static fn (ProductView $p): string => $p->name, $products));
+        self::assertSame([null, 'SEAT'], array_map(static fn (ProductView $p): ?string => $p->sku, $products));
         self::assertSame('12.35', $products[1]->unitPrice?->decimal(), 'rounded half up to cents');
         self::assertSame('A seat', $products[1]->description);
         self::assertSame(RecurringPeriod::Monthly, $products[1]->recurringPeriod);
         $items = $this->service(LineItemReader::class)->items($deal);
-        self::assertSame(['Seat', 'Setup'], array_map(static fn ($i) => $i->name, $items->items));
+        self::assertSame(['Seat', 'Setup'], array_map(static fn (LineItemView $i): string => $i->name, $items->items));
         self::assertSame($products[1]->id, $items->items[0]->productId);
         self::assertSame('SEAT', $items->items[0]->sku);
-        self::assertSame(['33.34', '90.00'], array_map(static fn ($i) => $i->net?->decimal(), $items->items));
+        self::assertSame(['33.34', '90.00'], array_map(static fn (LineItemView $i): ?string => $i->net?->decimal(), $items->items));
         self::assertSame('123.34', $items->total?->decimal());
         self::assertSame('33.34', $items->mrr?->decimal());
         self::assertEquals(new Money('123.34', 'EUR'), $this->service(DealReader::class)->deal($deal)->amount, 'the funnel takes the amount from the lines');
@@ -189,13 +191,13 @@ final class HubSpotCatalogTest extends HubSpotTestCase
     {
         $fake = $this->hubspot(['pipeline' => ['enabled' => true]]);
         $this->connect($fake);
-        $this->refused(fn () => $this->hubImports()->start(new HubSpotImportScope([], [], [], [HubSpotCatalog::Product])), 'catalog');
+        $this->refused(fn (): string => $this->hubImports()->start(new HubSpotImportScope([], [], [], [HubSpotCatalog::Product])), 'catalog');
 
         $fake = $this->hubspot(self::ON);
         $this->connect($fake);
-        $this->expectThrows(AccessDeniedException::class, fn () => $this->hubImports()->start(new HubSpotImportScope([], [], [], [HubSpotCatalog::Product])));
+        $this->expectThrows(AccessDeniedException::class, fn (): string => $this->hubImports()->start(new HubSpotImportScope([], [], [], [HubSpotCatalog::Product])));
         $this->ctx()->grant('acme', 'ana', 'amounts_view');
-        $this->refused(fn () => $this->hubImports()->start(new HubSpotImportScope([], [], [], [HubSpotCatalog::LineItem])), 'objects');
+        $this->refused(fn (): string => $this->hubImports()->start(new HubSpotImportScope([], [], [], [HubSpotCatalog::LineItem])), 'objects');
         $fake         = $this->hubspot(self::ON);
         $fake->scopes = [...FakeHubSpot::REQUIRED, 'crm.objects.line_items.read'];
         $this->connect($fake);

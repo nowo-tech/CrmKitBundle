@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Controller;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Nowo\CrmKitBundle\Application\CrmAccess;
 use Nowo\CrmKitBundle\Application\Engagement\IcsWriter;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
@@ -74,6 +75,7 @@ final readonly class ActivityController
         private PipelineDialogs $dialogs,
         private array $callOutcomes = [],
         private ?MentionDirectoryInterface $mentions = null,
+        private ?CrmAccess $access = null,
     ) {
     }
 
@@ -124,6 +126,11 @@ final readonly class ActivityController
                 return $this->ui->toRecord($subject, $view->mergedIntoId ?? $view->id);
             }
             $this->ui->requireOn(CrmPermission::Edit, $view);
+            // 0.14.0 (Beacon request 2026-11-28): someone else's activity needs `manage`, as its save does
+            // (EngagementService::changeable()), so the dialog of an action the person cannot take never opens.
+            if ($this->access instanceof CrmAccess && $engagement->authorId !== $this->access->base()->actor->value) {
+                $this->ui->requireOn(CrmPermission::Manage, $view);
+            }
             $form = $this->form($engagement->kind, $view, $this->values($engagement), $engagement->attendees === [] ? [] : $this->attendeeChoices($engagement), true);
             $form->handleRequest($request);
             $status = $request->isMethod('POST') ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK;

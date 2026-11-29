@@ -610,6 +610,7 @@ error:
     line_items_limit: 'Eine Verkaufschance kann höchstens 200 Positionen enthalten.'
     amount_from_items: 'Der Betrag dieser Verkaufschance stammt aus ihren Positionen: Ändern Sie stattdessen die Positionen.'
     hubspot_catalog_off: 'Der Katalog ist ausgeschaltet.'
+    discount_currency_changed: 'Die Währung hat sich geändert: Geben Sie den Rabatt in der neuen Währung erneut an.'
 role:
     customer: 'Kunde'
     supplier: 'Lieferant'

@@ -610,6 +610,7 @@ error:
     line_items_limit: 'A deal holds at most 200 line items.'
     amount_from_items: 'This deal takes its amount from its line items: change the line items instead.'
     hubspot_catalog_off: 'The catalogue is switched off.'
+    discount_currency_changed: 'The currency changed: give the discount again in the new currency.'
 role:
     customer: 'Customer'
     supplier: 'Supplier'

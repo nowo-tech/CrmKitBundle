@@ -610,6 +610,7 @@ error:
     line_items_limit: 'Een deal bevat maximaal 200 regels.'
     amount_from_items: 'Het bedrag van deze deal komt uit de regels: wijzig in plaats daarvan de regels.'
     hubspot_catalog_off: 'De catalogus staat uit.'
+    discount_currency_changed: 'De valuta is gewijzigd: geef de korting opnieuw op in de nieuwe valuta.'
 role:
     customer: 'Klant'
     supplier: 'Leverancier'

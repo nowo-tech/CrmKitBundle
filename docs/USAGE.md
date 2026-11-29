@@ -1388,7 +1388,7 @@ MRR is that sum rounded once, its ARR twelve times the sum: a yearly line of 100
 They are on `DealView::$mrr` / `$arr` and per stage in `FunnelStatistics::stats()` (`StageStats::$recurring`).
 
 **Deal amount from line items.** `FunnelAmountService::set($funnelId, true)` (`manage`) makes every deal of the funnel
-with lines take their net total as its amount, at once and on every line change; `DealService::update()` then refuses
+with lines take their net total as its amount, right after the switch (in units of 200 deals) and on every line change; `DealService::update()` then refuses
 a typed amount (`error.amount_from_items`) while the deal has lines. Removing the last line leaves the amount as it was
 (typed from then on). Off again, amounts are typed.
 

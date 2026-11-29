@@ -610,6 +610,7 @@ error:
     line_items_limit: 'Una oportunidad admite como máximo 200 líneas.'
     amount_from_items: 'El importe de esta oportunidad se toma de sus líneas: cambia las líneas en su lugar.'
     hubspot_catalog_off: 'El catálogo está desactivado.'
+    discount_currency_changed: 'La moneda ha cambiado: vuelve a indicar el descuento en la nueva moneda.'
 role:
     customer: 'Cliente'
     supplier: 'Proveedor'

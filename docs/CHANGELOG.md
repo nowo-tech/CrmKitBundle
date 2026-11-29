@@ -46,10 +46,12 @@ deal amount from line items, MRR / ARR, HubSpot products and line items). No BC 
   `NowoCrmKitBundleCatalog`).
 - **Line items on deals** (`LineItemService`, `LineItemReader`): a catalogue product or a free line with its own
   snapshot of name, SKU, unit price, currency, tax rate and period, a quantity and a discount (percent or amount); the
-  net is computed in minor units, rounded half up; one currency per deal, at most 200 lines. Every line write locks the
-  deal `FOR UPDATE`, compares the line's version and rewrites the deal's totals. A purged deal takes its lines with it.
+  net is computed in minor units, rounded half up; one currency per deal, at most 200 lines; the deal's net total, MRR
+  and ARR each stay within 99 999 999 999 999 minor units (a line passing one is refused), and a line that changes
+  currency needs its amount discount again. Every line write locks the deal `FOR UPDATE`, compares the line's version
+  and rewrites the deal's totals; reads never fail on a stored or summed amount beyond the bound. A purged deal takes its lines with it.
 - **Deal amount from line items**: a deal funnel option (`FunnelAmountService`, the funnel page's switch); switched on,
-  every deal of the funnel with lines takes their net total as its amount, and a typed amount is refused
+  every deal of the funnel with lines takes their net total as its amount (in units of 200 deals), and a typed amount is refused
   (`error.amount_from_items`) while the deal has lines.
 - **MRR / ARR**: `DealView::$mrr` / `$arr` (pages, API `deal.get` / `deal.search` as `recurring`), and per stage and
   currency in the funnel statistics (`StageStats::$recurring`, the statistics page, the CSV columns `mrr` / `arr`, API

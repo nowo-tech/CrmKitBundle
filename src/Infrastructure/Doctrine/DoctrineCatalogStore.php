@@ -167,13 +167,16 @@ final readonly class DoctrineCatalogStore implements CatalogStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function dealsWithItems(TenantRef $tenant, string $funnelId): array
+    public function dealsWithItems(TenantRef $tenant, string $funnelId, ?string $afterId, int $limit): array
     {
-        $em   = $this->em();
-        $rows = $em->getConnection()->fetchAllAssociative(
-            'SELECT d.id AS id, d.tenant_id AS tenant FROM ' . $this->table(Deal::class) . ' d INNER JOIN ' . $this->table(DealTotals::class) . ' t ON t.id = d.id AND t.tenant_id = d.tenant_id'
-            . ' WHERE d.tenant_id = ? AND d.funnel_id = ? AND d.status <> ? AND t.item_count > 0 ORDER BY d.id',
-            [$tenant->value, $funnelId, DealStatus::Trashed->value],
+        $connection = $this->em()->getConnection();
+        $rows       = $connection->fetchAllAssociative(
+            $connection->getDatabasePlatform()->modifyLimitQuery(
+                'SELECT d.id AS id, d.tenant_id AS tenant FROM ' . $this->table(Deal::class) . ' d INNER JOIN ' . $this->table(DealTotals::class) . ' t ON t.id = d.id AND t.tenant_id = d.tenant_id'
+                . ' WHERE d.tenant_id = ? AND d.funnel_id = ? AND d.status <> ? AND t.item_count > 0 AND d.id > ? ORDER BY d.id',
+                $limit,
+            ),
+            [$tenant->value, $funnelId, DealStatus::Trashed->value, $afterId ?? ''],
         );
         $ids = [];
         foreach ($rows as $row) {

@@ -11,6 +11,7 @@ use Nowo\CrmKitBundle\Application\RecordValidator;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
+use Nowo\CrmKitBundle\Domain\Enum\RecurringPeriod;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
@@ -27,6 +28,7 @@ use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\TaxRate;
 
 use function array_filter;
+use function array_map;
 use function array_values;
 use function count;
 use function implode;
@@ -96,7 +98,7 @@ final readonly class LineItemService
             $discount = $input->has('discount') && $input->discount instanceof Discount ? $input->discount : Discount::none();
             $rate     = $input->has('tax_rate') ? ($input->taxRate ?? new TaxRate(0)) : ($product?->getTaxRate() ?? new TaxRate(0));
             $period   = $input->has('recurring_period') ? $input->recurringPeriod : $product?->getRecurringPeriod();
-            $net      = $this->net($items, null, $quantity, $price, $discount, $input->discountCurrency);
+            $net      = $this->net($items, null, $quantity, $price, $discount, $period, $input->discountCurrency);
             $position = 0;
             foreach ($items as $item) {
                 $position = max($position, $item->getPosition() + 1);
@@ -136,8 +138,12 @@ final readonly class LineItemService
             $discount = $input->has('discount') ? ($input->discount ?? Discount::none()) : $line->getDiscount();
             $rate     = $input->has('tax_rate') ? ($input->taxRate ?? new TaxRate(0)) : $line->getTaxRate();
             $period   = $input->has('recurring_period') ? $input->recurringPeriod : $line->getRecurringPeriod();
-            $net      = $this->net($items, $line, $quantity, $price, $discount, $input->discountCurrency);
-            $changed  = $name !== $line->getName() || $quantity->e4 !== $line->getQuantity()->e4 || !$price->equals($line->getUnitPrice())
+            if (!$input->has('discount') && ($discount->minor ?? 0) > 0 && $price->currency !== $line->getCurrency()) {
+                // Audit ZEJ-CRM-I1: an amount discount is in the line's currency; a new currency needs it given again.
+                throw InvalidInputException::field('discount', 'error.discount_currency_changed');
+            }
+            $net     = $this->net($items, $line, $quantity, $price, $discount, $period, $input->discountCurrency);
+            $changed = $name !== $line->getName() || $quantity->e4 !== $line->getQuantity()->e4 || !$price->equals($line->getUnitPrice())
                 || $discount->percentE2 !== $line->getDiscount()->percentE2 || $discount->minor !== $line->getDiscount()->minor
                 || $rate->e4 !== $line->getTaxRate()->e4 || $period !== $line->getRecurringPeriod();
             if (!$changed) {
@@ -236,7 +242,7 @@ final readonly class LineItemService
      *
      * @throws InvalidInputException
      */
-    private function net(array $items, ?LineItem $self, Quantity $quantity, MinorMoney $price, Discount $discount, ?string $discountCurrency = null): int
+    private function net(array $items, ?LineItem $self, Quantity $quantity, MinorMoney $price, Discount $discount, ?RecurringPeriod $period, ?string $discountCurrency = null): int
     {
         if ($price->minor < 0) {
             throw InvalidInputException::field('unit_price', 'error.invalid');
@@ -252,12 +258,10 @@ final readonly class LineItemService
             throw InvalidInputException::field('quantity', 'error.total_too_large');
         }
         $net = LineItemMath::net($quantity, $price->minor, $discount) ?? throw InvalidInputException::field('discount', 'error.discount_too_large');
-        $sum = $net;
-        foreach ($others as $item) {
-            $sum += $item->getNet()->minor;
-        }
+        // Audit ZEJ-CRM-M1: the deal's net total, MRR and ARR all stay within MinorMoney::MAX.
+        $lines = [[$net, $period], ...array_map(static fn (LineItem $i): array => [$i->getNet()->minor, $i->getRecurringPeriod()], $others)];
 
-        return $sum > MinorMoney::MAX ? throw InvalidInputException::field('_', 'error.total_too_large') : $net;
+        return LineItemMath::withinBounds($lines) ? $net : throw InvalidInputException::field('_', 'error.total_too_large');
     }
 
     /**

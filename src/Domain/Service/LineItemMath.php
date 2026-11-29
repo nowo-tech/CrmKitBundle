@@ -53,6 +53,23 @@ final class LineItemMath
     }
 
     /**
+     * Whether a deal's lines stay within the bounds every write keeps (audit ZEJ-CRM-M1): the net total, the monthly and
+     * the annual recurring revenue each at most {@see MinorMoney::MAX}.
+     *
+     * @param list<array{0: int, 1: RecurringPeriod|null}> $lines net in minor units and period (null: one-off)
+     */
+    public static function withinBounds(array $lines): bool
+    {
+        $sum = 0;
+        foreach ($lines as [$net]) {
+            $sum += $net;
+        }
+        $recurring = self::recurring($lines);
+
+        return $sum <= MinorMoney::MAX && $recurring['mrr'] <= MinorMoney::MAX && $recurring['arr'] <= MinorMoney::MAX;
+    }
+
+    /**
      * The monthly and annual recurring revenue of a deal's lines (minor units).
      *
      * @param iterable<array{0: int, 1: RecurringPeriod|null}> $lines net in minor units and period (null: one-off)

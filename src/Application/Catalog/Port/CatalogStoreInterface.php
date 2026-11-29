@@ -73,11 +73,11 @@ interface CatalogStoreInterface
     public function amountSource(TenantRef $tenant, string $funnelId, bool $lock = false): ?FunnelAmountSource;
 
     /**
-     * The ids of a funnel's deals (not trashed) that have line items, in id order.
+     * The ids of a funnel's deals (not trashed) that have line items, in id order, after `$afterId`, at most `$limit`.
      *
      * @return list<string>
      */
-    public function dealsWithItems(TenantRef $tenant, string $funnelId): array;
+    public function dealsWithItems(TenantRef $tenant, string $funnelId, ?string $afterId, int $limit): array;
 
     /** Deletes a deal's line items and totals (the deal is purged); how many rows. */
     public function deleteDealRows(TenantRef $tenant, string $dealId): int;

@@ -199,13 +199,13 @@ final readonly class ProductService
     }
 
     /**
-     * A unit price is never negative.
+     * A unit price is never negative and at most {@see MinorMoney::MAX}.
      *
      * @throws InvalidInputException
      */
     private function price(MinorMoney $price): void
     {
-        if ($price->minor < 0) {
+        if ($price->minor < 0 || $price->minor > MinorMoney::MAX) {
             throw InvalidInputException::field('unit_price', 'error.invalid');
         }
     }

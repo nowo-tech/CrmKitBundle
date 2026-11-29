@@ -17,8 +17,10 @@ use const STR_PAD_LEFT;
 
 /**
  * An amount in integer minor units of its ISO 4217 currency (0.14.0, catalogue and line items): cents for EUR, yen for
- * JPY, fils for KWD. Never a float. At most {@see self::MAX} units either way, so it always fits a deal amount
- * (`decimal(18,4)`, {@see Money}) and the sums of a deal never overflow.
+ * JPY, fils for KWD. Never a float. Every write keeps prices, lines and a deal's net total, MRR and ARR within
+ * {@see self::MAX} (so a deal amount, `decimal(18,4)` / {@see Money}, always fits and no sum overflows), but the value
+ * object itself takes any integer (audit ZEJ-CRM-M1): a stored row or a summed statistic beyond the bound is still read
+ * and printed, never an exception on a read path. Only {@see self::toMoney()} needs the bound.
  */
 final readonly class MinorMoney
 {
@@ -34,11 +36,11 @@ final readonly class MinorMoney
     ];
 
     /**
-     * @throws InvalidArgumentException a malformed currency or an amount beyond {@see self::MAX}
+     * @throws InvalidArgumentException a malformed currency
      */
     public function __construct(public int $minor, public string $currency)
     {
-        if (preg_match(Money::CURRENCY_PATTERN, $currency) !== 1 || abs($minor) > self::MAX) {
+        if (preg_match(Money::CURRENCY_PATTERN, $currency) !== 1) {
             throw new InvalidArgumentException('Invalid money.');
         }
     }
@@ -88,6 +90,8 @@ final readonly class MinorMoney
 
     /**
      * The same amount as a {@see Money} (exact).
+     *
+     * @throws InvalidArgumentException more than 14 integer digits (only possible beyond {@see self::MAX})
      */
     public function toMoney(): Money
     {

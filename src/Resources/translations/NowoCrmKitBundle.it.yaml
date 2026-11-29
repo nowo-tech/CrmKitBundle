@@ -610,6 +610,7 @@ error:
     line_items_limit: 'Una trattativa contiene al massimo 200 righe.'
     amount_from_items: 'L''importo di questa trattativa deriva dalle sue righe: modifica invece le righe.'
     hubspot_catalog_off: 'Il catalogo è disattivato.'
+    discount_currency_changed: 'La valuta è cambiata: indica di nuovo lo sconto nella nuova valuta.'
 role:
     customer: 'Cliente'
     supplier: 'Fornitore'

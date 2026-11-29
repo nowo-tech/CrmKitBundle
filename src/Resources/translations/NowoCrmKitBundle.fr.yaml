@@ -610,6 +610,7 @@ error:
     line_items_limit: 'Une affaire contient au maximum 200 lignes.'
     amount_from_items: 'Le montant de cette affaire provient de ses lignes : modifiez plutôt les lignes.'
     hubspot_catalog_off: 'Le catalogue est désactivé.'
+    discount_currency_changed: 'La devise a changé : indiquez à nouveau la remise dans la nouvelle devise.'
 role:
     customer: 'Client'
     supplier: 'Fournisseur'

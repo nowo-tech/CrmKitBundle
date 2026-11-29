@@ -212,11 +212,9 @@ final readonly class HubSpotCatalogWriter
             }
             [$name, $quantity, $price, $discount, $period, $net] = $built;
             $others                                              = array_values(array_filter($lines[$deal->getId()], static fn (LineItem $l): bool => $l !== $line));
-            $sum                                                 = $net;
-            foreach ($others as $other) {
-                $sum += $other->getNet()->minor;
-            }
-            if (($others !== [] && $others[0]->getCurrency() !== $price->currency) || $sum > MinorMoney::MAX || (!$line instanceof LineItem && count($others) >= CatalogStoreInterface::MAX_ITEMS)) {
+            // Audit ZEJ-CRM-M1: the deal's net total, MRR and ARR all stay within MinorMoney::MAX.
+            $bounds = LineItemMath::withinBounds([[$net, $period], ...array_map(static fn (LineItem $l): array => [$l->getNet()->minor, $l->getRecurringPeriod()], $others)]);
+            if (($others !== [] && $others[0]->getCurrency() !== $price->currency) || !$bounds || (!$line instanceof LineItem && count($others) >= CatalogStoreInterface::MAX_ITEMS)) {
                 $rows[] = [RowOutcome::Invalid, null, 'import.hubspot.line_item_refused', $hid, null];
 
                 continue;

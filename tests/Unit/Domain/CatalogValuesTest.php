@@ -51,8 +51,13 @@ final class CatalogValuesTest extends TestCase
         self::assertFalse((new MinorMoney(1, 'EUR'))->equals(new MinorMoney(1, 'USD')));
         self::assertSame(3, MinorMoney::scale(25, 1, 10));
         self::assertSame(-3, MinorMoney::scale(-25, 1, 10));
+        // Audit ZEJ-CRM-M1: beyond MAX is still a value (reads never fail); only a deal amount needs the bound.
+        self::assertSame('12000000000000.00', (new MinorMoney(1200000000000000, 'EUR'))->decimal());
+        self::assertTrue(LineItemMath::withinBounds([[MinorMoney::MAX, null]]));
+        self::assertFalse(LineItemMath::withinBounds([[MinorMoney::MAX, RecurringPeriod::Monthly]]));
+        self::assertFalse(LineItemMath::withinBounds([[MinorMoney::MAX, null], [1, null]]));
         $this->expectException(InvalidArgumentException::class);
-        new MinorMoney(MinorMoney::MAX + 1, 'EUR');
+        (new MinorMoney(10000000000000000, 'EUR'))->toMoney();
     }
 
     public function testTaxQuantityDiscountSku(): void
@@ -82,7 +87,7 @@ final class CatalogValuesTest extends TestCase
         self::assertTrue(Sku::isValid('A B'));
         self::assertFalse(Sku::isValid("A\tB"));
         self::assertFalse(Sku::isValid(str_repeat('x', 65)));
-        foreach ([static fn (): TaxRate => new TaxRate(-1), static fn (): Quantity => new Quantity(0), static fn (): Discount => Discount::of(1, 1), static fn (): Discount => Discount::percent(10001), static fn (): Discount => Discount::amount(-1), static fn (): Sku => new Sku('')] as $bad) {
+        foreach ([static fn (): MinorMoney => new MinorMoney(1, 'eur'), static fn (): TaxRate => new TaxRate(-1), static fn (): Quantity => new Quantity(0), static fn (): Discount => Discount::of(1, 1), static fn (): Discount => Discount::percent(10001), static fn (): Discount => Discount::amount(-1), static fn (): Sku => new Sku('')] as $bad) {
             try {
                 $bad();
                 self::fail('accepted');

@@ -140,15 +140,18 @@ With `catalog.enabled: true` (and `pipeline.enabled: true`, which it needs):
     CREATE INDEX nowo_crm_line_item_product ON nowo_crm_line_item (tenant_id, product_id);
    ```
 
-2. **Permissions.** Products need `manage` and `amounts_view`; line items `edit` on the deal and `amounts_view`; the
+2. **Bounds.** A deal's net total, MRR and ARR each stay within 99 999 999 999 999 minor units: a line that would pass
+   any of them is refused (`error.total_too_large`; a HubSpot line is reported as refused). Changing a line's currency
+   needs its amount discount given again (`error.discount_currency_changed`).
+3. **Permissions.** Products need `manage` and `amounts_view`; line items `edit` on the deal and `amounts_view`; the
    funnel option `manage`. Prices, totals and MRR / ARR show only with `amounts_view`.
-3. **API / MCP** (with `api.enabled`): eight new operations and their routes (`/products`, `/deals/{id}/line-items`);
+4. **API / MCP** (with `api.enabled`): eight new operations and their routes (`/products`, `/deals/{id}/line-items`);
    an MCP host mirrors `tests/Contract/crm-api-v1.json` (`catalog: true`, `since: 0.14.0`).
-4. **HubSpot** (with `import.hubspot.enabled`): add the read scopes `crm.objects.products.read` and
+5. **HubSpot** (with `import.hubspot.enabled`): add the read scopes `crm.objects.products.read` and
    `crm.objects.line_items.read` to the credential (a service key is probed again when it is saved again) to offer
    products and line items. Line items attach only to deals with a HubSpot `deal` reference (the deals import writes
    them).
-5. **Keep it on once used**: with `catalog.enabled: false` the four tables are not mapped, so a purged deal leaves its
+6. **Keep it on once used**: with `catalog.enabled: false` the four tables are not mapped, so a purged deal leaves its
    lines behind. Export and drop the tables (`nowo_crm_product`, `nowo_crm_line_item`, `nowo_crm_deal_totals`,
    `nowo_crm_funnel_amount`) if you switch it off for good. The catalogue holds no personal data.
 ## To 0.13.0

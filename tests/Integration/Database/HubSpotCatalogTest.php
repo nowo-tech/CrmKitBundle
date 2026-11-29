@@ -23,6 +23,7 @@ use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Read\Catalog\LineItemView;
 use Nowo\CrmKitBundle\Domain\Read\Catalog\ProductView;
+use Nowo\CrmKitBundle\Domain\Read\ImportRowView;
 use Nowo\CrmKitBundle\Domain\Read\ImportView;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotImportScope;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotMapping;
@@ -77,10 +78,12 @@ final class HubSpotCatalogTest extends HubSpotTestCase
                 '9004' => ['properties' => ['name' => 'Elsewhere', 'price' => '1'], 'deals' => ['7999']],
                 '9005' => ['properties' => ['name' => 'Dollars', 'price' => '1', 'hs_line_item_currency_code' => 'USD'], 'deals' => ['7001']],
                 '9006' => ['properties' => ['name' => 'Bad', 'price' => '1', 'quantity' => '-1'], 'deals' => ['7001']],
+                '9007' => ['properties' => ['name' => 'Huge', 'price' => '999999999999.99', 'recurringbillingfrequency' => 'monthly', 'hs_line_item_currency_code' => 'EUR'], 'deals' => ['7001']],
             ],
         ];
         $done = $this->finish($this->catalog());
-        self::assertSame(['created' => 4, 'updated' => 0, 'duplicate' => 1, 'invalid' => 6, 'limit' => 0], $done->counts);
+        self::assertSame(['created' => 4, 'updated' => 0, 'duplicate' => 1, 'invalid' => 7, 'limit' => 0], $done->counts);
+        self::assertContains('import.hubspot.line_item_refused', array_map(static fn (ImportRowView $r): ?string => $r->message, $done->rows), 'a monthly line whose ARR passes MAX');
         $products = $this->service(ProductReader::class)->products()->products;
         self::assertSame(['Copy', 'Seat'], array_map(static fn (ProductView $p): string => $p->name, $products));
         self::assertSame([null, 'SEAT'], array_map(static fn (ProductView $p): ?string => $p->sku, $products));
@@ -101,6 +104,7 @@ final class HubSpotCatalogTest extends HubSpotTestCase
         $fake->catalog['line_items']['9002']['properties']['quantity'] = '2';
         $done                                                          = $this->finish($this->catalog());
         self::assertSame(4, $done->counts['updated']);
+        self::assertSame(7, $done->counts['invalid']);
         self::assertCount(2, $this->service(ProductReader::class)->products()->products);
         self::assertSame('12.35', $this->service(ProductReader::class)->products('plus')->products[0]->unitPrice?->decimal());
         self::assertSame('223.34', $this->service(LineItemReader::class)->items($deal)->total?->decimal());

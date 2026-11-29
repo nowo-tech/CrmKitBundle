@@ -297,8 +297,14 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
     {
         $db   = $this->db();
         $rows = $db->fetchFirstColumn(
-            $db->getDatabasePlatform()->modifyLimitQuery('SELECT DISTINCT tenant_id FROM ' . $this->table(Quote::class) . ' WHERE sent_to IS NOT NULL AND tenant_id > ? ORDER BY tenant_id', $limit),
-            [$after ?? ''],
+            // Audit ZEP-v-L2: a tenant holding any personal field to redact later: a recipient, a link e-mail, an answer.
+            $db->getDatabasePlatform()->modifyLimitQuery(
+                'SELECT tenant_id FROM (SELECT tenant_id FROM ' . $this->table(Quote::class) . ' WHERE sent_to IS NOT NULL AND tenant_id > ?'
+                . ' UNION SELECT tenant_id FROM ' . $this->table(QuoteLink::class) . ' WHERE email IS NOT NULL AND tenant_id > ?'
+                . ' UNION SELECT tenant_id FROM ' . $this->table(QuoteAnswer::class) . ' WHERE redacted_at IS NULL AND tenant_id > ?) t ORDER BY tenant_id',
+                $limit,
+            ),
+            [$after ?? '', $after ?? '', $after ?? ''],
         );
         $kept = [];
         foreach ($rows as $row) {

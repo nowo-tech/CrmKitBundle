@@ -203,6 +203,9 @@ final class QuoteAnswersTest extends QuotesTestCase
         $this->answers()->open($token, '2001:db8:1:2::b');
         $this->expectThrows(RateLimitedException::class, fn (): array => $this->answers()->open($token, '2001:db8:1:2:ffff::1'));
         self::assertSame('10.0.0.5', QuoteAnswers::clientOf('10.0.0.5'));
+        self::assertSame('10.0.0.5', QuoteAnswers::clientOf('::ffff:10.0.0.5'), 'a dual-stack listener: the IPv4 client');
+        self::assertNotSame(QuoteAnswers::clientOf('::ffff:10.0.0.5'), QuoteAnswers::clientOf('::ffff:10.0.0.6'));
+        self::assertSame('not-an-ip', QuoteAnswers::clientOf('not-an-ip'));
         self::assertSame(QuoteAnswers::clientOf('2001:db8:1:2::a'), QuoteAnswers::clientOf('2001:db8:1:2:abcd::9'));
     }
 

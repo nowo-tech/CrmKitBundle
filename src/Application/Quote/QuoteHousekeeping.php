@@ -14,6 +14,7 @@ use Nowo\CrmKitBundle\Domain\Value\AuditEntry;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 
 use function count;
 
@@ -41,6 +42,7 @@ final readonly class QuoteHousekeeping
         private CrmAuditSinkInterface $audit,
         private CrmQuoteSettingsProviderInterface $settings,
         private ?int $retentionDays = 1825,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -76,6 +78,12 @@ final readonly class QuoteHousekeeping
     {
         $days = $this->settings->evidenceRetentionDaysFor($tenant) ?? $this->retentionDays;
         if ($days === null) {
+            return 0;
+        }
+        if ($days < 1 || $days > 36500) {
+            // Audit ZEP-v I-b: a provider's value out of range skips the tenant, never the sweep.
+            $this->logger?->warning('CRM quote evidence retention out of range; tenant skipped.', ['tenant' => $tenant->value, 'days' => $days]);
+
             return 0;
         }
         $before = $now->sub(new DateInterval('P' . $days . 'D'));

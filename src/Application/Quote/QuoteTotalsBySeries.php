@@ -15,7 +15,9 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 /**
  * {@see CrmQuoteTotalsBySeriesInterface} (0.16.0, D-20261129-24): the caller's tenant only (another one is a 404),
- * `view`, the visible owners' deals (as the lists), one grouped query; the sums only with `amounts_view`. Stateless.
+ * `view` (on the deal of `dealId`), the visible owners' deals (as the lists), one grouped query; the sums only with
+ * `amounts_view`. The per-record `nowo_crm_kit.record_access_check` denials are not applied to the totals (they are
+ * decided record by record); a host that denies single deals filters with `dealId` or its own query. Stateless.
  */
 final readonly class QuoteTotalsBySeries implements CrmQuoteTotalsBySeriesInterface
 {
@@ -35,6 +37,10 @@ final readonly class QuoteTotalsBySeries implements CrmQuoteTotalsBySeriesInterf
         $context = $support->access->context(CrmPermission::View);
         if ($context->tenant->value !== $tenant->value) {
             throw new NotAvailableException();
+        }
+        if ($query->dealId !== null) {
+            // Audit ZEP-v I-a: the totals of one deal need `view` on that deal (hidden, trashed, foreign: 404).
+            $this->quotes->pipeline->deal($context, $query->dealId, CrmPermission::View);
         }
         $amounts = $this->quotes->amounts($context);
         $owners  = $support->access->visibleOwners($context);

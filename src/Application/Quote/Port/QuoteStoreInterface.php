@@ -110,7 +110,8 @@ interface QuoteStoreInterface
     public function sentTo(TenantRef $tenant, array $emailKeys): array;
 
     /**
-     * The tenants holding a recipient address on a quote, in id order after `$after` (keyset), at most `$limit`.
+     * The tenants holding a personal field to redact (a recipient, a link e-mail, an unredacted answer), in id order
+     * after `$after` (keyset), at most `$limit`.
      *
      * @return list<string>
      */

@@ -89,6 +89,9 @@ and the article suggester port of block H (FR-081). Opt-in (`quotes.enabled`, ne
   retention, `crm_quote.sent_to`; the export matches link e-mails and every address of the contact; the redaction sweep
   pages through all tenants; IPv6 clients by /64 and `Retry-After` from the window; `quotes.public_base_url`; the
   customer's name snapshot (`crm_quote.customer_name`) on the public page; a racing number of another series is 409.
+- Pre-tag audit ZEP-v: IPv4-mapped clients keyed by their IPv4 address; the redaction sweep also finds tenants with
+  only link e-mails or unredacted answers left; a provider's retention outside 1–36500 days skips the tenant (logged);
+  totals of one deal need `view` on it; `quotes.public_base_url` is an origin only.
 - **Series group quotes** (D-20261129-24): a series filter (`QuoteReader::quotes()`, `quotes.list?series_key=a,b`) and
   `CrmQuoteTotalsBySeriesInterface::totals()` (one grouped query; counts, and per currency net / tax / total with
   `amounts_view`; `QuoteTotalsQuery`, `QuoteSeriesTotals`, `QuoteCurrencyTotals`); the series label on lists and the PDF.

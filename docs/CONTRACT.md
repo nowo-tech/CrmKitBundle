@@ -1436,8 +1436,8 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
 - **Audit ZEP fixes.** A lock conflict on the public routes (the answer's unit, the kit's rate window) answers 409
   `CONFLICT_001` + `Retry-After` (or `CONFLICT_002`) with the public headers, never the host's 500. The client key of
   the rate limit is the IP (IPv6 by its /64; the host must set `framework.trusted_proxies` behind a proxy or CDN), and
-  `Retry-After` is the rest of the window. `quotes.public_base_url` (optional, e.g. `https://crm.example.com`) is the
-  origin of the e-mailed links; without it the router's context is used (`framework.trusted_hosts`, and
+  `Retry-After` is the rest of the window. `quotes.public_base_url` (optional, an origin only: scheme, host and port, no
+  path, e.g. `https://crm.example.com`) is the origin of the e-mailed links; without it the router's context is used (`framework.trusted_hosts`, and
   `router.default_uri` for console / Messenger sends). `crm_quote.customer_name` keeps the customer's name of the send
   and the public page shows it. A number taken by a racing first send of another series answers 409
   `crm_quote_number_taken`. The format validator renders a sample number: what it accepts, the kit can number.
@@ -1525,13 +1525,18 @@ the concurrency stay).
   0.16.0; a later one takes the same filter.
 - **Totals port** `Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface::totals(TenantRef $tenant,
   QuoteTotalsQuery $query = new QuoteTotalsQuery()): list<QuoteSeriesTotals>` (public alias; the caller's tenant only,
-  another is a 404; `view`; the deals of owners the caller may not see and trashed deals are left out, as in the lists).
+  another is a 404; `view`, and `view` on the deal of `dealId` (else 404); the deals of owners the caller may not see and
+  trashed deals are left out, as in the lists; the per-record `nowo_crm_kit.record_access_check` denials are not
+  applied to totals, a host denying single deals filters with `dealId`).
   `QuoteTotalsQuery(?DateImmutable $from, ?DateImmutable $to, list<string> $seriesKeys, list<QuoteStatus> $statuses,
   ?string $dealId)`: creation date (UTC, both ends included), series, statuses (empty = all but `superseded`, so a
   revised quote counts once), one deal. `QuoteSeriesTotals(string $seriesKey, string $seriesLabel, int $count,
   list<QuoteCurrencyTotals> $perCurrency)`, `QuoteCurrencyTotals(string $currency, MinorMoney $net, MinorMoney $tax,
   MinorMoney $total)`. One grouped query (series × currency); `perCurrency` is empty without `amounts_view` (counts
   only). No summary block in the kit's UI yet (the host renders it).
+- **Audit ZEP-v.** IPv4-mapped clients (`::ffff:a.b.c.d`) are keyed by their IPv4 address; the redaction sweep pages
+  over tenants with a recipient, a link e-mail or an unredacted answer; a provider's retention outside 1–36500 days
+  skips that tenant (logged); `quotes.public_base_url` is an origin only.
 - **Label snapshot** shown on the deal's quotes list, the quote page, the PDF and the API (`series_key`, text
   `series_label`).
 

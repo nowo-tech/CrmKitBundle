@@ -161,6 +161,22 @@ final class QuoteSeriesTest extends QuotesTestCase
         self::assertSame(0, $this->service(QuoteHousekeeping::class)->redact());
         $this->clock()->modify('+51 days');
         self::assertSame(1, $this->service(QuoteHousekeeping::class)->redact());
+
+        // ZEP-v-L2: a tenant whose recipients are gone still has its later answers and links redacted.
+        $late = $this->draft('Late');
+        $this->answers()->answer($this->sendQuote($late['quote']), QuoteDecision::Accepted, 'Bea', null, true, '10.0.0.1', 'UA');
+        $this->connection()->executeStatement('UPDATE nowo_crm_quote SET sent_to = NULL');
+        $this->clock()->modify('+101 days');
+        self::assertSame(1, $this->service(QuoteHousekeeping::class)->redact());
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_quote_link WHERE email IS NOT NULL'));
+        // ZEP-v I-b: a provider's retention out of range skips the tenant.
+        $settings->retention['acme'] = 0;
+        $odd                         = $this->draft('Odd');
+        $this->answers()->answer($this->sendQuote($odd['quote']), QuoteDecision::Accepted, 'Bea', null, true, '10.0.0.1', 'UA');
+        $this->clock()->modify('+200 days');
+        self::assertSame(0, $this->service(QuoteHousekeeping::class)->redact());
+        $settings->retention['acme'] = 40000;
+        self::assertSame(0, $this->service(QuoteHousekeeping::class)->redact());
     }
 
     public function testNoRetentionKeepsTheEvidence(): void

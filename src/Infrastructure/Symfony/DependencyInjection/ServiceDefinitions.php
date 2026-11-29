@@ -908,7 +908,7 @@ final class ServiceDefinitions
         $s->set(DoctrineQuoteLinkThrottle::class)->args([service(QuoteStoreInterface::class), service(TransactionRunnerInterface::class), param($p . 'quotes.link_rate_limit')]);
         $s->alias(QuoteLinkThrottleInterface::class, DoctrineQuoteLinkThrottle::class);
         $s->set(QuoteAnswers::class)->args([service(QuoteSupport::class), service(TransactionRunnerInterface::class), service(CrmBrandProviderInterface::class), service($p . 'clock'), service(QuoteLinkThrottleInterface::class)])->public();
-        $s->set(QuoteHousekeeping::class)->args([service(QuoteStoreInterface::class), service(TransactionRunnerInterface::class), service($p . 'clock'), service(CrmAuditSinkInterface::class), service(CrmQuoteSettingsProviderInterface::class), param($p . 'quotes.answer_evidence_retention_days')]);
+        $s->set(QuoteHousekeeping::class)->args([service(QuoteStoreInterface::class), service(TransactionRunnerInterface::class), service($p . 'clock'), service(CrmAuditSinkInterface::class), service(CrmQuoteSettingsProviderInterface::class), param($p . 'quotes.answer_evidence_retention_days'), service('logger')->nullOnInvalid()]);
         $s->set(QuoteLinkController::class)->args([service(QuoteAnswers::class), service('twig'), service('form.factory'), service('translator'), param($p . 'quotes.answer_csrf_token_id'), param($p . 'quotes.public_csp')])->public()->tag('controller.service_arguments');
         $s->set(QuoteAnswerType::class)->tag('form.type');
     }

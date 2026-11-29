@@ -44,12 +44,14 @@ use function bin2hex;
 use function filter_var;
 use function hash;
 use function in_array;
+use function inet_ntop;
 use function inet_pton;
 use function is_string;
 use function max;
 use function mb_substr;
 use function preg_match;
 use function preg_replace;
+use function str_starts_with;
 use function substr;
 use function trim;
 
@@ -70,6 +72,9 @@ final readonly class QuoteAnswers
 {
     /** The provider key of the kit's own link. */
     public const PROVIDER = 'link';
+
+    /** The first 12 bytes of an IPv4-mapped IPv6 address. */
+    private const MAPPED = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
     /** The system actor of answers. */
     public const ACTOR = 'quote_link';
@@ -237,13 +242,17 @@ final readonly class QuoteAnswers
 
     /**
      * The rate-limit identity of a client (audit ZEP-I1): an IPv4 address as is, an IPv6 address by its /64 (one
-     * customer network rotates addresses inside it), anything else as given.
+     * customer network rotates addresses inside it), an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`, a dual-stack
+     * listener; audit ZEP-v-L1) by its IPv4 address, anything else as given.
      */
     public static function clientOf(string $ip): string
     {
         $packed = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? inet_pton($ip) : false;
+        if (!is_string($packed)) {
+            return $ip;
+        }
 
-        return is_string($packed) ? bin2hex(substr($packed, 0, 8)) . '::/64' : $ip;
+        return str_starts_with($packed, self::MAPPED) ? (string) inet_ntop(substr($packed, 12)) : bin2hex(substr($packed, 0, 8)) . '::/64';
     }
 
     /**

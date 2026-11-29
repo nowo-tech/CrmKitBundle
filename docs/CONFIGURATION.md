@@ -762,7 +762,7 @@ nowo_crm_kit:
 | `quotes.link_rate_limit` | `30` | Requests of the public page per client IP and 15 minutes (1–1000) |
 | `quotes.lost_reason` | `price` | Lost reason (a `pipeline.lost_reasons` key) of a deal whose quote is rejected; null = the first configured |
 | `quotes.public_path` | `/quote` | Path of the public answer page |
-| `quotes.public_base_url` | `null` | Origin of the e-mailed answer links (`https://crm.example.com`); null = the router's context (`trusted_hosts`, `router.default_uri` for console / Messenger) |
+| `quotes.public_base_url` | `null` | Origin of the e-mailed answer links, scheme and host only, no path (`https://crm.example.com`; the route's path, `quotes.public_path`, is added); null = the router's context (`trusted_hosts`, `router.default_uri` for console / Messenger) |
 | `quotes.document_renderer` | `null` | Host `CrmDocumentRendererInterface` |
 | `quotes.brand_provider` | `null` | Host `CrmBrandProviderInterface` (a brand per organisation; the logo as a `data:` URI) |
 | `quotes.mail_sender` | `null` | Host `CrmMailSenderInterface` |

@@ -240,7 +240,7 @@ final readonly class CatalogController
             $this->csrf($request);
             $line    = $this->line(is_string($deal) ? $deal : '', $id);
             $version = $request->query->get('version');
-            $this->lineItemService->remove($line->id, is_numeric($version) ? (int) $version : -1);
+            $this->lineItemService->remove($line->id, is_numeric($version) ? (int) $version : -1); // @igor-ignore - a stateless write service; the call keeps nothing
             $this->ui->flash($request, 'success', 'line_item.removed');
 
             return $back;
@@ -257,7 +257,7 @@ final readonly class CatalogController
 
         return $this->ui->act($request, function () use ($request, $id, $state, $back): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $this->csrf($request);
-            $deals = $this->amounts->set($id, $state === 'on');
+            $deals = $this->amounts->set($id, $state === 'on'); // @igor-ignore - a stateless write service; the call keeps nothing
             $this->ui->flash($request, 'success', $state === 'on' ? 'funnel.amount_from_items_on' : 'funnel.amount_from_items_off', ['%count%' => (string) $deals]);
 
             return $back;

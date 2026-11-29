@@ -171,6 +171,34 @@ final class ActivitiesRaceTest extends CrmTestCase
         self::assertSame($twin, $this->text("SELECT engagement_id FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]));
     }
 
+    public function testDeletingATwinWhileAnotherUnitHandsItTheCompanyRowLeavesNoRow(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        $tenant = new TenantRef('acme');
+        $linker = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $jobs   = $this->service(EngagementJobLoggerInterface::class);
+        $ada    = $this->contact();
+        $bea    = $this->contact('Bea', 'Other');
+        $acme   = $this->company('Acme');
+        $this->records()->affiliate($ada, $acme, null, true);
+        $this->records()->affiliate($bea, $acme, null, true);
+        $key    = new ActivitySourceKey('mbx:pair:1');
+        $holder = $jobs->logAs($tenant, $linker, SubjectType::Contact, $ada, self::emailInput(), $key);
+        $twin   = $jobs->logAs($tenant, $linker, SubjectType::Contact, $bea, self::emailInput(), $key);
+        $other  = $this->second();
+        // Audit ZET-v-L3: our delete of the twin reads it first (its snapshot), then the second connection deletes the
+        // holder and hands the company row to the twin; our removal must see and remove that row.
+        $this->ctx()->onLoad['Engagement'] = static function () use ($other, $holder): void {
+            self::svc($other, EngagementServiceInterface::class)->delete($holder);
+        };
+        $this->engagements()->delete($twin);
+        self::assertSame([], $this->ctx()->onLoad, 'the other unit committed inside ours');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE source_key = ?', [$key->value]));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id IN (?, ?)', [$holder, $twin]), 'no dangling subject row');
+    }
+
     private function call(string $title): EngagementInput
     {
         return self::callInput($title);

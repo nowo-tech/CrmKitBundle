@@ -106,6 +106,19 @@ final class RaceInjector
     /**
      * @param LifecycleEventArgs<EntityManagerInterface> $args
      */
+    public function postLoad(LifecycleEventArgs $args): void
+    {
+        $short = (new ReflectionClass($args->getObject()))->getShortName();
+        if (isset($this->context->onLoad[$short])) {
+            $hook = $this->context->onLoad[$short];
+            unset($this->context->onLoad[$short]);
+            $hook();
+        }
+    }
+
+    /**
+     * @param LifecycleEventArgs<EntityManagerInterface> $args
+     */
     public function preUpdate(LifecycleEventArgs $args): void
     {
         $object = $args->getObject();

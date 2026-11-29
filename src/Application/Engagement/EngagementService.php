@@ -353,7 +353,8 @@ final readonly class EngagementService implements EngagementServiceInterface, En
             return;
         }
         $store = $this->support->store;
-        foreach ($this->engagements->subjectsOf($context->tenant, $ids) as $list) {
+        // Audit ZET-v-L3: a locking read, so a company row another unit just handed to one of them goes too.
+        foreach ($this->engagements->subjectsOf($context->tenant, $ids, lock: true) as $list) {
             foreach ($list as $row) {
                 $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }

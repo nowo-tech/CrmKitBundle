@@ -61,6 +61,14 @@ final class TestContext
     public array $onPersist = [];
 
     /**
+     * Run once when an entity of this short name is loaded (0.16.1, audit ZET-v-L3): another writer commits right after
+     * our unit's first read fixed its snapshot.
+     *
+     * @var array<string, Closure(): void>
+     */
+    public array $onLoad = [];
+
+    /**
      * Refusals that win over every grant: `<permission>:<record id>` (a person with `edit` but not on that record).
      *
      * @var list<string>

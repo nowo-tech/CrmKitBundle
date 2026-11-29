@@ -181,7 +181,8 @@ final readonly class EngagementHousekeeping
             return;
         }
         $ids = array_map(static fn (Engagement $e): string => $e->getId(), $engagements);
-        foreach ($this->store->subjectsOf($tenant, $ids) as $rows) {
+        // Audit ZET-v-L3: a locking read, so a company row another unit just handed to one of them goes too.
+        foreach ($this->store->subjectsOf($tenant, $ids, lock: true) as $rows) {
             foreach ($rows as $row) {
                 $this->crm->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }

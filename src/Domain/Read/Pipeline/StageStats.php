@@ -15,6 +15,11 @@ final readonly class StageStats
 {
     /**
      * @param list<array{currency: string, sum: string, weighted: string}>|null $values
+     * @param list<array{currency: string, mrr: string, arr: string}>|null $recurring 0.14.0: the monthly and annual
+     *                                                                                recurring revenue of the stage's deals
+     *                                                                                per currency (decimal strings; null
+     *                                                                                when amounts are hidden, at a past
+     *                                                                                instant or without the catalogue)
      */
     public function __construct(
         public string $stageId,
@@ -26,6 +31,7 @@ final readonly class StageStats
         public ?array $values,
         public ?float $conversion = null,
         public ?int $averageSeconds = null,
+        public ?array $recurring = null,
     ) {
     }
 }

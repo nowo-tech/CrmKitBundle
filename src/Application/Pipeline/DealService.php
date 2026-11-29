@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Application\Pipeline;
 
 use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
+use Nowo\CrmKitBundle\Application\Catalog\LineItemTotals;
 use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\PlanCounter;
 use Nowo\CrmKitBundle\Application\RecordValidator;
@@ -51,13 +52,15 @@ final readonly class DealService
     public const MAX_LOST_NOTE = 500;
 
     /**
-     * Wires the collaborators.
+     * Wires the collaborators. **(0.14.0)** `$catalog` with `catalog.enabled`: the amount of a deal whose funnel takes
+     * amounts from its line items is refused while it has some (`error.amount_from_items`).
      */
     public function __construct(
         private PipelineSupport $pipeline,
         private PlanCounter $counter,
         private CrmActorDirectoryInterface $directory,
         private PipelineHousekeeping $housekeeping,
+        private ?LineItemTotals $catalog = null,
     ) {
     }
 
@@ -68,7 +71,7 @@ final readonly class DealService
      */
     public function as(CrmCallerInterface $caller): self
     {
-        return new self($this->pipeline->as($caller), $this->counter, $this->directory, $this->housekeeping);
+        return new self($this->pipeline->as($caller), $this->counter, $this->directory, $this->housekeeping, $this->catalog);
     }
 
     /**
@@ -159,6 +162,9 @@ final readonly class DealService
             }
             $amount = $deal->getAmount();
             if ($input->has('amount') && !($input->amount instanceof Money ? $amount instanceof Money && $amount->equals($input->amount) : !$amount instanceof Money)) {
+                if ($this->catalog?->derived($context->tenant, $deal) === true) {
+                    throw InvalidInputException::field('amount', 'error.amount_from_items');
+                }
                 $deal->changeAmount($input->amount);
                 $changed[] = 'amount';
             }

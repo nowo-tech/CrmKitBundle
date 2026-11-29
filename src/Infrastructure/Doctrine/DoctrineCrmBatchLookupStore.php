@@ -8,12 +8,14 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\CrmKitBundle\Application\Port\CrmBatchLookupStoreInterface;
+use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
 use Nowo\CrmKitBundle\Domain\Enum\RecordStatus;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Affiliation;
 use Nowo\CrmKitBundle\Domain\Model\Company;
 use Nowo\CrmKitBundle\Domain\Model\Contact;
 use Nowo\CrmKitBundle\Domain\Model\HostLink;
+use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
 use Nowo\CrmKitBundle\Domain\Model\RoleAssignment;
 use Nowo\CrmKitBundle\Domain\Model\Tag;
 use Nowo\CrmKitBundle\Domain\Model\Tagging;
@@ -196,6 +198,35 @@ final readonly class DoctrineCrmBatchLookupStore implements CrmBatchLookupStoreI
         }
 
         return $keys;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function companiesOfDeals(TenantRef $tenant, array $dealIds): array
+    {
+        $em   = $this->em();
+        $rows = $em->getConnection()->fetchAllAssociative(
+            'SELECT d.id AS deal_id, d.tenant_id AS deal_tenant, co.id AS company_id, co.owner_id AS owner_id, co.tenant_id AS company_tenant'
+            . ' FROM ' . $this->table($em, Deal::class) . ' d'
+            . ' LEFT JOIN ' . $this->table($em, Company::class) . ' co ON co.id = d.company_id AND co.tenant_id = d.tenant_id AND co.status = ?'
+            . ' WHERE d.tenant_id = ? AND d.id IN (?) AND d.status <> ?',
+            [RecordStatus::Active->value, $tenant->value, $dealIds, DealStatus::Trashed->value],
+            [ParameterType::STRING, ParameterType::STRING, ArrayParameterType::STRING, ParameterType::STRING],
+        );
+        $asked  = array_fill_keys($dealIds, true);
+        $result = [];
+        foreach ($rows as $row) {
+            $deal = $row['deal_id'];
+            if (!is_string($deal) || !isset($asked[$deal]) || $row['deal_tenant'] !== $tenant->value) {
+                continue;
+            }
+            $result[$deal] = is_string($row['company_id']) && $row['company_tenant'] === $tenant->value
+                ? [SubjectRef::of(SubjectType::Company, $row['company_id'], is_string($row['owner_id']) ? $row['owner_id'] : null)]
+                : [];
+        }
+
+        return $result;
     }
 
     /**

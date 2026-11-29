@@ -180,9 +180,11 @@ final class ConfigurationTree
         self::pipeline($children);
         self::activities($children);
         self::templates($children);
+        self::catalog($children);
         self::api($children);
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'templates') && !self::on($v, 'activities'))->thenInvalid('nowo_crm_kit.templates.enabled needs activities.enabled: a sent e-mail is logged as an email activity.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'templates') && (!interface_exists(self::MAIL_KIT_LIBRARY) || !interface_exists(self::MAIL_KIT_TAGGED_ERASER)))->thenInvalid('nowo_crm_kit.templates.enabled needs nowo-tech/mail-kit-bundle >= 2.8 with nowo_mail_kit.templates.enabled: composer require nowo-tech/mail-kit-bundle.')->end();
+        $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'catalog') && !self::on($v, 'pipeline'))->thenInvalid('nowo_crm_kit.catalog.enabled needs pipeline.enabled: line items belong to deals.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::hubspotOn($v) && !class_exists(HttpClient::class))->thenInvalid('nowo_crm_kit.import.hubspot.enabled needs symfony/http-client: composer require symfony/http-client.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::hubspotOn($v) && !self::hasSecretBox($v))->thenInvalid('nowo_crm_kit.import.hubspot.enabled needs a secret box: set secrets.box, or secrets.keys with secrets.current_key one of them.')->end();
         foreach (self::LATER_PHASES as $phase => $release) {
@@ -412,6 +414,18 @@ final class ConfigurationTree
             ->integerNode('interval')->defaultValue(300)->min(60)->max(86400)->info('Seconds (rounded up to minutes).')->end()
         ->end()->end();
         $templates->end()->end();
+    }
+
+    /**
+     * The product catalogue and the line items of deals (0.14.0, block C-1): products, line items with their snapshot,
+     * the funnel option "deal amount from line items", MRR / ARR; the HubSpot import of products and line items with
+     * import.hubspot.enabled.
+     */
+    private static function catalog(NodeBuilder $children): void
+    {
+        $catalog = $children->arrayNode('catalog')->addDefaultsIfNotSet()->info('0.14.0: the product catalogue (name, SKU, description, unit price in minor units of its currency, tax rate, billing period when recurring, archived), line items on deals (a product or a free line, with their own price, discount, tax and period snapshot), the funnel option "deal amount from line items", the monthly / annual recurring revenue of deals and funnel stages, and with import.hubspot.enabled the HubSpot products and line items. Needs pipeline.enabled. Tables and routes only while enabled.')->children();
+        $catalog->booleanNode('enabled')->defaultFalse()->end();
+        $catalog->end()->end();
     }
 
     /**

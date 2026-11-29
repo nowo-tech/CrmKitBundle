@@ -70,6 +70,7 @@ final readonly class PipelineAdminController
         private PipelineForms $forms,
         private CrmAccess $access,
         private ?PipelineDialogs $dialogs = null,
+        private ?CatalogDealBlock $catalog = null,
     ) {
     }
 
@@ -210,6 +211,8 @@ final readonly class PipelineAdminController
                 'funnel' => $funnel,
                 'stages' => $stages,
                 'add'    => $add?->createView(),
+                // 0.14.0 (`catalog.enabled`): the "deal amount from line items" switch of a deal funnel.
+                'amount_source' => $this->catalog?->funnel($funnel),
                 // 0.9.0 (`ui.pipeline_forms: dialog`): the "New stage" opener and the page's dialog shell.
                 'add_opener' => $dialogs?->opener('create', 'stage.add', 'nowo_crm_kit_stage_new', ['id' => $funnel->id], 'crm-stage-new', 'secondary'),
                 'crm_dialog' => $dialogs?->shell('stage.add'),
@@ -295,7 +298,7 @@ final readonly class PipelineAdminController
         return $this->ui->guard(function () use ($request, $id): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             [, $stats] = $this->compute($request, $id);
             $headers   = [];
-            foreach (['stage', 'kind', 'count', 'stale', 'currency', 'value', 'weighted'] as $column) {
+            foreach (['stage', 'kind', 'count', 'stale', 'currency', 'value', 'weighted', 'mrr', 'arr'] as $column) {
                 $headers[$column] = $this->ui->trans('stats.csv.' . $column);
             }
 

@@ -42,6 +42,14 @@ enum CrmApiOperation: string
     case LinksList         = 'links.list';
     case AffiliationsList  = 'affiliations.list';
     case Identity          = 'identity';
+    case ProductSearch     = 'product.search';
+    case ProductGet        = 'product.get';
+    case ProductCreate     = 'product.create';
+    case ProductUpdate     = 'product.update';
+    case LineItemsList     = 'line_items.list';
+    case LineItemAdd       = 'line_item.add';
+    case LineItemUpdate    = 'line_item.update';
+    case LineItemRemove    = 'line_item.remove';
 
     public const KIND_READ = 'read';
 
@@ -87,6 +95,14 @@ enum CrmApiOperation: string
             self::DealTrash                                         => 'crm_deal_trash',
             self::TagsList                                          => 'crm_tag_list',
             self::FunnelsList                                       => 'crm_funnel_list',
+            self::ProductSearch                                     => 'crm_product_search',
+            self::ProductGet                                        => 'crm_product_get',
+            self::ProductCreate                                     => 'crm_product_create',
+            self::ProductUpdate                                     => 'crm_product_update',
+            self::LineItemsList                                     => 'crm_line_item_list',
+            self::LineItemAdd                                       => 'crm_line_item_add',
+            self::LineItemUpdate                                    => 'crm_line_item_update',
+            self::LineItemRemove                                    => 'crm_line_item_remove',
             self::LinksList, self::AffiliationsList, self::Identity => null,
         };
     }
@@ -98,12 +114,13 @@ enum CrmApiOperation: string
     public function capability(): CrmApiCapability
     {
         return match ($this) {
-            self::ConsentsGet                                          => CrmApiCapability::ReadConsents,
-            self::CompanyCreate, self::ContactCreate, self::DealCreate => CrmApiCapability::Create,
+            self::ConsentsGet                                                               => CrmApiCapability::ReadConsents,
+            self::CompanyCreate, self::ContactCreate, self::DealCreate, self::ProductCreate => CrmApiCapability::Create,
             self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd,
-            self::TagAdd, self::TagRemove, self::NextActionSet, self::DealUpdate, self::DealMoveStage => CrmApiCapability::Edit,
-            self::RecordTrash, self::DealTrash                                                        => CrmApiCapability::Trash,
-            default                                                                                   => CrmApiCapability::Read,
+            self::TagAdd, self::TagRemove, self::NextActionSet, self::DealUpdate, self::DealMoveStage, self::ProductUpdate, self::LineItemAdd, self::LineItemUpdate,
+            self::LineItemRemove               => CrmApiCapability::Edit,
+            self::RecordTrash, self::DealTrash => CrmApiCapability::Trash,
+            default                            => CrmApiCapability::Read,
         };
     }
 
@@ -116,10 +133,11 @@ enum CrmApiOperation: string
     public function ticks(): array
     {
         return match ($this) {
-            self::CompanyGet, self::ContactGet, self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate => ['amounts'],
-            self::ConsentsGet                                                                                                          => ['consents'],
-            self::RecordTrash, self::DealTrash                                                                                         => ['destructive'],
-            default                                                                                                                    => [],
+            self::CompanyGet, self::ContactGet, self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate,
+            self::ProductSearch, self::ProductGet, self::ProductCreate, self::ProductUpdate, self::LineItemsList, self::LineItemAdd, self::LineItemUpdate, self::LineItemRemove => ['amounts'],
+            self::ConsentsGet                                                                                                                                                   => ['consents'],
+            self::RecordTrash, self::DealTrash                                                                                                                                  => ['destructive'],
+            default                                                                                                                                                             => [],
         };
     }
 
@@ -157,9 +175,9 @@ enum CrmApiOperation: string
     public function needsBaseVersion(): string
     {
         return match ($this) {
-            self::CompanyUpdate, self::ContactUpdate, self::DealUpdate => self::VERSION_REQUIRED,
-            self::RecordTrash, self::DealTrash, self::DealMoveStage    => self::VERSION_OPTIONAL,
-            default                                                    => self::VERSION_NONE,
+            self::CompanyUpdate, self::ContactUpdate, self::DealUpdate, self::ProductUpdate, self::LineItemUpdate => self::VERSION_REQUIRED,
+            self::RecordTrash, self::DealTrash, self::DealMoveStage, self::LineItemRemove                         => self::VERSION_OPTIONAL,
+            default                                                                                               => self::VERSION_NONE,
         };
     }
 
@@ -168,7 +186,16 @@ enum CrmApiOperation: string
      */
     public function pipeline(): bool
     {
-        return in_array($this, [self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate, self::DealMoveStage, self::DealTrash, self::FunnelsList], true);
+        return in_array($this, [self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate, self::DealMoveStage, self::DealTrash, self::FunnelsList], true) || $this->catalog();
+    }
+
+    /**
+     * Whether the operation belongs to the catalogue (0.14.0; unavailable while `catalog.enabled` is false, which needs
+     * `pipeline.enabled`).
+     */
+    public function catalog(): bool
+    {
+        return in_array($this, [self::ProductSearch, self::ProductGet, self::ProductCreate, self::ProductUpdate, self::LineItemsList, self::LineItemAdd, self::LineItemUpdate, self::LineItemRemove], true);
     }
 
     /**
@@ -176,7 +203,7 @@ enum CrmApiOperation: string
      */
     public function paged(): bool
     {
-        return in_array($this, [self::Search, self::Timeline, self::NotesList, self::DealSearch, self::AffiliationsList], true);
+        return in_array($this, [self::Search, self::Timeline, self::NotesList, self::DealSearch, self::AffiliationsList, self::ProductSearch], true);
     }
 
     /**
@@ -184,7 +211,7 @@ enum CrmApiOperation: string
      */
     public function since(): string
     {
-        return '0.3.0';
+        return $this->catalog() ? '0.14.0' : '0.3.0';
     }
 
     /**

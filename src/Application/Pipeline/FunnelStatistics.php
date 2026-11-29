@@ -18,8 +18,10 @@ use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\FunnelStats;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\FunnelView;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageStats;
+use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 
 use function array_map;
+use function array_slice;
 use function array_values;
 use function implode;
 use function ksort;
@@ -31,14 +33,15 @@ use function round;
  * the lists (visible owners in SQL), so a scoped person sees their own numbers. Counts need `view`, values need
  * `amounts_view` (owner QA-11). Optional: the flow (conversion from each stage to the next, the win rate from the
  * first stage, the average time spent in each stage) and the deals closed in a period with their lost reasons; the
- * CSV neutralises formula cells. Amounts at a past instant are today's amounts. Stateless.
+ * CSV neutralises formula cells. Amounts at a past instant are today's amounts. **(0.14.0)** With `catalog.enabled`
+ * (now only, with `amounts_view`) the monthly and annual recurring revenue of each stage's deals per currency. Stateless.
  */
 final readonly class FunnelStatistics
 {
     /**
-     * Wires the collaborators.
+     * Wires the collaborators. **(0.14.0)** `$catalog`: `catalog.enabled` (the stages' recurring revenue, now only).
      */
-    public function __construct(private PipelineSupport $pipeline, private DealReader $deals)
+    public function __construct(private PipelineSupport $pipeline, private DealReader $deals, private bool $catalog = false)
     {
     }
 
@@ -49,7 +52,7 @@ final readonly class FunnelStatistics
      */
     public function as(CrmCallerInterface $caller): self
     {
-        return new self($this->pipeline->as($caller), $this->deals->as($caller));
+        return new self($this->pipeline->as($caller), $this->deals->as($caller), $this->catalog);
     }
 
     /**
@@ -90,8 +93,15 @@ final readonly class FunnelStatistics
                 }
                 $numbers[$row['stage']] = $n;
             }
-            $flowData = $flow ? $this->pipeline->store->stageFlow($context->tenant, $funnelId, $owners, $filters) : null;
-            $stages   = [];
+            $flowData  = $flow ? $this->pipeline->store->stageFlow($context->tenant, $funnelId, $owners, $filters) : null;
+            $recurring = null;
+            if ($this->catalog && $amounts && !$at instanceof DateTimeImmutable) {
+                $recurring = [];
+                foreach ($this->pipeline->store->recurringNumbers($context->tenant, $funnelId, $owners, $filters) as $row) {
+                    $recurring[$row['stage']][$row['currency']] = ['currency' => $row['currency'], 'mrr' => (new MinorMoney($row['mrr'], $row['currency']))->decimal(), 'arr' => (new MinorMoney($row['arr'], $row['currency']))->decimal()];
+                }
+            }
+            $stages = [];
             foreach ($view->stages as $i => $stage) {
                 $n      = $numbers[$stage->id] ?? ['count' => 0, 'stale' => 0, 'values' => []];
                 $values = $n['values'];
@@ -108,6 +118,7 @@ final readonly class FunnelStatistics
                     $amounts ? array_values($values) : null,
                     $flowData !== null && $next !== null && $stage->kind === StageKind::Open && $reached > 0 ? round(($flowData['reached'][$next->id] ?? 0) / $reached, 4) : null,
                     $flowData['seconds'][$stage->id] ?? null,
+                    $recurring === null ? null : self::sorted($recurring[$stage->id] ?? []),
                 );
             }
 
@@ -125,23 +136,35 @@ final readonly class FunnelStatistics
 
     /**
      * The statistics as CSV: one line per stage and currency (formula cells neutralised; names are tenant text).
+     * **(0.14.0)** With the catalogue's recurring revenue (any stage's `recurring` not null) two more columns, `mrr` and
+     * `arr`.
      *
-     * @param array<string, string> $headers column => header (`stage`, `kind`, `count`, `stale`, `currency`, `value`, `weighted`)
+     * @param array<string, string> $headers column => header (`stage`, `kind`, `count`, `stale`, `currency`, `value`, `weighted`, `mrr`, `arr`)
      */
     public static function csv(FunnelStats $stats, array $headers): string
     {
-        $columns = ['stage', 'kind', 'count', 'stale', 'currency', 'value', 'weighted'];
+        $recurring = false;
+        foreach ($stats->stages as $stage) {
+            $recurring = $recurring || $stage->recurring !== null;
+        }
+        $columns = ['stage', 'kind', 'count', 'stale', 'currency', 'value', 'weighted', ...($recurring ? ['mrr', 'arr'] : [])];
         $lines   = [CrmExporter::line(array_map(static fn (string $c): string => $headers[$c] ?? $c, $columns))];
         foreach ($stats->stages as $stage) {
-            $base   = [$stage->name, $stage->kind->value, (string) $stage->count, $stage->stale === null ? '' : (string) $stage->stale];
-            $values = $stage->values ?? [];
-            if ($values === []) {
-                $lines[] = CrmExporter::line([...$base, '', '', '']);
-
-                continue;
+            $base = [$stage->name, $stage->kind->value, (string) $stage->count, $stage->stale === null ? '' : (string) $stage->stale];
+            $rows = [];
+            foreach ($stage->values ?? [] as $value) {
+                $rows[$value['currency']] = [$value['currency'], $value['sum'], $value['weighted'], '', ''];
             }
-            foreach ($values as $value) {
-                $lines[] = CrmExporter::line([...$base, $value['currency'], $value['sum'], $value['weighted']]);
+            foreach ($stage->recurring ?? [] as $value) {
+                $row                      = $rows[$value['currency']] ?? [$value['currency'], '', '', '', ''];
+                $rows[$value['currency']] = [$row[0], $row[1], $row[2], $value['mrr'], $value['arr']];
+            }
+            ksort($rows);
+            if ($rows === []) {
+                $rows[] = ['', '', '', '', ''];
+            }
+            foreach ($rows as $row) {
+                $lines[] = CrmExporter::line([...$base, ...array_slice($row, 0, $recurring ? 5 : 3)]);
             }
         }
 
@@ -166,6 +189,20 @@ final readonly class FunnelStatistics
         }
 
         return round($won / $start, 4);
+    }
+
+    /**
+     * The rows by currency code.
+     *
+     * @param array<string, array{currency: string, mrr: string, arr: string}> $rows
+     *
+     * @return list<array{currency: string, mrr: string, arr: string}>
+     */
+    private static function sorted(array $rows): array
+    {
+        ksort($rows);
+
+        return array_values($rows);
     }
 
     private function allowed(CrmContext $context): bool

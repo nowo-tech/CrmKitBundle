@@ -779,6 +779,233 @@
                 "SERVER_001"
             ],
             "since": "0.3.0"
+        },
+        {
+            "operation": "product.search",
+            "tool": "crm_product_search",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": true,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_003"
+            ],
+            "since": "0.14.0"
+        },
+        {
+            "operation": "product.get",
+            "tool": "crm_product_get",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.14.0"
+        },
+        {
+            "operation": "product.create",
+            "tool": "crm_product_create",
+            "capability": "create",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002"
+            ],
+            "since": "0.14.0"
+        },
+        {
+            "operation": "product.update",
+            "tool": "crm_product_update",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "required",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "VERSION_001"
+            ],
+            "since": "0.14.0"
+        },
+        {
+            "operation": "line_items.list",
+            "tool": "crm_line_item_list",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.14.0"
+        },
+        {
+            "operation": "line_item.add",
+            "tool": "crm_line_item_add",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002"
+            ],
+            "since": "0.14.0"
+        },
+        {
+            "operation": "line_item.update",
+            "tool": "crm_line_item_update",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "required",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "VERSION_001"
+            ],
+            "since": "0.14.0"
+        },
+        {
+            "operation": "line_item.remove",
+            "tool": "crm_line_item_remove",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "optional",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001"
+            ],
+            "since": "0.14.0"
         }
     ]
 }

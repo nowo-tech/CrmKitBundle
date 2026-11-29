@@ -53,6 +53,18 @@ final class CrmBatchLookupTest extends TestCase
         self::assertSame([[self::ID_A]], $store->calls);
     }
 
+    public function testCompaniesOfDealsRunsOneStoreQueryPerChunkAndOnlyWithTheFunnels(): void
+    {
+        $store  = new RecordingBatchStore();
+        $tenant = new TenantRef('acme');
+        $ids    = array_map(static fn (int $i): string => sprintf('01900000-0000-7000-8000-%012d', $i), range(1, 501));
+        self::assertSame([], (new CrmBatchLookup($store, new PartyCatalogue([])))->companiesOfDeals($tenant, $ids));
+        self::assertSame([], $store->dealCalls);
+        $found = (new CrmBatchLookup($store, new PartyCatalogue([]), true))->companiesOfDeals($tenant, [...$ids, 'nope', $ids[0]]);
+        self::assertSame([500, 1], $store->dealCalls);
+        self::assertCount(501, $found, 'ids the store adds are dropped');
+    }
+
     public function testLinkedSubjectsRolesAndTags(): void
     {
         $store  = new RecordingBatchStore();
@@ -165,6 +177,9 @@ final class RecordingBatchStore implements CrmBatchLookupStoreInterface
     /** @var list<int> */
     public array $existingCalls = [];
 
+    /** @var list<int> */
+    public array $dealCalls = [];
+
     public function contactIdsByEmailKeys(TenantRef $tenant, array $emailKeys): array
     {
         $this->calls[] = $emailKeys;
@@ -205,5 +220,16 @@ final class RecordingBatchStore implements CrmBatchLookupStoreInterface
         $this->existingCalls[] = count($subjects);
 
         return $this->existing;
+    }
+
+    public function companiesOfDeals(TenantRef $tenant, array $dealIds): array
+    {
+        $this->dealCalls[] = count($dealIds);
+        $out               = [];
+        foreach ([...$dealIds, '01900000-0000-7000-8000-00000000ffff'] as $id) {
+            $out[$id] = [SubjectRef::of(SubjectType::Company, '01900000-0000-7000-8000-000000000003')];
+        }
+
+        return $out;
     }
 }

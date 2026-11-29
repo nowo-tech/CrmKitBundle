@@ -8,6 +8,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineAdminController;
@@ -40,7 +41,7 @@ final class UiRouteLoader extends Loader
     /**
      * Wires the settings.
      */
-    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false)
+    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false)
     {
         parent::__construct();
     }
@@ -105,6 +106,9 @@ final class UiRouteLoader extends Loader
         if ($this->pipeline) {
             $this->pipeline($routes, $base, $id);
         }
+        if ($this->pipeline && $this->catalog) {
+            $this->catalog($routes, $base, $id);
+        }
         if ($this->activities) {
             $this->activities($routes, $base, $id, $seg);
         }
@@ -145,6 +149,24 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'stage_new', $base . '/admin/funnels/{id}/stages/new', $f . 'stageNew', ['GET', 'POST'], $id);
         $this->add($routes, 'stage_edit', $base . '/admin/stages/{id}', $f . 'stage', ['GET', 'POST'], $id);
         $this->add($routes, 'stage_move', $base . '/admin/stages/{id}/move/{direction}', $f . 'moveStage', ['POST'], $id + ['direction' => 'up|down']);
+    }
+
+    /**
+     * The catalogue (0.14.0, `catalog.enabled` with `pipeline.enabled`): the products list and forms, a deal's line item
+     * forms and removal, the funnel option "deal amount from line items".
+     *
+     * @param array<string, string> $id
+     */
+    private function catalog(RouteCollection $routes, string $base, array $id): void
+    {
+        $c = CatalogController::class . '::';
+        $this->add($routes, 'products', $base . '/products', $c . 'list', ['GET']);
+        $this->add($routes, 'product_new', $base . '/products/new', $c . 'create', ['GET', 'POST']);
+        $this->add($routes, 'product_edit', $base . '/products/{id}', $c . 'edit', ['GET', 'POST'], $id);
+        $this->add($routes, 'line_item_new', $base . '/deals/{id}/line-items/new', $c . 'addLine', ['GET', 'POST'], $id);
+        $this->add($routes, 'line_item_edit', $base . '/line-items/{id}', $c . 'editLine', ['GET', 'POST'], $id);
+        $this->add($routes, 'line_item_remove', $base . '/line-items/{id}/remove', $c . 'removeLine', ['POST'], $id);
+        $this->add($routes, 'funnel_amount', $base . '/admin/funnels/{id}/amount/{state}', $c . 'amountSource', ['POST'], $id + ['state' => 'on|off']);
     }
 
     /**

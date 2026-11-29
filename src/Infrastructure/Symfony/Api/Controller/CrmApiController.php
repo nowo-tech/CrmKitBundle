@@ -16,9 +16,14 @@ use Nowo\CrmKitBundle\Api\Input\CrmApiDealFields;
 use Nowo\CrmKitBundle\Api\Input\CrmApiDealQuery;
 use Nowo\CrmKitBundle\Api\Input\CrmApiFields;
 use Nowo\CrmKitBundle\Api\Input\CrmApiFunnelStatsQuery;
+use Nowo\CrmKitBundle\Api\Input\CrmApiLineItemChanges;
+use Nowo\CrmKitBundle\Api\Input\CrmApiLineItemDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiNextActionDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiNoteDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiPageRequest;
+use Nowo\CrmKitBundle\Api\Input\CrmApiProductChanges;
+use Nowo\CrmKitBundle\Api\Input\CrmApiProductDraft;
+use Nowo\CrmKitBundle\Api\Input\CrmApiProductQuery;
 use Nowo\CrmKitBundle\Api\Input\CrmApiRecordChanges;
 use Nowo\CrmKitBundle\Api\Input\CrmApiRecordDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiSearchQuery;
@@ -28,6 +33,7 @@ use Nowo\CrmKitBundle\Api\Input\CrmApiStageMove;
 use Nowo\CrmKitBundle\Api\Input\CrmApiTagRef;
 use Nowo\CrmKitBundle\Api\Input\IdempotencyKey;
 use Nowo\CrmKitBundle\Api\Input\RecordVersion;
+use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalogOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiDealOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiNextActionOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiReadOperations;
@@ -82,6 +88,7 @@ final readonly class CrmApiController
         private CrmApiDealOperations $deals,
         private CrmApiNextActionOperations $nextActions,
         private int $pageSize = 25,
+        private ?CrmApiCatalogOperations $catalog = null,
     ) {
     }
 
@@ -321,6 +328,86 @@ final readonly class CrmApiController
     public function dealTrash(Request $request): JsonResponse
     {
         return $this->written($this->deals->trash($this->principal($request), $this->tenant($request), $this->key($request), $this->id($request), $this->ifMatch($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /products?q=&archived=&limit=&cursor=` (0.14.0). */
+    public function productSearch(Request $request): JsonResponse
+    {
+        $query = new CrmApiProductQuery($this->str($request, 'q'), in_array($this->str($request, 'archived'), ['true', '1'], true), $this->page($request));
+
+        return $this->ok($this->catalog()->search($this->principal($request), $this->tenant($request), $query)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /products/{id}` (0.14.0). */
+    public function product(Request $request): JsonResponse
+    {
+        $item = $this->catalog()->get($this->principal($request), $this->tenant($request), $this->id($request)); // @igor-ignore - a stateless operation service; the call keeps nothing
+
+        return $this->ok($item, 200, $item->fact('version'));
+    }
+
+    /** `POST /products` (0.14.0). */
+    public function productCreate(Request $request): JsonResponse
+    {
+        $draft = CrmApiProductDraft::fromArray($this->body($request));
+
+        return $this->written($this->catalog()->create($this->principal($request), $this->tenant($request), $this->key($request), $draft)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `PATCH /products/{id}` (0.14.0). */
+    public function productUpdate(Request $request): JsonResponse
+    {
+        $id      = $this->id($request);
+        $changes = CrmApiProductChanges::fromArray($this->body($request));
+        $p       = $this->principal($request);
+        $t       = $this->tenant($request);
+        $key     = $this->key($request);
+
+        return $this->written($this->catalog()->update($p, $t, $key, $id, RecordVersion::required($this->ifMatch($request)), $changes)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /deals/{id}/line-items` (0.14.0). */
+    public function lineItems(Request $request): JsonResponse
+    {
+        $item = $this->catalog()->lineItems($this->principal($request), $this->tenant($request), $this->id($request)); // @igor-ignore - a stateless operation service; the call keeps nothing
+
+        return $this->ok($item, 200, $item->fact('deal_version'));
+    }
+
+    /** `POST /deals/{id}/line-items` (0.14.0). */
+    public function lineItemAdd(Request $request): JsonResponse
+    {
+        $id    = $this->id($request);
+        $draft = CrmApiLineItemDraft::fromArray($this->body($request));
+
+        return $this->written($this->catalog()->add($this->principal($request), $this->tenant($request), $this->key($request), $id, $draft)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `PATCH /deals/{id}/line-items/{itemId}` (0.14.0). */
+    public function lineItemUpdate(Request $request): JsonResponse
+    {
+        $id      = $this->id($request);
+        $item    = $this->id($request, 'itemId');
+        $changes = CrmApiLineItemChanges::fromArray($this->body($request));
+        $p       = $this->principal($request);
+        $t       = $this->tenant($request);
+        $key     = $this->key($request);
+
+        return $this->written($this->catalog()->updateLine($p, $t, $key, $id, $item, RecordVersion::required($this->ifMatch($request)), $changes)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `DELETE /deals/{id}/line-items/{itemId}` (0.14.0). */
+    public function lineItemRemove(Request $request): JsonResponse
+    {
+        return $this->written($this->catalog()->remove($this->principal($request), $this->tenant($request), $this->key($request), $this->id($request), $this->id($request, 'itemId'), $this->ifMatch($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /**
+     * The catalogue operations, or 404 while the catalogue is off (the routes are not loaded then).
+     */
+    private function catalog(): CrmApiCatalogOperations
+    {
+        return $this->catalog ?? throw CrmApiRefusal::notFound();
     }
 
     private function principal(Request $request): CrmApiPrincipal

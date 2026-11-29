@@ -7,6 +7,9 @@ namespace Nowo\CrmKitBundle\Api\Read;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Read\ActivityView;
 use Nowo\CrmKitBundle\Domain\Read\AffiliationView;
+use Nowo\CrmKitBundle\Domain\Read\Catalog\DealLineItems;
+use Nowo\CrmKitBundle\Domain\Read\Catalog\LineItemView;
+use Nowo\CrmKitBundle\Domain\Read\Catalog\ProductView;
 use Nowo\CrmKitBundle\Domain\Read\ConsentView;
 use Nowo\CrmKitBundle\Domain\Read\LinkView;
 use Nowo\CrmKitBundle\Domain\Read\NoteView;
@@ -20,6 +23,7 @@ use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageStats;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageView;
 use Nowo\CrmKitBundle\Domain\Read\RecordView;
 use Nowo\CrmKitBundle\Domain\Read\TagView;
+use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Domain\Value\Money;
 
 use function array_map;
@@ -241,6 +245,7 @@ final class CrmApiPresenter
             'updated_at'            => CrmApiTime::format($view->updatedAt),
             'history'               => array_map(static fn (StageChangeView $c): array => ['from_stage_id' => $c->fromStageId, 'to_stage_id' => $c->toStageId, 'actor_id' => $c->actorId, 'via' => $c->via, 'at' => CrmApiTime::format($c->occurredAt), 'seconds_in_from' => $c->secondsInFrom], $view->history),
             'next_actions'          => array_map(self::nextAction(...), $view->nextActions),
+            'recurring'             => $view->mrr instanceof MinorMoney && $view->arr instanceof MinorMoney ? ['mrr' => self::money($view->mrr), 'arr' => self::money($view->arr)] : null,
         ], [
             'title'         => $view->title,
             'lost_note'     => $view->lostNote,
@@ -279,10 +284,82 @@ final class CrmApiPresenter
             'at'            => CrmApiTime::format($stats->at),
             'past'          => $stats->past,
             'values_hidden' => $stats->valuesHidden,
-            'stages'        => array_map(static fn (StageStats $s): array => ['id' => $s->stageId, 'kind' => $s->kind->value, 'position' => $s->position, 'count' => $s->count, 'stale' => $s->stale, 'values' => $stats->valuesHidden ? null : $s->values], $stats->stages),
+            'stages'        => array_map(static fn (StageStats $s): array => ['id' => $s->stageId, 'kind' => $s->kind->value, 'position' => $s->position, 'count' => $s->count, 'stale' => $s->stale, 'values' => $stats->valuesHidden ? null : $s->values, 'recurring' => $stats->valuesHidden ? null : $s->recurring], $stats->stages),
         ], [
             'stages' => array_map(static fn (StageStats $s): array => ['id' => $s->stageId, 'name' => $s->name], $stats->stages),
         ]);
+    }
+
+    /**
+     * A catalogue product (0.14.0); the price only with amounts.
+     */
+    public static function product(ProductView $view): CrmApiItem
+    {
+        return new CrmApiItem('product', [
+            'id'               => $view->id,
+            'sku'              => $view->sku,
+            'unit_price'       => $view->unitPrice instanceof MinorMoney ? self::money($view->unitPrice) : null,
+            'tax_rate'         => $view->taxRate->percent(),
+            'recurring_period' => $view->recurringPeriod?->value,
+            'archived'         => $view->archived,
+            'amounts_hidden'   => $view->amountsHidden,
+            'version'          => $view->version,
+            'created_at'       => CrmApiTime::format($view->createdAt),
+            'updated_at'       => CrmApiTime::format($view->updatedAt),
+        ], [
+            'name'        => $view->name,
+            'description' => $view->description,
+        ]);
+    }
+
+    /**
+     * A deal's line items with their sums (0.14.0); prices, discounts, nets, tax and recurring revenue only with
+     * amounts.
+     */
+    public static function lineItems(DealLineItems $items): CrmApiItem
+    {
+        $optional = static fn (?MinorMoney $m): ?array => $m instanceof MinorMoney ? self::money($m) : null;
+
+        return new CrmApiItem('line_items', [
+            'deal_id'           => $items->dealId,
+            'deal_version'      => $items->dealVersion,
+            'currency'          => $items->currency,
+            'total'             => $optional($items->total),
+            'tax'               => $optional($items->tax),
+            'mrr'               => $optional($items->mrr),
+            'arr'               => $optional($items->arr),
+            'amounts_hidden'    => $items->amountsHidden,
+            'amount_from_items' => $items->amountFromItems,
+            'items'             => array_map(static fn (LineItemView $i): array => [
+                'id'               => $i->id,
+                'product_id'       => $i->productId,
+                'sku'              => $i->sku,
+                'quantity'         => $i->quantity->decimal(),
+                'currency'         => $i->currency,
+                'unit_price'       => $optional($i->unitPrice),
+                'discount_percent' => $i->discount?->percentText(),
+                'discount_amount'  => $i->discount?->minor === null ? null : self::money(new MinorMoney($i->discount->minor, $i->currency)),
+                'tax_rate'         => $i->taxRate->percent(),
+                'recurring_period' => $i->recurringPeriod?->value,
+                'net'              => $optional($i->net),
+                'tax'              => $optional($i->tax),
+                'position'         => $i->position,
+                'version'          => $i->version,
+                'updated_at'       => CrmApiTime::format($i->updatedAt),
+            ], $items->items),
+        ], [
+            'items' => array_map(static fn (LineItemView $i): array => ['id' => $i->id, 'name' => $i->name], $items->items),
+        ]);
+    }
+
+    /**
+     * An amount in minor units as the API shows it: a decimal string with the currency's decimals and the currency.
+     *
+     * @return array{amount: string, currency: string}
+     */
+    private static function money(MinorMoney $money): array
+    {
+        return ['amount' => $money->decimal(), 'currency' => $money->currency];
     }
 
     /**

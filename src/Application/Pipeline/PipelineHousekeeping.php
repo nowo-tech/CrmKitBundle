@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Application\Pipeline;
 
 use DateTimeImmutable;
+use Nowo\CrmKitBundle\Application\Catalog\Port\CatalogStoreInterface;
 use Nowo\CrmKitBundle\Application\Engagement\EngagementHousekeeping;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\PlanCounter;
@@ -35,9 +36,10 @@ final readonly class PipelineHousekeeping
     public const BATCH = 200;
 
     /**
-     * Wires the collaborators.
+     * Wires the collaborators. **(0.14.0)** `$catalog` with `catalog.enabled`: a purged deal's line items and totals go
+     * with it.
      */
-    public function __construct(private PipelineStoreInterface $store, private CrmStoreInterface $crm, private PlanCounter $counter, private ?EngagementHousekeeping $engagements = null)
+    public function __construct(private PipelineStoreInterface $store, private CrmStoreInterface $crm, private PlanCounter $counter, private ?EngagementHousekeeping $engagements = null, private ?CatalogStoreInterface $catalog = null)
     {
     }
 
@@ -52,6 +54,8 @@ final readonly class PipelineHousekeeping
         }
         // 0.11.0: the activities associated with the deal stop pointing at it.
         $this->engagements?->forgetRecord($tenant, SubjectType::Deal, $deal->getId());
+        // 0.14.0: its line items and totals.
+        $this->catalog?->deleteDealRows($tenant, $deal->getId());
         $this->crm->remove($deal); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
     }
 

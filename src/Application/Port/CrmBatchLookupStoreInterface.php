@@ -75,4 +75,14 @@ interface CrmBatchLookupStoreInterface
      * @return list<string>
      */
     public function existingKeys(TenantRef $tenant, array $subjects): array;
+
+    /**
+     * 0.14.0 (`pipeline.enabled` only: it reads the deals): the deals of the tenant among the ids (not trashed), each
+     * with its active company and that company's owner, in one query.
+     *
+     * @param non-empty-list<string> $dealIds canonical record ids
+     *
+     * @return array<string, list<SubjectRef>> only deals that exist (an empty list without an active company)
+     */
+    public function companiesOfDeals(TenantRef $tenant, array $dealIds): array;
 }

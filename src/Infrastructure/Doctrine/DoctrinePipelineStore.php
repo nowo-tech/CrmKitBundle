@@ -20,6 +20,7 @@ use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
 use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
 use Nowo\CrmKitBundle\Domain\Enum\NextActionStatus;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Model\Catalog\DealTotals;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\Funnel;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\NextAction;
@@ -414,6 +415,25 @@ final readonly class DoctrinePipelineStore implements PipelineStoreInterface
                 'weighted' => is_numeric($row['weighted']) ? (string) $row['weighted'] : null,
                 'stale'    => is_numeric($row['stale']) ? (int) $row['stale'] : 0,
             ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function recurringNumbers(TenantRef $tenant, string $funnelId, ?array $visibleOwners, array $filters): array
+    {
+        [$filterSql, $filterParams, $filterTypes] = $this->dealFilters($tenant, $visibleOwners, $filters);
+        $sql                                      = 'SELECT d.stage_id AS stage_id, t.currency AS currency, SUM(t.mrr_minor) AS mrr, SUM(t.arr_minor) AS arr FROM ' . $this->table(Deal::class) . ' d'
+            . ' INNER JOIN ' . $this->table(DealTotals::class) . ' t ON t.id = d.id AND t.tenant_id = d.tenant_id'
+            . ' WHERE ' . implode(' AND ', ['d.tenant_id = ?', 'd.funnel_id = ?', "d.status <> 'trashed'", ...$filterSql]) . ' GROUP BY d.stage_id, t.currency';
+        $out = [];
+        foreach ($this->connection()->fetchAllAssociative($sql, [$tenant->value, $funnelId, ...$filterParams], [ParameterType::STRING, ParameterType::STRING, ...$filterTypes]) as $row) {
+            if (is_string($row['stage_id']) && is_string($row['currency']) && is_numeric($row['mrr']) && is_numeric($row['arr'])) {
+                $out[] = ['stage' => $row['stage_id'], 'currency' => $row['currency'], 'mrr' => (int) $row['mrr'], 'arr' => (int) $row['arr']];
+            }
         }
 
         return $out;

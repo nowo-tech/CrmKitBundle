@@ -8,13 +8,15 @@ use DateTimeImmutable;
 use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
 use Nowo\CrmKitBundle\Domain\Enum\StageKind;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
+use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Domain\Value\Money;
 
 /**
  * A deal as the pages and the API read it (0.3.0). The amount, the effective probability's weighted value and the
  * amount-based fields are null with `amountsHidden` when the reader may not view amounts. The company and the contact
  * are shown (id and label) only when visible to the reader; else the flags say a hidden one exists. Text (title,
- * labels, lost note) is untrusted.
+ * labels, lost note) is untrusted. **(0.14.0)** `mrr` / `arr`: the monthly and annual recurring revenue of its line
+ * items (`catalog.enabled`, the reader may view amounts and the deal has lines), else null.
  */
 final readonly class DealView
 {
@@ -54,6 +56,8 @@ final readonly class DealView
         public DateTimeImmutable $updatedAt,
         public array $history = [],
         public array $nextActions = [],
+        public ?MinorMoney $mrr = null,
+        public ?MinorMoney $arr = null,
     ) {
     }
 }

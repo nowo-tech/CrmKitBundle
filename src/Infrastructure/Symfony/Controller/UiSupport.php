@@ -77,6 +77,7 @@ final readonly class UiSupport
         private bool $pipeline = false,
         public UiOptions $options = new UiOptions(),
         private bool $templates = false,
+        private bool $catalog = false,
     ) {
     }
 
@@ -466,6 +467,10 @@ final readonly class UiSupport
         ];
         if ($this->pipeline) {
             $items[] = new AreaNavItem(self::label('nav.deals'), $this->url('nowo_crm_kit_deals'), $current === 'deals', icon: $this->options->tabIcon('deals'));
+        }
+        if ($this->pipeline && $this->catalog) {
+            // 0.14.0: the product catalogue.
+            $items[] = new AreaNavItem(self::label('nav.products'), $this->url('nowo_crm_kit_products'), $current === 'products', icon: $this->options->tabIcon('products'));
         }
         if ($this->templates && $this->can(CrmPermission::Edit)) {
             // 0.13.0: the e-mail templates (the person's own and the organisation's).

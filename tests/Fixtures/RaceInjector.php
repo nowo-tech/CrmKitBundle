@@ -158,7 +158,9 @@ final class RaceInjector
             $object instanceof TemplatePurpose => ['id' => $object->getId(), 'tenant_id' => $object->getTenantId(), 'purpose' => null, 'version' => $object->getVersion(), 'updated_at' => $at],
             // 0.14.0: another manager's product with the same SKU.
             $object instanceof Product => ['id' => $id, 'tenant_id' => $object->getTenantId(), 'name' => 'Racer', 'sku' => $object->getSku(), 'unit_price_minor' => 1, 'currency' => 'EUR', 'tax_rate_e4' => 0, 'archived' => 0, 'version' => 1, 'created_at' => $at, 'updated_at' => $at . '.000000'],
-            default                    => null,
+            // 0.15.0: another job's activity with the same source key on the same record.
+            $object instanceof Engagement => ['id' => $id, 'tenant_id' => $object->getTenantId(), 'kind' => $object->getKind()->value, 'subject_type' => $object->getSubjectType()->value, 'subject_id' => $object->getSubjectId(), 'occurred_at' => $at, 'cancelled' => 0, 'ics_sequence' => 0, 'author_id' => $object->getAuthorId(), 'source_key' => $object->getSourceKey(), 'visibility' => 'shared', 'version' => 1, 'created_at' => $at, 'updated_at' => $at . '.000000'],
+            default                       => null,
         };
         if ($row !== null) {
             $em->getConnection()->insert($table, $row);

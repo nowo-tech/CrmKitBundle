@@ -39,6 +39,7 @@ use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Domain\Value\TimelineFilter;
 use Nowo\CrmKitBundle\Domain\Value\TimelineWindow;
+use Nowo\TransactionContract\ConcurrencyConflict;
 use Throwable;
 
 use function array_filter;
@@ -174,10 +175,17 @@ final class JobActivitiesTest extends CrmTestCase
         $this->admin();
         $ada = $this->contact();
         $this->ctx()->grant('acme', 'bob', 'view', 'edit');
-        $id = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('bob')), SubjectType::Contact, $ada, $this->email('Secret subject', ActivityVisibility::OwnerOnly, 'Secret body'));
+        $bob    = ActivityActor::person(new ActorRef('bob'));
+        $id     = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Secret subject', ActivityVisibility::OwnerOnly, 'Secret body'), new ActivitySourceKey('mbx:b:1'));
+        $half   = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Half subject', ActivityVisibility::SubjectShared, 'Half body'), new ActivitySourceKey('mbx:b:2'));
+        $shared = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Open subject', ActivityVisibility::Shared, 'Open body'), new ActivitySourceKey('mbx:b:3'));
         $this->service(CrmActorPersonalDataInterface::class)->anonymiseActor('bob');
         self::assertSame(ActorPersonalData::PLACEHOLDER, $this->text('SELECT author_id FROM nowo_crm_engagement WHERE id = ?', [$id]));
         self::assertSame('owner_only', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$id]), 'never falls back to shared');
+        // Audit ZEN-L4: the hidden details of the private rows go; the rows (and their counts) and a shared row stay.
+        self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id IN (?, ?) AND title IS NULL AND body IS NULL', [$id, $half]));
+        self::assertSame(['Open subject', 'Open body'], [$this->text('SELECT title FROM nowo_crm_engagement WHERE id = ?', [$shared]), $this->text('SELECT body FROM nowo_crm_engagement WHERE id = ?', [$shared])]);
+        self::assertCount(3, $this->views(SubjectType::Contact, $ada));
         self::assertTrue($this->views(SubjectType::Contact, $ada)[$id]->redacted);
         $this->ctx()->actor = 'bob';
         self::assertTrue($this->views(SubjectType::Contact, $ada)[$id]->redacted, 'the former author is nobody now');
@@ -185,13 +193,51 @@ final class JobActivitiesTest extends CrmTestCase
         $this->expectThrows(NotAvailableException::class, fn (): array => $this->views(SubjectType::Contact, $ada));
         $this->admin();
         $this->expectThrows(AccessDeniedException::class, fn () => $this->engagements()->edit($id, $this->email('x'), 2));
-        // A bulk change cannot make it private-to-someone again, nor shared by a person: only the job may share it.
-        self::assertSame(0, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::prefix('none'), ActivityVisibility::Shared));
+        // Audit ZEN-L1: a bulk share never re-shares a row without a person author; it is skipped and counted.
+        $this->recorder()->audit = [];
+        self::assertSame(0, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::prefix('mbx:b:'), ActivityVisibility::Shared));
+        self::assertSame(['owner_only', 'subject_shared'], [$this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$id]), $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$half])]);
+        $audit = array_values(array_filter($this->recorder()->audit, static fn (AuditEntry $e): bool => $e->action === 'crm.activity.visibility_changed'));
+        self::assertSame(['count' => 0, 'skipped' => 2, 'visibility' => 'shared'], $audit[0]->details ?? null);
         foreach ([[null, null], ['bob', null], [null, 'bob'], [ActorPersonalData::PLACEHOLDER, ActorPersonalData::PLACEHOLDER], ['system:x', 'system:x']] as [$author, $viewer]) {
             self::assertFalse(ActivityVisibility::OwnerOnly->reveals($author, $viewer));
         }
         self::assertTrue(ActivityVisibility::OwnerOnly->reveals('bob', 'bob'));
         self::assertTrue(ActivityVisibility::Shared->reveals(null, null));
+    }
+
+    public function testBulkCallsCanBeScopedToOneAuthorAndMatchExactly(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $this->ctx()->grant('acme', 'eve', 'view', 'edit');
+        $bobs = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('bob')), SubjectType::Contact, $ada, $this->email('b', ActivityVisibility::OwnerOnly), new ActivitySourceKey('mbx:aa:1'));
+        $eves = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('eve')), SubjectType::Contact, $ada, $this->email('e', ActivityVisibility::OwnerOnly), new ActivitySourceKey('mbx:aa:2'));
+        $case = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('bob')), SubjectType::Contact, $ada, $this->email('c', ActivityVisibility::OwnerOnly), new ActivitySourceKey('mbx:AA:3'));
+        self::assertSame(1, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::prefix('mbx:aa:'), ActivityVisibility::Shared, author: new ActorRef('bob')), 'only bob\'s, and the prefix is case-sensitive');
+        self::assertSame(['shared', 'owner_only', 'owner_only'], [$this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$bobs]), $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$eves]), $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$case])]);
+        self::assertSame(0, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::prefix('mbx:aa:'), author: new ActorRef('nobody')));
+        self::assertSame(1, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::keys([new ActivitySourceKey('mbx:aa:2'), new ActivitySourceKey('mbx:aa:1')]), author: new ActorRef('eve')));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id = ?', [$eves]));
+        self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'));
+        foreach (['mbx:aa', 'mbx', 'mbx:aa:x'] as $bad) {
+            $this->expectThrows(InvalidArgumentException::class, static fn (): ActivitySourceMatch => ActivitySourceMatch::prefix($bad));
+        }
+    }
+
+    public function testASourceKeyRaceIsALockConflict(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada                              = $this->contact();
+        $this->ctx()->races['Engagement'] = 1;
+        $linker                           = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $this->expectThrows(ConcurrencyConflict::class, fn (): string => $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('m'), new ActivitySourceKey('mbx:r:1')));
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement WHERE source_key = 'mbx:r:1'"), 'nothing committed (the racing row lived in the same unit here)');
+        $id = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('m'), new ActivitySourceKey('mbx:r:1'));
+        self::assertSame($id, $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('m'), new ActivitySourceKey('mbx:r:1')), 'a retry writes once, then returns it');
     }
 
     public function testBulkVisibilityAndRemovalBySourceKey(): void
@@ -277,6 +323,7 @@ final class JobActivitiesTest extends CrmTestCase
         $funnel = $this->service(FunnelService::class)->create(FunnelKind::Deal, null, 'Sales');
         $deal   = $this->service(DealService::class)->create(new DealInput('Engines', $funnel, contactId: $ada));
         $this->connection()->executeStatement("UPDATE nowo_crm_deal SET owner_id = 'ana' WHERE id = ?", [$deal]);
+        $this->connection()->insert('nowo_crm_import', ['id' => 'imp-1', 'tenant_id' => 'acme', 'subject_type' => 'contact', 'format' => 'csv', 'status' => 'done', 'file_name' => 'x.csv', 'duplicate_policy' => 'skip', 'columns' => '[]', 'mapping' => '{}', 'rows_total' => 0, 'rows_done' => 0, 'created_count' => 0, 'updated_count' => 0, 'duplicate_count' => 0, 'invalid_count' => 0, 'limit_count' => 0, 'created_at' => '2026-11-29 10:00:00', 'confirmed_by_id' => 'ana', 'version' => 1]);
         $this->jobs()->logAs($this->tenant(), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $ada, $this->email('sys'));
         $personal = $this->service(CrmActorPersonalDataInterface::class);
         $export   = $personal->exportActor('ana');
@@ -285,9 +332,11 @@ final class JobActivitiesTest extends CrmTestCase
         self::assertSame([$deal], $tenants['acme']['deal.owner'] ?? null);
         self::assertSame([$deal], $tenants['acme']['deal.created_by'] ?? null);
         self::assertArrayHasKey('deal.updated_by', $tenants['acme']);
+        self::assertSame(['imp-1'], $tenants['acme']['import.confirmed_by'] ?? null, 'audit ZEN-L2');
         $personal->anonymiseActor('ana');
         self::assertSame([ActorPersonalData::PLACEHOLDER, ActorPersonalData::PLACEHOLDER], [$this->text('SELECT owner_id FROM nowo_crm_deal WHERE id = ?', [$deal]), $this->text('SELECT created_by_id FROM nowo_crm_deal WHERE id = ?', [$deal])]);
         self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_stage_change WHERE actor_id = 'ana'"));
+        self::assertSame(ActorPersonalData::PLACEHOLDER, $this->text("SELECT confirmed_by_id FROM nowo_crm_import WHERE id = 'imp-1'"));
         self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement WHERE author_id = 'system:mail_linker'"), 'system rows are nobody\'s personal data');
         $this->expectErrors(['actor' => 'error.invalid'], static fn (): array => $personal->exportActor('system:mail_linker'));
         $this->expectErrors(['actor' => 'error.invalid'], static fn (): int => $personal->anonymiseActor('system:mail_linker'));

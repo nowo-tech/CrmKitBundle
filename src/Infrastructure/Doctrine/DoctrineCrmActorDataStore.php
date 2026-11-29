@@ -78,9 +78,11 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
         'host_link.created_by' => [HostLink::class, 'created_by_id', 'id', false, null],
         'role.created_by'      => [RoleAssignment::class, 'created_by_id', 'id', false, null],
         'import.created_by'    => [Import::class, 'created_by_id', 'id', true, null],
-        'merge.actor'          => [MergeRecord::class, 'actor_id', 'id', false, null],
-        'merge.owner'          => [MergeRecord::class, 'snapshot', 'id', false, 'owner'],
-        'settings.updated_by'  => [CrmSettings::class, 'updated_by_id', 'tenant_id', true, null],
+        // 0.15.0 (audit ZEN-L2): who confirmed a HubSpot import (since 0.10.0).
+        'import.confirmed_by' => [Import::class, 'confirmed_by_id', 'id', true, null],
+        'merge.actor'         => [MergeRecord::class, 'actor_id', 'id', false, null],
+        'merge.owner'         => [MergeRecord::class, 'snapshot', 'id', false, 'owner'],
+        'settings.updated_by' => [CrmSettings::class, 'updated_by_id', 'tenant_id', true, null],
         // 0.11.0 (activities.enabled): who logged an activity, the members of a meeting.
         'engagement.author'         => [Engagement::class, 'author_id', 'id', true, null],
         'engagement_attendee.actor' => [EngagementAttendee::class, 'actor_id', 'id', false, null],
@@ -152,6 +154,15 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
                 [ArrayParameterType::STRING],
             );
             $found = $this->matches($locked, $path, $actorId);
+            if ($kind === 'engagement.author' && $found !== []) {
+                // Audit ZEN-L4: the hidden details of the person's private activities are readable by nobody once the
+                // author is anonymised: they go (the neutral row and its counts stay).
+                $db->executeStatement(
+                    sprintf("UPDATE %s SET title = NULL, body = NULL, place = NULL WHERE %s IN (?) AND visibility <> 'shared'", $table, $key),
+                    [array_column($found, 'key')],
+                    [ArrayParameterType::STRING],
+                );
+            }
             $this->replace($db, $table, $column, $key, $versioned, $path, $actorId, $replacement, $found);
         }
         $last = $rows === [] ? null : end($rows)['row_key'];

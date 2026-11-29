@@ -1221,10 +1221,12 @@ $id = $jobs->logAs(
     ActivityActor::person(new ActorRef($ownerId), via: $linker),     // or ActivityActor::system($linker)
     SubjectType::Contact, $contactId,
     new EngagementInput(ActivityKind::Email, $receivedAt, $subject, $excerpt, ActivityDirection::In, visibility: ActivityVisibility::OwnerOnly),
-    new ActivitySourceKey('mbx:' . $mailboxHash . ':' . hash('sha256', $internetMessageId)),
+    // 85 characters: a short namespace, 16 hex of the mailbox hash, 64 hex of SHA-256 (at most 128 in all).
+    new ActivitySourceKey('mbx:' . substr(hash('sha256', $mailboxId), 0, 16) . ':' . hash('sha256', $internetMessageId)),
 );
-$jobs->updateVisibility(new TenantRef($tenantId), ActivitySourceMatch::prefix('mbx:' . $mailboxHash . ':'), ActivityVisibility::SubjectShared, $linker);
-$jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new ActivitySourceKey($key)]), $linker);
+$mailbox = ActivitySourceMatch::prefix('mbx:' . substr(hash('sha256', $mailboxId), 0, 16) . ':');   // ends with ':'
+$jobs->updateVisibility(new TenantRef($tenantId), $mailbox, ActivityVisibility::SubjectShared, $linker, author: new ActorRef($ownerId));
+$jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new ActivitySourceKey($key)]), $linker, author: new ActorRef($ownerId));
 ```
 
 - **Person actor**: needs `edit` on the record, asked through `CrmActorAccessCheckerInterface::isGrantedTo($actor, …)`
@@ -1238,11 +1240,18 @@ $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new A
   Calls and e-mails only (`kind` error for a meeting).
 - **Idempotency**: with a source key, the same key on the same primary record returns the activity already logged
   (nothing written, its visibility kept). One message may land on several records with the same key.
-- **Bulk calls**: a prefix (at least 4 characters) or 1–500 keys, in one tenant, in batches of 200 rows (one write unit
-  each; a lock conflict is replayed, then `ConflictException` `crm_write_conflict`, the committed batches stay); they
-  return how many rows changed. `removeBySource()` deletes for good (with the association rows and an
-  `activity_deleted` timeline entry on the primary record); `updateVisibility()` never makes a row without an author
-  person private. Audit `crm.activity.removed` / `crm.activity.visibility_changed` per batch, with counts only.
+- **Source keys**: 1–128 characters of `[A-Za-z0-9._:-]`. Recommended: `<namespace>:<source hash, 16–32 hex>:<item
+  hash, 64 hex>` (SHA-256), so one source (a mailbox) is addressed by its `<namespace>:<source hash>:` prefix.
+- **Idempotency race**: should two writers store the same key on the same record at once (the record lock normally
+  serialises them), the second gets `ConcurrencyConflict` (nothing committed; 409 `CONFLICT_001` with Retry-After at
+  an HTTP edge); retrying returns the activity.
+- **Bulk calls**: a prefix ending with `:` (at least 4 characters; one whole segment, so `mbx:12:` never matches
+  `mbx:123:…`) or 1–500 keys, in one tenant and, with `author:`, of that person only (pass the mailbox owner for a
+  per-mailbox call: two mailboxes never share rows), compared exactly. In batches of 200 rows read (one write unit
+  each; a lock conflict is replayed, then reported, the committed batches stay); they return how many rows changed.
+  `removeBySource()` deletes for good (with the association rows and an `activity_deleted` timeline entry on the
+  primary record). `updateVisibility()` changes only rows whose author is a person: a missing, anonymised or system
+  author is skipped and counted (`skipped` in the audit), so a private row is never re-shared. Audit `crm.activity.removed` / `crm.activity.visibility_changed` per batch, with counts only.
 
 ### Private activities (0.15.0)
 
@@ -1262,6 +1271,8 @@ $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new A
 - Override the neutral texts with your own translations of `activity_log.private.email_in`, `email_out`, `call_in`,
   `call_out` (domain `NowoCrmKitBundle`).
 - An activity whose author was anonymised (or a system actor) reveals to nobody: it stays neutral for everyone.
+  Anonymising the author (`anonymiseActor()`) also empties the title, body and place of their non-`shared` activities:
+  the neutral rows and their counts stay.
 
 ### Pinned notes and @mentions
 

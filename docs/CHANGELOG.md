@@ -52,11 +52,17 @@ D-20261129-13 on linked personal mail). No BC break; with `activities.enabled` t
   the neutral row `activity_log.private.<kind>_<direction>` ("E-mail received (private)", 7 locales), still counted.
   Applied on the activity feed, the record timeline, SearchKit's activity group, the edit dialog (refused for others),
   and a contact's GDPR export. An anonymised or system author reveals to nobody.
-- **Bulk calls by source key** (`ActivitySourceMatch` prefix or key list): `updateVisibility()` and `removeBySource()`
+- **Bulk calls by source key** (`ActivitySourceMatch`: a key list, or a prefix ending with `:`; optional `$author`
+  to scope a call to one person, e.g. the mailbox owner): `updateVisibility()` and `removeBySource()`
   in batches of 200 (one write unit each with its rows locked; a lock conflict is replayed, then `ConflictException`
   `crm_write_conflict`, the batches already committed staying),
-  returning counts, with the audit actions `crm.activity.visibility_changed` / `crm.activity.removed` (counts only).
-- **System actors on the pages**: shown by their label ("Mail linker (automatic)", translation `actor.system`, 7
+  returning counts, with the audit actions `crm.activity.visibility_changed` (`count`, `skipped`) / `crm.activity.removed`
+  (counts only). A row whose author is missing, anonymised or a system actor never changes visibility (skipped and
+  counted). Keys are compared exactly in SQL, also on SQLite; batches page on the rows read. A source-key race in
+  `logAs()` is a lock conflict that committed nothing (`ConcurrencyConflict`, 409 `CONFLICT_001` with Retry-After).
+- **Anonymising a person** also empties the title, body and place of their `owner_only` / `subject_shared` activities
+  (readable by nobody once the author is anonymised); the neutral rows and their counts stay.
+- **System actors on the pages and in the API timelines**: shown by their label ("Mail linker (automatic)", translation `actor.system`, 7
   locales), never as a person or a link; `FeedItem::$systemActor`, `ActivityView::$systemActor`,
   `EngagementView::$visibility`, `$redacted`, `$systemAuthor` (optional trailing arguments).
 - **Products list paging**: numbered pages with the total, the `q` filter and "Rows per page" (`ui.list_per_page`),
@@ -68,6 +74,8 @@ D-20261129-13 on linked personal mail). No BC break; with `activities.enabled` t
 
 ### Fixed
 
+- **Person export / anonymisation**: `crm_import.confirmed_by_id` (who confirmed a HubSpot import) was neither exported
+  nor anonymised since 0.10.0 (kind `import.confirmed_by`).
 - **Person export / anonymisation gap**: deals' `owner_id`, `created_by_id` and `updated_by_id`, stage moves'
   `actor_id`, next actions' `created_by_id` (with `pipeline.enabled`) and the HubSpot connection's `created_by_id` /
   `updated_by_id` (with `import.hubspot.enabled`) were not exported nor anonymised. System actor ids (`system:…`) are

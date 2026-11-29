@@ -20,13 +20,15 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcDateTimeImmutableType;
 
 use function array_map;
+use function count;
+use function end;
 use function hash;
 use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
-use function str_replace;
 use function str_starts_with;
+use function strlen;
 use function substr;
 
 /**
@@ -83,29 +85,34 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit): array
+    public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit, ?string $author = null): array
     {
         $qb = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
             ->where('e.tenantId = :tenant')->setParameter('tenant', $tenant->value);
         if ($match->prefix !== null) {
-            // The key alphabet has no LIKE wildcard but `_`: escaped.
-            $qb->andWhere("e.sourceKey LIKE :prefix ESCAPE '!'")->setParameter('prefix', str_replace(['!', '_'], ['!!', '!_'], $match->prefix) . '%');
+            // An exact comparison of the key's beginning (LIKE ignores case on SQLite): binary on MySQL / MariaDB.
+            $qb->andWhere('SUBSTRING(e.sourceKey, 1, :length) = :prefix')->setParameter('length', strlen($match->prefix))->setParameter('prefix', $match->prefix);
         } else {
             $qb->andWhere('e.sourceKey IN (:keys)')->setParameter('keys', $match->keys, ArrayParameterType::STRING);
+        }
+        if ($author !== null) {
+            $qb->andWhere('e.authorId = :author')->setParameter('author', $author);
         }
         if ($after !== null) {
             $qb->andWhere('e.id > :after')->setParameter('after', $after);
         }
-        $rows = $qb->orderBy('e.id', 'ASC')->setMaxResults($limit)->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult();
+        $read = $qb->orderBy('e.id', 'ASC')->setMaxResults($limit)->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult();
+        $read = is_array($read) ? $read : [];
         $out  = [];
-        foreach ($this->exact($rows, Engagement::class, $tenant) as $row) {
+        foreach ($this->exact($read, Engagement::class, $tenant) as $row) {
             $key = $row->getSourceKey();
-            if ($key !== null && ($match->prefix !== null ? str_starts_with($key, $match->prefix) : in_array($key, $match->keys, true))) {
+            if ($key !== null && ($match->prefix !== null ? str_starts_with($key, $match->prefix) : in_array($key, $match->keys, true)) && ($author === null || $row->getAuthorId() === $author)) {
                 $out[] = $row;
             }
         }
+        $last = end($read);
 
-        return $out;
+        return ['rows' => $out, 'next' => count($read) === $limit && $last instanceof Engagement ? $last->getId() : null];
     }
 
     /**

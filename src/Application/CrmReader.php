@@ -49,7 +49,6 @@ use function array_values;
 use function count;
 use function in_array;
 use function is_a;
-use function is_string;
 use function max;
 use function mb_stripos;
 use function mb_strlen;
@@ -168,9 +167,6 @@ final readonly class CrmReader implements CrmReaderInterface
             return array_map(static function (Activity $a) use ($record, $labels, $names): ActivityView { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 $actor  = $a->getActorId();
                 $params = $a->getParams();
-                // 0.15.0: a system actor is shown by the label its write carried (the `token` of its job origin).
-                $system = SystemActor::isSystemId($actor);
-                $label  = $params['token'] ?? null;
 
                 return new ActivityView(
                     $a->getId(),
@@ -178,10 +174,11 @@ final readonly class CrmReader implements CrmReaderInterface
                     $a->getSubjectId(),
                     $a->getSubjectId() === $record->getId() ? null : ($labels[$a->getSubjectId()] ?? null),
                     $a->getKind(),
-                    $actor === null ? null : ($system ? (is_string($label) ? $label : null) : ($names[$actor] ?? null)),
+                    // 0.15.0: a system actor is shown by the label its write carried.
+                    ActivityView::actorLabel($actor, $params, $names),
                     $params,
                     $a->getOccurredAt(),
-                    $system,
+                    SystemActor::isSystemId($actor),
                 );
             }, $entries);
         });

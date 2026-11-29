@@ -35,6 +35,7 @@ use Nowo\CrmKitBundle\Domain\Read\RecordView;
 use Nowo\CrmKitBundle\Domain\Service\ListQuery;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function array_keys;
@@ -231,7 +232,7 @@ final readonly class CrmApiReadOperations
                 if (is_string($named) && isset($hidden[$type->value . ':' . $named])) {
                     $params         = $entry->params;
                     $params[$param] = null;
-                    $entry          = new ActivityView($entry->id, $entry->subjectType, $entry->subjectId, $entry->subjectLabel, $entry->kind, $entry->actorName, $params, $entry->occurredAt);
+                    $entry          = new ActivityView($entry->id, $entry->subjectType, $entry->subjectId, $entry->subjectLabel, $entry->kind, $entry->actorName, $params, $entry->occurredAt, $entry->systemActor);
                 }
             }
             $noteId = $entry->params['note'] ?? null;
@@ -430,7 +431,7 @@ final readonly class CrmApiReadOperations
         $rows    = $support->read(static fn (): array => $support->store->activities($call->context->tenant, [[SubjectType::Deal, $id]], $limit, $before));
         $names   = $this->views->actorNames($call->context->tenant, array_map(static fn (Activity $a): ?string => $a->getActorId(), $rows));
 
-        return array_map(static fn (Activity $a): ActivityView => new ActivityView($a->getId(), $a->getSubjectType(), $a->getSubjectId(), null, $a->getKind(), $a->getActorId() === null ? null : ($names[$a->getActorId()] ?? null), $a->getParams(), $a->getOccurredAt()), $rows);
+        return array_map(static fn (Activity $a): ActivityView => new ActivityView($a->getId(), $a->getSubjectType(), $a->getSubjectId(), null, $a->getKind(), ActivityView::actorLabel($a->getActorId(), $a->getParams(), $names), $a->getParams(), $a->getOccurredAt(), SystemActor::isSystemId($a->getActorId())), $rows);
     }
 
     /**

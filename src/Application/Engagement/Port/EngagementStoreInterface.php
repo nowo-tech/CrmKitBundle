@@ -31,12 +31,14 @@ interface EngagementStoreInterface
     public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement;
 
     /**
-     * Up to `$limit` job-written activities of the tenant whose source key matches (0.15.0), by id after `$after`,
-     * locked for update (inside a write unit); keys re-checked exactly.
+     * One page of the job-written activities of the tenant whose source key matches exactly (0.15.0), optionally of one
+     * author (`===`), by id after `$after`, locked for update (inside a write unit): at most `$limit` rows read; `next`
+     * is the last id read when the page was full (null at the end), so a caller pages on what was read, never on what
+     * was kept.
      *
-     * @return list<Engagement>
+     * @return array{rows: list<Engagement>, next: string|null}
      */
-    public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit): array;
+    public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit, ?string $author = null): array;
 
     /**
      * Activities of the tenant by id (missing ids are absent).

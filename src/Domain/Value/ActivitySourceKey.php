@@ -10,8 +10,11 @@ use function preg_match;
 
 /**
  * The idempotency key of an activity a job writes (0.15.0): 1–128 characters of `[A-Za-z0-9._:-]`, such as
- * `mbx:<mailbox hash>:<SHA-256 of the message id>`. One activity per key and primary record: writing the same key again on the
- * same record returns the activity already written. Never a raw address or subject (hash them).
+ * `mbx:<mailbox id hash, 16 hex>:<message id hash, 64 hex>` (85 characters). Recommended: a short namespace, a
+ * 16–32 hex character hash of the mailbox (or another source) and a 64 hex character SHA-256 of the item, separated by
+ * `:`, which stays well under 128 and lets one source be addressed by its `ns:<source hash>:` prefix. One activity per
+ * key and primary record: writing the same key again on the same record returns the activity already written. Never a
+ * raw address or subject (hash them).
  */
 final readonly class ActivitySourceKey
 {

@@ -425,8 +425,11 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
 - **Invariant (a): an anonymised or erased author reveals to nobody.** The rule needs an author id that is a person and
   equal (`===`) to the viewer's id; the anonymised placeholder, a system actor id or a missing id never qualify, on
   either side. Anonymising the author replaces the id and leaves the visibility unchanged: the row never falls back to
-  `shared`, nobody becomes its author, and it can no longer be edited or re-scoped from the pages (only a job may share
-  or delete it by source key).
+  `shared`, nobody becomes its author, and it can no longer be edited or re-scoped from the pages or by a bulk call
+  (`updateVisibility()` skips rows without a person author). Its hidden title, body and place are emptied by the
+  anonymisation; only a deletion removes the neutral row.
+- **Bulk scope.** A prefix must end with `:` (one whole segment) and a per-mailbox call passes the mailbox owner as
+  `author:` (SQL `=` plus `===`), so one person's call never reaches another person's activities.
 - **Invariant (b): search never matches hidden fields.** SearchKit's activity group matches the title only (bodies and
   excerpts are never searched) and filters `owner_only` rows in SQL to their author (`r.visibility <> 'owner_only' OR
   r.authorId = :viewer`), so for anyone else a private row gives no hit, no count and no excerpt; a `subject_shared`
@@ -435,4 +438,5 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
 - **GDPR.** The person export (`exportActor()`) lists the activities the person wrote, private ones included (their own
   data); a contact's export never carries another person's hidden details. Rows written by a system actor are no
   person's data: the person export and anonymisation refuse `system:` ids and never touch those rows. A source key is
-  an opaque hash chosen by the host (never a raw address or subject). `removeBySource()` deletes for good.
+  an opaque hash chosen by the host (never a raw address or subject). `removeBySource()` deletes for good. Since 0.15.0
+  the person API also covers `crm_import.confirmed_by_id` (missed since 0.10.0).

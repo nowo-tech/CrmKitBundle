@@ -17,7 +17,7 @@ interface CrmActorDataStoreInterface
         'company.owner', 'company.created_by', 'company.updated_by',
         'contact.owner', 'contact.created_by', 'contact.updated_by',
         'note.author', 'activity.actor', 'activity.owner', 'consent.recorded_by', 'host_link.created_by',
-        'role.created_by', 'import.created_by', 'merge.actor', 'merge.owner', 'settings.updated_by',
+        'role.created_by', 'import.created_by', 'import.confirmed_by', 'merge.actor', 'merge.owner', 'settings.updated_by',
     ];
 
     /**

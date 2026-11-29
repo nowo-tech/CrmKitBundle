@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\NoteService;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\RecordValidator;
+use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Application\WriteSupport;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
@@ -53,6 +54,8 @@ use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+use Nowo\TransactionContract\ConcurrencyConflict;
+use Nowo\TransactionContract\TransientFailureKind;
 
 use function array_map;
 use function array_values;
@@ -126,26 +129,35 @@ final readonly class EngagementService implements EngagementServiceInterface, En
     /**
      * Sets the visibility of the job-written activities a source match addresses (0.15.0), in bounded batches.
      */
-    public function updateVisibility(TenantRef $tenant, ActivitySourceMatch $match, ActivityVisibility $visibility, ?SystemActor $by = null): int
+    public function updateVisibility(TenantRef $tenant, ActivitySourceMatch $match, ActivityVisibility $visibility, ?SystemActor $by = null, ?ActorRef $author = null): int
     {
         [$support, $context] = $this->bulk($tenant, $by);
         $count               = 0;
         $after               = null;
         do {
-            [$changed, $after] = $support->write(function (Effects $effects) use ($support, $context, $match, $visibility, $after): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
-                $rows    = $this->engagements->bySourceMatch($context->tenant, $match, $after, self::BATCH);
+            [$changed, $after] = $support->write(function (Effects $effects) use ($support, $context, $match, $visibility, $after, $author): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+                $page    = $this->engagements->bySourceMatch($context->tenant, $match, $after, self::BATCH, $author?->value);
                 $changed = 0;
-                foreach ($rows as $row) {
-                    if ($row->getVisibility() !== $visibility && ($visibility === ActivityVisibility::Shared || $this->hasPerson($row->getAuthorId()))) {
-                        $row->changeVisibility($visibility, $context->now);
-                        ++$changed;
+                $skipped = 0;
+                foreach ($page['rows'] as $row) {
+                    if ($row->getVisibility() === $visibility) {
+                        continue;
                     }
+                    // Audit ZEN-L1: only a row whose author is a person changes, whatever the target: an anonymised or
+                    // missing author is nobody, so the row is never re-shared (invariant (a)).
+                    if (!$this->hasPerson($row->getAuthorId())) {
+                        ++$skipped;
+
+                        continue;
+                    }
+                    $row->changeVisibility($visibility, $context->now);
+                    ++$changed;
                 }
-                if ($changed > 0) {
-                    $support->audit($effects, $context, 'crm.activity.visibility_changed', null, null, ['count' => $changed, 'visibility' => $visibility->value]);
+                if ($changed > 0 || $skipped > 0) {
+                    $support->audit($effects, $context, 'crm.activity.visibility_changed', null, null, ['count' => $changed, 'skipped' => $skipped, 'visibility' => $visibility->value]);
                 }
 
-                return [$changed, count($rows) === self::BATCH ? $rows[count($rows) - 1]->getId() : null];
+                return [$changed, $page['next']];
             });
             $count += $changed;
         } while ($after !== null);
@@ -156,16 +168,17 @@ final readonly class EngagementService implements EngagementServiceInterface, En
     /**
      * Deletes the job-written activities a source match addresses (0.15.0), in bounded batches.
      */
-    public function removeBySource(TenantRef $tenant, ActivitySourceMatch $match, ?SystemActor $by = null): int
+    public function removeBySource(TenantRef $tenant, ActivitySourceMatch $match, ?SystemActor $by = null, ?ActorRef $author = null): int
     {
         [$support, $context] = $this->bulk($tenant, $by);
         $count               = 0;
+        $after               = null;
         do {
-            // Each batch deletes what it read: the next batch reads from the start again.
-            $removed = $support->write(function (Effects $effects) use ($support, $context, $match): int { // @igor-ignore - the runner calls this closure at once and keeps nothing
-                $rows = $this->engagements->bySourceMatch($context->tenant, $match, null, self::BATCH);
-                $ids  = array_map(static fn (Engagement $e): string => $e->getId(), $rows);
-                $this->removeRows($context, $ids, $rows);
+            // Each batch deletes what it kept and continues after the last row it read (audit ZEN-I1).
+            [$removed, $after] = $support->write(function (Effects $effects) use ($support, $context, $match, $after, $author): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+                $page = $this->engagements->bySourceMatch($context->tenant, $match, $after, self::BATCH, $author?->value);
+                $rows = $page['rows'];
+                $this->removeRows($context, array_map(static fn (Engagement $e): string => $e->getId(), $rows), $rows);
                 foreach ($rows as $row) {
                     $support->activity($context, $row->getSubjectType(), $row->getSubjectId(), ActivityKind::ActivityDeleted, ['engagement' => $row->getId(), 'kind' => $row->getKind()->value]);
                 }
@@ -173,10 +186,10 @@ final readonly class EngagementService implements EngagementServiceInterface, En
                     $support->audit($effects, $context, 'crm.activity.removed', null, null, ['count' => count($rows)]);
                 }
 
-                return count($rows);
+                return [count($rows), $page['next']];
             });
             $count += $removed;
-        } while ($removed === self::BATCH);
+        } while ($after !== null);
 
         return $count;
     }
@@ -259,6 +272,23 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         $values     = $this->validate($input);
         $visibility = $input->visibility ?? ActivityVisibility::Shared;
 
+        try {
+            return $this->writeUnit($support, $context, $type, $subjectId, $input, $values, $visibility, $authorLabel, $sourceKey);
+        } catch (DuplicateRowException $e) {
+            // Audit ZEN-I3: another writer stored the same source key on the record first (the record lock normally
+            // serialises them): a lock conflict that committed nothing, 409 CONFLICT_001 with Retry-After; a retry
+            // returns that activity.
+            throw new ConcurrencyConflict(1, TransientFailureKind::Retryable, null, $e);
+        }
+    }
+
+    /**
+     * The write unit of a new activity.
+     *
+     * @param array{at: DateTimeImmutable, title: ?string, body: ?string, direction: ?ActivityDirection, outcome: ?string, duration: ?int, ends: ?DateTimeImmutable, zone: ?string, place: ?string, cancelled: bool} $values
+     */
+    private function writeUnit(WriteSupport $support, CrmContext $context, SubjectType $type, string $subjectId, EngagementInput $input, array $values, ActivityVisibility $visibility, ?string $authorLabel, ?ActivitySourceKey $sourceKey): string
+    {
         return $support->write(function (Effects $effects) use ($support, $context, $type, $subjectId, $input, $values, $visibility, $authorLabel, $sourceKey): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $record = $support->load($context, $type, $subjectId, CrmPermission::Edit, lock: true);
             if ($sourceKey instanceof ActivitySourceKey) {

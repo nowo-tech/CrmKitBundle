@@ -80,6 +80,27 @@ final readonly class CompanySourceTwins
     }
 
     /**
+     * Before a batch removes the activities of several contacts in one unit (a purge batch; audit ZET-v-L2): locks
+     * the companies all their keyed activities show on or may show on, once and in id order, before any per-record
+     * work, as `logAs()` and the import chunk do (contacts, then companies).
+     *
+     * @param list<string> $contactIds
+     */
+    public function lockBatch(TenantRef $tenant, array $contactIds): void
+    {
+        $rows = [];
+        foreach ($contactIds as $contactId) {
+            foreach ($this->engagements->ofPrimary($tenant, SubjectType::Contact, $contactId) as $row) {
+                $rows[] = $row;
+            }
+        }
+        $keyed = $this->keyed($rows);
+        if ($keyed !== []) {
+            $this->lockCompanies($tenant, $keyed);
+        }
+    }
+
+    /**
      * After the activities of `$gone` were removed (not flushed yet) and the others of the plan changed visibility:
      * settles each company they showed on.
      *

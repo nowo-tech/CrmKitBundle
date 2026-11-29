@@ -25,6 +25,8 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
+use function array_keys;
+use function array_map;
 use function count;
 
 /**
@@ -178,7 +180,10 @@ final readonly class RecordPurger
                 // The deleted ids are the unit's result: a replayed attempt starts from an empty list.
                 $deleted = $this->claimed($claim, function () use ($tenant, $type, $ids, $before, $status): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
                     $deleted = [];
-                    foreach ($this->store->lockRecords($type, $tenant, $ids) as $record) {
+                    $locked  = $this->store->lockRecords($type, $tenant, $ids);
+                    // 0.16.1 (audit ZET-v-L2): the batch's companies once, in id order, before any per-record work.
+                    $this->engagements?->lockBatch($tenant, $type, array_map('strval', array_keys($locked)));
+                    foreach ($locked as $record) {
                         $at = $status === RecordStatus::Trashed ? $record->getTrashedAt() : $record->getUpdatedAt();
                         if ($record->getStatus() === $status && $at instanceof DateTimeImmutable && $at < $before) {
                             $this->deleteRecord($tenant, $record);

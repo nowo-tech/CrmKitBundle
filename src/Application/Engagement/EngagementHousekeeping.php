@@ -76,6 +76,19 @@ final readonly class EngagementHousekeeping
     }
 
     /**
+     * Before a purge batch deletes several records in one unit (0.16.1, audit ZET-v-L2): locks, once and in id order,
+     * the companies the contacts' keyed job activities show on or may show on.
+     *
+     * @param list<string> $ids
+     */
+    public function lockBatch(TenantRef $tenant, SubjectType $type, array $ids): void
+    {
+        if ($type === SubjectType::Contact) {
+            $this->twins?->lockBatch($tenant, $ids);
+        }
+    }
+
+    /**
      * Points a merged company's or contact's activities, associations and attendee rows at the survivor.
      */
     public function moveRecord(TenantRef $tenant, SubjectType $type, string $fromId, string $toId): void

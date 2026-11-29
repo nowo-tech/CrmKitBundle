@@ -7,6 +7,7 @@
 {%- set q = document.quote -%}
 <table class="crm-quote-meta">
     <tr><th>{{ 'quote.number'|trans({}, _d, locale) }}</th><td>{{ q.number ?? '—' }}{% if q.revision > 1 %} · {{ 'quote.revision'|trans({'%revision%': q.revision}, _d, locale) }}{% endif %}</td></tr>
+    {% if q.seriesLabel %}<tr><th>{{ 'quote.form.series'|trans({}, _d, locale) }}</th><td>{{ q.seriesLabel }}</td></tr>{% endif %}
     <tr><th>{{ 'quote.issued'|trans({}, _d, locale) }}</th><td>{{ document.issuedAt|date('Y-m-d') }}</td></tr>
     <tr><th>{{ 'quote.form.valid_until'|trans({}, _d, locale) }}</th><td>{{ q.validUntil.value }}</td></tr>
     {% if document.customerName %}<tr><th>{{ 'quote.customer'|trans({}, _d, locale) }}</th><td>{{ document.customerName }}</td></tr>{% endif %}

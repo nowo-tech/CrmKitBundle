@@ -15,6 +15,7 @@
             <table class="{{ nowo_ui_class('table', _b) }}">
                 <thead><tr>
                     <th scope="col">{{ 'quote.number'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'quote.form.series'|trans({}, _d) }}</th>
                     <th scope="col">{{ 'quote.form.title'|trans({}, _d) }}</th>
                     <th scope="col">{{ 'quote.status_label'|trans({}, _d) }}</th>
                     <th scope="col">{{ 'quote.gross'|trans({}, _d) }}</th>
@@ -24,6 +25,7 @@
                 {% for row in quotes.rows %}
                     <tr data-testid="crm-quote-row" data-status="{{ row.quote.status.value }}">
                         <th scope="row"><a href="{{ row.href }}">{{ row.label }}</a></th>
+                        <td data-testid="crm-quote-series">{{ row.quote.seriesLabel ?? row.quote.seriesKey ?? '—' }}</td>
                         <td>{{ row.quote.title }}</td>
                         <td>{{ row.status }}</td>
                         <td>{{ row.total ?? '—' }}</td>

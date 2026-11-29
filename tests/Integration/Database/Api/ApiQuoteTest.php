@@ -133,6 +133,10 @@ final class ApiQuoteTest extends ApiTestCase
         self::assertSame([200, '"1"'], [$this->httpCode(), $this->header('ETag')]);
         $this->api('GET', '/deals/' . $deal . '/quotes');
         self::assertSame(200, $this->httpCode());
+        $none = $this->api('GET', '/deals/' . $deal . '/quotes?series_key=export,other&series_key[]=x');
+        self::assertSame([], $none['quotes'] ?? null, 'filtered by several series');
+        $one = $this->api('GET', '/deals/' . $deal . '/quotes?series_key=default');
+        self::assertCount(1, is_array($one['quotes'] ?? null) ? $one['quotes'] : []);
         $this->api('PATCH', '/quotes/' . $id, ['title' => 'Better'], ['Idempotency-Key' => 'k2', 'If-Match' => '"1"']);
         self::assertSame(200, $this->httpCode());
         $this->api('PATCH', '/quotes/' . $id, ['title' => 'Better'], ['Idempotency-Key' => 'k3']);

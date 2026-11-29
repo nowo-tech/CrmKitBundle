@@ -21,8 +21,13 @@ use Nowo\CrmKitBundle\Domain\Exception\RateLimitedException;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\PurgeCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\QuoteLinkController;
+use Nowo\CrmKitBundle\Tests\Fixtures\TestThrowingLimiters;
+use Nowo\TransactionContract\ConcurrencyConflict;
+use Nowo\TransactionContract\TransientFailureKind;
+use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
@@ -317,5 +322,23 @@ final class QuoteAnswersTest extends QuotesTestCase
         $this->client->request('GET', '/quote/' . $token);
         self::assertSame(429, $this->client->getResponse()->getStatusCode());
         self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
+    }
+
+    public function testAConflictOfTheHostsLimiterAndAnyOtherFailure(): void
+    {
+        $this->boot(['quotes' => ['link_rate_limiter' => 'test.throwing_limiter']], static function (ServicesConfigurator $s): void {
+            $s->set('test.throwing_limiter', TestThrowingLimiters::class)->public();
+        });
+        $this->quoter();
+        $token    = $this->sendQuote($this->draft()['quote']);
+        $limiters = $this->kernel->getContainer()->get('test.throwing_limiter');
+        self::assertInstanceOf(TestThrowingLimiters::class, $limiters);
+        $limiters->error = new ConcurrencyConflict(1, TransientFailureKind::LockWaitTimeout, 3, new RuntimeException('storage busy'));
+        $this->client->request('GET', '/quote/' . $token . '/pdf');
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+        self::assertNotNull($this->client->getResponse()->headers->get('Retry-After'));
+        $limiters->error = new RuntimeException('unexpected');
+        $this->client->catchExceptions(false);
+        $this->expectThrows(RuntimeException::class, fn (): Crawler => $this->client->request('GET', '/quote/' . $token));
     }
 }

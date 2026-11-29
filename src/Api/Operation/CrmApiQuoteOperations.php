@@ -57,14 +57,16 @@ final readonly class CrmApiQuoteOperations
     }
 
     /**
-     * `crm_quote_list`: a deal's revisions, newest first.
+     * `crm_quote_list`: a deal's revisions, newest first; `$seriesKeys` keeps only those series (empty = all).
+     *
+     * @param list<string> $seriesKeys
      */
-    public function list(CrmApiPrincipal $principal, TenantRef $tenant, RecordId $dealId): CrmApiItem
+    public function list(CrmApiPrincipal $principal, TenantRef $tenant, RecordId $dealId, array $seriesKeys = []): CrmApiItem
     {
         $call   = $this->guard->call($principal, $tenant, CrmApiOperation::QuotesList);
         $reader = $this->reader();
         $call->require(CrmApiCapability::Read);
-        $views   = CrmApiErrors::run(static fn (): array => $reader->as($call->caller)->quotes($dealId->value));
+        $views   = CrmApiErrors::run(static fn (): array => $reader->as($call->caller)->quotes($dealId->value, $seriesKeys));
         $amounts = $call->can(CrmApiCapability::ReadAmounts);
 
         return CrmApiPresenter::quotes($dealId->value, array_map(static fn (QuoteView $v): QuoteView => $amounts ? $v : self::hidden($v), $views));

@@ -23,7 +23,10 @@ use Nowo\CrmKitBundle\Domain\Value\QuoteSeries;
 use Nowo\CrmKitBundle\Domain\Value\RenderedPdf;
 use Throwable;
 
+use function array_filter;
 use function array_map;
+use function array_values;
+use function in_array;
 
 /**
  * Reads quotes (0.16.0): a deal's revisions, one revision with its lines, and its PDF (the stored one once sent, a
@@ -54,22 +57,24 @@ final readonly class QuoteReader
     }
 
     /**
-     * A deal's revisions, newest first.
+     * A deal's revisions, newest first; `$seriesKeys` keeps only those series (D-20261129-24; empty = all).
+     *
+     * @param list<string> $seriesKeys
      *
      * @throws NotAvailableException
      *
      * @return list<QuoteView>
      */
-    public function quotes(string $dealId): array
+    public function quotes(string $dealId, array $seriesKeys = []): array
     {
         $support = $this->quotes->pipeline->support;
         $context = $support->access->base();
 
-        return $support->read(function () use ($context, $dealId): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+        return $support->read(function () use ($context, $dealId, $seriesKeys): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $deal     = $this->quotes->pipeline->deal($context, $dealId, CrmPermission::View);
             $amounts  = $this->quotes->amounts($context);
             $evidence = $this->quotes->canOn($context, CrmPermission::Edit, $deal);
-            $rows     = $this->quotes->store->quotesOfDeal($context->tenant, $deal->getId());
+            $rows     = array_values(array_filter($this->quotes->store->quotesOfDeal($context->tenant, $deal->getId()), static fn (Quote $q): bool => $seriesKeys === [] || in_array($q->getSeriesKey(), $seriesKeys, true)));
             $answers  = $evidence ? $this->quotes->store->answers($context->tenant, array_map(static fn (Quote $q): string => $q->getId(), $rows)) : [];
             $today    = DateImmutable::of($context->now);
 

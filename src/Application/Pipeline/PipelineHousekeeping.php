@@ -116,11 +116,8 @@ final readonly class PipelineHousekeeping
      */
     private function addresses(?CrmRecord $contact): array
     {
-        if (!$contact instanceof Contact) {
-            return [];
-        }
         $keys = [];
-        foreach ([$contact->getEmailKey(), ...array_values($contact->getCustom())] as $value) {
+        foreach ($contact instanceof Contact ? [$contact->getEmailKey(), ...array_values($contact->getCustom())] : [] as $value) {
             $key = is_string($value) ? EmailAddress::lookupKey($value) : null;
             if ($key !== null && RecordValidator::check($key, 254, 'email') === null) {
                 $keys[$key] = true;

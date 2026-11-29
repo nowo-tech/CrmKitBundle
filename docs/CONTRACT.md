@@ -1518,6 +1518,23 @@ the concurrency stay).
   before (pages, PDF, API show the snapshot); a draft of a removed series cannot be sent until another series is chosen
   (`error.quote_series_unknown`).
 
+### 30.4 Owner decision D-20261129-24: series also group quotes
+
+- **Filter.** `QuoteReader::quotes(string $dealId, list<string> $seriesKeys = [])` and `quotes.list` (`GET
+  /deals/{id}/quotes?series_key=a,b`, comma-separated or repeated) keep only those series. There is no quote export in
+  0.16.0; a later one takes the same filter.
+- **Totals port** `Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface::totals(TenantRef $tenant,
+  QuoteTotalsQuery $query = new QuoteTotalsQuery()): list<QuoteSeriesTotals>` (public alias; the caller's tenant only,
+  another is a 404; `view`; the deals of owners the caller may not see and trashed deals are left out, as in the lists).
+  `QuoteTotalsQuery(?DateImmutable $from, ?DateImmutable $to, list<string> $seriesKeys, list<QuoteStatus> $statuses,
+  ?string $dealId)`: creation date (UTC, both ends included), series, statuses (empty = all but `superseded`, so a
+  revised quote counts once), one deal. `QuoteSeriesTotals(string $seriesKey, string $seriesLabel, int $count,
+  list<QuoteCurrencyTotals> $perCurrency)`, `QuoteCurrencyTotals(string $currency, MinorMoney $net, MinorMoney $tax,
+  MinorMoney $total)`. One grouped query (series × currency); `perCurrency` is empty without `amounts_view` (counts
+  only). No summary block in the kit's UI yet (the host renders it).
+- **Label snapshot** shown on the deal's quotes list, the quote page, the PDF and the API (`series_key`, text
+  `series_label`).
+
 ## 31. Addendum: article suggester port (FR-081, 0.16.0)
 
 - `CrmArticleSuggesterInterface::suggest(TenantRef $tenant, string $subject, int $limit): list<CrmSuggestedArticle>`

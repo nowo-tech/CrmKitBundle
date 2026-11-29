@@ -68,6 +68,7 @@ use function is_numeric;
 use function is_string;
 use function json_decode;
 use function preg_match;
+use function trim;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -406,10 +407,20 @@ final readonly class CrmApiController
         return $this->written($this->catalog()->remove($this->principal($request), $this->tenant($request), $this->key($request), $this->id($request), $this->id($request, 'itemId'), $this->ifMatch($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
     }
 
-    /** `GET /deals/{id}/quotes` (0.16.0). */
+    /** `GET /deals/{id}/quotes[?series_key=a,b]` (0.16.0; several series, comma-separated or repeated). */
     public function quotes(Request $request): JsonResponse
     {
-        return $this->ok($this->quoteOperations()->list($this->principal($request), $this->tenant($request), $this->id($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+        $raw  = $request->query->all()['series_key'] ?? [];
+        $keys = [];
+        foreach (is_array($raw) ? $raw : [$raw] as $value) {
+            foreach (explode(',', is_string($value) ? $value : '') as $key) {
+                if (trim($key) !== '') {
+                    $keys[] = trim($key);
+                }
+            }
+        }
+
+        return $this->ok($this->quoteOperations()->list($this->principal($request), $this->tenant($request), $this->id($request), $keys)); // @igor-ignore - a stateless operation service; the call keeps nothing
     }
 
     /** `POST /deals/{id}/quotes` (0.16.0). */

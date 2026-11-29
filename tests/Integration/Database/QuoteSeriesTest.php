@@ -4,18 +4,34 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
+use Nowo\CrmKitBundle\Application\Catalog\LineItemInput;
 use Nowo\CrmKitBundle\Application\Quote\QuoteHousekeeping;
 use Nowo\CrmKitBundle\Application\Quote\QuoteInput;
 use Nowo\CrmKitBundle\Application\Quote\QuoteSendInput;
 use Nowo\CrmKitBundle\Domain\Enum\QuoteDecision;
+use Nowo\CrmKitBundle\Domain\Enum\QuoteStatus;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
+use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteCurrencyTotals;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteSendOutcome;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteSeriesTotals;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteView;
 use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface;
+use Nowo\CrmKitBundle\Domain\Service\QuoteTotalsQuery;
+use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
+use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
+use Nowo\CrmKitBundle\Domain\Value\Quantity;
 use Nowo\CrmKitBundle\Domain\Value\QuoteSeries;
+use Nowo\CrmKitBundle\Domain\Value\TaxRate;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestQuoteSettings;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
+
+use function array_map;
+use function sort;
 
 /**
  * Quote series per organisation (0.16.0, contract §30.2 / §30.3; owner decisions D-20261129-19): independent
@@ -156,5 +172,63 @@ final class QuoteSeriesTest extends QuotesTestCase
         $this->clock()->modify('+4000 days');
         self::assertSame(0, $this->service(QuoteHousekeeping::class)->redact());
         self::assertSame('Bea', $this->quoteReader()->quote($made['quote'])->quote->answer?->typedName);
+    }
+
+    public function testSeriesFilterAndTotalsPerCurrency(): void
+    {
+        $settings                 = $this->bootSeries();
+        $settings->series['acme'] = [new QuoteSeries('main', 'Main', 'M{NUM}'), new QuoteSeries('export', 'Export', 'E{NUM}'), new QuoteSeries('other', 'Other', 'O{NUM}')];
+        $made                     = $this->dealWithLines();
+        $deal                     = $made['deal'];
+        $main                     = $this->quotes()->create($deal, new QuoteInput(seriesKey: 'main'));
+        $this->quotes()->create($deal, new QuoteInput(seriesKey: 'export'));
+        $this->quotes()->create($deal, new QuoteInput(seriesKey: 'other'));
+        $usd = $this->deal($made['funnel'], 'Dollars');
+        $this->lines()->add($usd, new LineItemInput(null, 'Plan', new Quantity(10000), new MinorMoney(1000, 'USD'), null, TaxRate::parse('10'), null, ['name', 'quantity', 'unit_price', 'tax_rate']));
+        $this->quotes()->create($usd, new QuoteInput(seriesKey: 'main'));
+        // A sent then revised quote counts once (superseded revisions are left out by default).
+        $this->quotes()->send($main, new QuoteSendInput(new EmailAddress('b@example.test')));
+        $this->quotes()->send($this->quotes()->revise($main), new QuoteSendInput(new EmailAddress('b@example.test')));
+
+        // The list filter takes several series.
+        self::assertCount(4, $this->quoteReader()->quotes($deal));
+        self::assertSame(['export', 'main', 'main'], $this->keys($this->quoteReader()->quotes($deal, ['main', 'export'])));
+        self::assertSame('Main', $this->quoteReader()->quotes($deal, ['main'])[0]->seriesLabel);
+
+        $totals = $this->service(CrmQuoteTotalsBySeriesInterface::class);
+        $all    = $totals->totals(new TenantRef('acme'));
+        self::assertSame(['export', 'main', 'other'], array_map(static fn (QuoteSeriesTotals $t): string => $t->seriesKey, $all));
+        $mainTotals = $all[1];
+        self::assertSame(['Main', 2], [$mainTotals->seriesLabel, $mainTotals->count]);
+        self::assertSame([['EUR', 2500, 470, 2970], ['USD', 1000, 100, 1100]], array_map(static fn (QuoteCurrencyTotals $c): array => [$c->currency, $c->net->minor, $c->tax->minor, $c->total->minor], $mainTotals->perCurrency));
+        // The same filters as the list: series, statuses, deal, period.
+        self::assertCount(2, $totals->totals(new TenantRef('acme'), new QuoteTotalsQuery(seriesKeys: ['main', 'export'])));
+        self::assertSame(1, $totals->totals(new TenantRef('acme'), new QuoteTotalsQuery(statuses: [QuoteStatus::Superseded]))[0]->count);
+        self::assertSame(1, $totals->totals(new TenantRef('acme'), new QuoteTotalsQuery(seriesKeys: ['main'], dealId: $usd))[0]->count);
+        self::assertSame([], $totals->totals(new TenantRef('acme'), new QuoteTotalsQuery(from: new DateImmutable('2026-11-19'))));
+        self::assertCount(3, $totals->totals(new TenantRef('acme'), new QuoteTotalsQuery(from: new DateImmutable('2026-11-18'), to: new DateImmutable('2026-11-18'))));
+        // Counts only without amounts_view.
+        $this->actAs('leo', 'view');
+        $counted = $totals->totals(new TenantRef('acme'));
+        self::assertSame(2, $counted[1]->count);
+        self::assertSame([], $counted[1]->perCurrency);
+        // Tenant isolation.
+        $this->expectThrows(NotAvailableException::class, static fn (): array => $totals->totals(new TenantRef('globex')));
+        $this->ctx()->tenant = 'globex';
+        $this->actAs('ana', 'view', 'amounts_view');
+        self::assertSame([], $totals->totals(new TenantRef('globex')));
+    }
+
+    /**
+     * @param list<QuoteView> $views
+     *
+     * @return list<string|null>
+     */
+    private function keys(array $views): array
+    {
+        $keys = array_map(static fn (QuoteView $v): ?string => $v->seriesKey, $views);
+        sort($keys);
+
+        return $keys;
     }
 }

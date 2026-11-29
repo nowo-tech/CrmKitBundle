@@ -1488,6 +1488,17 @@ starts a new counter without ever reusing a number. Check an organisation's form
 `CrmQuoteNumberFormatValidator::validate($format)` (violation keys, empty = valid). With several series the new and
 edit dialogs show a series picker; the API takes `series_key`.
 
+### Totals by series
+
+```php
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface;
+use Nowo\CrmKitBundle\Domain\Service\QuoteTotalsQuery;
+use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
+
+$rows = $totals->totals($tenant, new QuoteTotalsQuery(new DateImmutable('2026-01-01'), new DateImmutable('2026-12-31')));
+// QuoteSeriesTotals: seriesKey, seriesLabel, count, perCurrency (currency, net, tax, total; empty without amounts_view)
+```
+
 ### Public routes
 
 ```yaml

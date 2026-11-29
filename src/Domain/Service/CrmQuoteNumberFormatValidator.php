@@ -87,10 +87,8 @@ final readonly class CrmQuoteNumberFormatValidator
         if ($length > self::MAX) {
             $violations['error.number_format_too_long'] = true;
         }
-        if ($violations === [] && !QuoteNumber::isValid(self::render($format, new DateTimeImmutable('2026-01-01 00:00:00', new DateTimeZone('UTC')), 1))) {
-            // Audit ZEP-L2: a format is valid only when the kit can render it into a quote number.
-            $violations['error.number_format_token'] = true;
-        }
+        // Audit ZEP-L2: a format is valid only when the kit can render it into a quote number.
+        $violations += $violations === [] && !QuoteNumber::isValid(self::render($format, new DateTimeImmutable('2026-01-01 00:00:00', new DateTimeZone('UTC')), 1)) ? ['error.number_format_token' => true] : [];
 
         return array_keys($violations);
     }

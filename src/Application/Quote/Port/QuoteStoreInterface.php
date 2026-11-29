@@ -10,6 +10,7 @@ use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteFile;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLine;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLink;
+use Nowo\CrmKitBundle\Domain\Service\QuoteTotalsQuery;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
@@ -126,6 +127,16 @@ interface QuoteStoreInterface
 
     /** Blanks the e-mails of a quote's links; how many. */
     public function redactLinks(TenantRef $tenant, string $quoteId): int;
+
+    /**
+     * The tenant's quotes grouped by series and currency in one query (the query's filters; `$owners`: only deals of
+     * these owners or without one, null = every deal; trashed deals left out).
+     *
+     * @param list<string>|null $owners
+     *
+     * @return list<array{series: string, label: string, currency: string, count: int, net: int, tax: int, gross: int}>
+     */
+    public function totalsBySeries(TenantRef $tenant, QuoteTotalsQuery $query, ?array $owners): array;
 
     /** Deletes a deal's quotes with their lines, documents, links and answers (the deal is purged); how many rows. */
     public function deleteDealRows(TenantRef $tenant, string $dealId): int;

@@ -152,7 +152,7 @@ final class QuoteUiTest extends QuotesTestCase
         self::assertSame(403, $this->httpStatus('GET', '/crm/quotes/' . $quote . '/pdf'));
         $deal = $this->client->request('GET', '/crm/deals/' . $made['deal']);
         self::assertCount(0, $deal->filter('[data-testid="crm-quote-new"]'));
-        self::assertSame('—', $deal->filter('[data-testid="crm-quote-row"] td')->eq(2)->text());
+        self::assertSame('—', $deal->filter('[data-testid="crm-quote-row"] td')->eq(3)->text());
         $this->actAs('leo', 'view', 'edit', 'amounts_view');
         $deal = $this->client->request('GET', '/crm/deals/' . $made['deal']);
         self::assertCount(1, $deal->filter('[data-testid="crm-quote-new"]'));

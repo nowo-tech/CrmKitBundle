@@ -16,21 +16,28 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
+use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
 use Nowo\CrmKitBundle\Domain\Enum\QuoteStatus;
 use Nowo\CrmKitBundle\Domain\Model\Counter;
+use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
 use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteFile;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLine;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLink;
 use Nowo\CrmKitBundle\Domain\Model\Quote\Sequence;
+use Nowo\CrmKitBundle\Domain\Service\QuoteTotalsQuery;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcDateTimeImmutableType;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcMicroDateTimeImmutableType;
 
+use function array_fill;
+use function array_filter;
 use function array_map;
+use function array_values;
 use function count;
+use function implode;
 use function intdiv;
 use function is_array;
 use function is_numeric;
@@ -352,6 +359,60 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
             ->orderBy('q.sentAt')->addOrderBy('q.id')->setMaxResults(1000)->getQuery()->getResult();
 
         return $this->exact($rows, Quote::class, $tenant);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function totalsBySeries(TenantRef $tenant, QuoteTotalsQuery $query, ?array $owners): array
+    {
+        $where  = ['q.tenant_id = ?', 'd.status <> ?'];
+        $params = [$tenant->value, DealStatus::Trashed->value];
+        $types  = [];
+        $in     = static function (array $values) use (&$params): string {
+            foreach ($values as $value) {
+                $params[] = $value;
+            }
+
+            return implode(', ', array_fill(0, count($values), '?'));
+        };
+        if ($query->from instanceof DateImmutable) {
+            $where[]               = 'q.created_at >= ?';
+            $types[count($params)] = UtcDateTimeImmutableType::NAME;
+            $params[]              = $query->from->toDateTime();
+        }
+        if ($query->to instanceof DateImmutable) {
+            $where[]               = 'q.created_at < ?';
+            $types[count($params)] = UtcDateTimeImmutableType::NAME;
+            $params[]              = $query->to->toDateTime()->modify('+1 day');
+        }
+        if ($query->seriesKeys !== []) {
+            $where[] = 'q.series_key IN (' . $in($query->seriesKeys) . ')';
+        }
+        $statuses = $query->statuses === [] ? array_values(array_filter(QuoteStatus::cases(), static fn (QuoteStatus $s): bool => $s !== QuoteStatus::Superseded)) : $query->statuses;
+        $where[]  = 'q.status IN (' . $in(array_map(static fn (QuoteStatus $s): string => $s->value, $statuses)) . ')';
+        if ($query->dealId !== null) {
+            $where[]  = 'q.deal_id = ?';
+            $params[] = $query->dealId;
+        }
+        if ($owners !== null) {
+            $where[] = $owners === [] ? 'd.owner_id IS NULL' : '(d.owner_id IS NULL OR d.owner_id IN (' . $in($owners) . '))';
+        }
+        $rows = $this->db()->fetchAllAssociative(
+            'SELECT q.tenant_id AS tenant, q.series_key AS series, MAX(q.series_label) AS label, q.currency AS currency, COUNT(*) AS n, SUM(q.net_minor) AS net, SUM(q.tax_minor) AS tax, SUM(q.gross_minor) AS gross'
+            . ' FROM ' . $this->table(Quote::class) . ' q INNER JOIN ' . $this->table(Deal::class) . ' d ON d.id = q.deal_id AND d.tenant_id = q.tenant_id'
+            . ' WHERE ' . implode(' AND ', $where) . ' GROUP BY q.tenant_id, q.series_key, q.currency ORDER BY q.series_key, q.currency',
+            $params,
+            $types,
+        );
+        $kept = [];
+        foreach ($rows as $row) {
+            if ($row['tenant'] === $tenant->value) {
+                $kept[] = ['series' => is_string($row['series']) ? $row['series'] : '', 'label' => is_string($row['label']) ? $row['label'] : '', 'currency' => is_string($row['currency']) ? $row['currency'] : '', 'count' => is_numeric($row['n']) ? (int) $row['n'] : 0, 'net' => is_numeric($row['net']) ? (int) $row['net'] : 0, 'tax' => is_numeric($row['tax']) ? (int) $row['tax'] : 0, 'gross' => is_numeric($row['gross']) ? (int) $row['gross'] : 0];
+            }
+        }
+
+        return $kept;
     }
 
     /**

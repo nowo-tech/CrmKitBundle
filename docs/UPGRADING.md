@@ -4,7 +4,6 @@
 
 - [Unreleased](#unreleased)
 - [To 0.15.0](#to-0150)
-- [To 0.14.0](#to-0140)
   - [Product catalogue and line items (0.14.0, opt-in)](#product-catalogue-and-line-items-0140-opt-in)
 - [To 0.13.0](#to-0130)
   - [E-mail templates (0.13.0, opt-in)](#e-mail-templates-0130-opt-in)
@@ -79,7 +78,6 @@ applies:
    `q` filter; the line form's product field is now a text field with the UiKit combobox on the new route
    `nowo_crm_kit_product_search` (`GET /{ui.path}/products/search`), whose value is a product id or an exact name /
    SKU. A host test that selected a product by id still works; one that read the `<select>` options does not.
-
 
 From **0.13.0**:
 

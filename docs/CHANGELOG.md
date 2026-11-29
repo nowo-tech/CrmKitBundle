@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[0.15.0] - 2026-11-29](#0150---2026-11-29)
 - [[0.14.0] - 2026-11-29](#0140---2026-11-29)
 - [[0.13.0] - 2026-11-28](#0130---2026-11-28)
 - [[0.12.1] - 2026-11-27](#0121---2026-11-27)
@@ -33,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - [[0.1.0] - 2026-11-19](#010---2026-11-19)
 
 ## [Unreleased]
+
+## [0.15.0] - 2026-11-29
 
 Planned as **0.15.0** (requests 2026-11-29: activities from a mail linker, catalogue product paging; owner decision
 D-20261129-13 on linked personal mail). No BC break; with `activities.enabled` three columns and one index are added to

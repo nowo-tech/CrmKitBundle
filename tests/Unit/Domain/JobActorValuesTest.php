@@ -19,6 +19,7 @@ use Nowo\CrmKitBundle\Domain\Port\CrmAccessCheckerInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorAccessCheckerInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmFeatureGateInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmTenantResolverInterface;
+use Nowo\CrmKitBundle\Domain\Read\ActivityView;
 use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
 use Nowo\CrmKitBundle\Domain\Value\ActivitySourceKey;
 use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
@@ -81,6 +82,15 @@ final class JobActorValuesTest extends TestCase
         self::assertSame([null, ['a', 'b']], [$keys->prefix, $keys->keys]);
         $this->expectException(InvalidArgumentException::class);
         ActivitySourceMatch::keys(array_fill(0, ActivitySourceMatch::MAX_KEYS + 1, new ActivitySourceKey('a')));
+    }
+
+    public function testTimelineActorLabels(): void
+    {
+        self::assertNull(ActivityView::actorLabel(null, ['token' => 'x'], []));
+        self::assertSame('Mail linker', ActivityView::actorLabel('system:mail_linker', ['via' => 'job', 'token' => 'Mail linker'], ['system:mail_linker' => 'Not this']));
+        self::assertNull(ActivityView::actorLabel('system:mail_linker', [], []));
+        self::assertSame('Ana', ActivityView::actorLabel('ana', ['token' => 'Token'], ['ana' => 'Ana']));
+        self::assertNull(ActivityView::actorLabel('bob', [], ['ana' => 'Ana']));
     }
 
     public function testVisibilityAndTheEntity(): void

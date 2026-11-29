@@ -1371,18 +1371,81 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
   404. Recipient and answer evidence only with `edit` on the deal.
 - **Public link.** Route loader `nowo_crm_kit_public` (the host imports it outside the CRM's access control):
   `GET|POST /quote/{token}` (`nowo_crm_kit_quote_answer`), `GET /quote/{token}/pdf` (`nowo_crm_kit_quote_answer_pdf`).
-  One 404 for every refusal; rate limit per IP; no-store, no-referrer, noindex, strict CSP.
+  One 404 for every refusal; rate limit per IP; no-store, no-referrer, noindex, strict CSP; no session and no CSRF
+  token (the link's 256-bit token in the URL is the request's secret).
 - **API** (`since` 0.16.0): `quotes.list` (deal), `quote.get`, `quote.create`, `quote.update` (base version),
-  `quote.revise`, `quote.send` (capability `send_quotes`), `quote.delete` (draft; destructive tick). Codes
-  `QUOTE_LOCKED`, `QUOTE_NO_LINES`, `QUOTE_EXPIRED_DATE`, `QUOTE_SEND_UNAVAILABLE`.
-- **Concurrency.** Deal `FOR UPDATE`, then the quote; sequence row `FOR UPDATE` in the send unit; render before and
-  mail after the unit; answer: link, deal, quote; REQ-RUNTIME-003 rule 6 codes as every write.
+  `quote.revise`, `quote.send` (grant edit level + amounts tick, and the person's `quotes_send`), `quote.delete` (draft;
+  destructive tick). Codes `CRM_011` (quote locked, 409), `CRM_012` (sending unavailable, 503); no lines, a past
+  validity date and the limit are input refusals (`INPUT_004`).
+- **Concurrency.** Deal `FOR UPDATE`, then the quote, then its links; the number is drawn under the sequence row's lock
+  in a preparing unit (a numbered draft is never deleted), the render runs between the units, the storing unit
+  re-checks the draft's version, the mail runs after the commit; the answer: deal, quote, link; REQ-RUNTIME-003 rule 6
+  codes as every write.
 - **Events.** `QuoteSent`, `QuoteAnswered` (after commit, ids only). Audit `crm.quote.created` / `updated` / `deleted` /
   `revised` / `sent` / `answered`.
 - **GDPR.** Recipient and evidence on the legal basis *contract* (Q-254-10), kept with the quote, gone with the deal's
   purge; the contact export lists the quotes sent to the contact's addresses.
 - **Deviations.** No HubSpot quotes yet (T022); quotes need a deal (no company / contact-only quote); the mail text is
   the kit's translated default, editable in the send dialog (no template picker yet).
+
+### 30.1 Revision after Beacon's review (2026-11-29)
+
+- **PDF and amounts.** Every PDF answer needs `amounts_view`: `QuoteReader::pdf()` (the stored bytes of a sent
+  revision, or a draft's preview) throws `AccessDeniedException` without it (403 on `nowo_crm_kit_quote_pdf`), and the
+  pages show no PDF action. `quote.get` / `quotes.list` blank `net`, `tax`, `gross` and every line's `unit_price`,
+  discounts, `net`, `tax`, `gross` without the amounts tick or `amounts_view` (`amounts_hidden: true`). Only the
+  customer's public page shows amounts (its link is the authorisation).
+- **UI routes** (loader `nowo_crm_kit_ui`, prefix `ui.path`; all `{id}` are record ids):
+
+  | Route | Path | Methods | Kind |
+  | --- | --- | --- | --- |
+  | `nowo_crm_kit_quote_new` | `/deals/{id}/quotes/new` | GET, POST | dialog form (remote dialog `crm-quote-dialog`); not a write-unit route |
+  | `nowo_crm_kit_quote_show` | `/quotes/{id}` | GET | page |
+  | `nowo_crm_kit_quote_edit` | `/quotes/{id}/edit` | GET, POST | dialog form; not a write-unit route |
+  | `nowo_crm_kit_quote_send` | `/quotes/{id}/send` | GET, POST | dialog form; deliberately not a write-unit route (its service runs its own units around the render and mails after the commit) |
+  | `nowo_crm_kit_quote_refresh` | `/quotes/{id}/refresh?version=` | POST | action, `#[AsWriteUnit]` |
+  | `nowo_crm_kit_quote_revise` | `/quotes/{id}/revise` | POST | action, `#[AsWriteUnit]` |
+  | `nowo_crm_kit_quote_delete` | `/quotes/{id}/delete?version=` | POST | action, `#[AsWriteUnit]` |
+  | `nowo_crm_kit_quote_pdf` | `/quotes/{id}/pdf` | GET | inline PDF (`amounts_view`) |
+
+  Public (loader `nowo_crm_kit_public`, `quotes.public_path`, default `/quote`, both `_stateless: true`):
+  `nowo_crm_kit_quote_answer` (`/{token}`, GET, POST) and `nowo_crm_kit_quote_answer_pdf` (`/{token}/pdf`, GET).
+- **Quote access checker** (house access pattern, REQ-UI-002): `Nowo\CrmKitBundle\Infrastructure\Symfony\Security\
+  CrmKitQuoteAccessCheckerInterface::canSendQuotes(?object $user, ?string $tenantKey = null): bool`, an optional second
+  interface of the area checker (tenant-aware like `TenantAwareCrmKitAccessCheckerInterface`; the plain checker gets
+  `null`). The default checker implements it with `security.quotes_send_roles`. A checker without it: `quotes_send` =
+  `edit` and `amounts_view`. An API principal also needs the grant's edit level and amounts tick.
+- **Stateless CSRF on the public form.** The accept and reject forms carry a CSRF token with the id
+  `quotes.answer_csrf_token_id` (default `submit`); the host lists that id in
+  `framework.csrf_protection.stateless_token_ids` (Symfony's same-origin token manager), so the page never opens a
+  session. Both public routes are `_stateless: true`; the kit never reads or writes the session there (tested: no
+  session cookie).
+- **Answer evidence retention.** `quotes.answer_evidence_retention_days` (null = keep, the default):
+  `nowo:crm-kit:purge` redacts the answers older than that (`typed_name`, `email`, `ip`, `user_agent` become null,
+  `redacted_at` set; `decision`, `answered_at`, `document_hash`, `provider`, `reason` and the stored PDF stay), audit
+  `crm.quote.answer_redacted`. `QuoteService::redactAnswer(string $quoteId)` (`manage` + `edit` on the deal) does it
+  for one quote (an accepted erasure request). `QuoteAnswerView::$typedName`, `$email`, `$ip`, `$userAgent` are
+  nullable and `$redactedAt` tells when. Columns of `crm_quote_answer`: `typed_name`, `email`, `ip`, `user_agent`
+  nullable, plus `redacted_at`.
+- **Rate limiter.** `quotes.link_rate_limiter` (service id of a Symfony `RateLimiterFactoryInterface`, e.g. a host's
+  `limiter.quote_link` on a shared `cache.rate_limiter` pool; keyed by a hash of the client IP); null = the kit's own
+  window in `crm_counter` (`quotes.link_rate_limit` per 15 minutes). Refused: 429 with `Retry-After`.
+- **CSP.** `quotes.public_csp` (default true): the kit sends its strict `Content-Security-Policy` on the public answers;
+  `false` sends none and the host's header is the only one. The public templates have no inline script and no inline
+  style (one stylesheet from the kit's asset package; the logo as a `data:` image); the other headers (`no-store`,
+  `no-referrer`, `noindex`, `nosniff`, `DENY`) are always sent.
+- **Brand and locale of the public page.** The organisation's brand from `CrmBrandProviderInterface::brandOf()` (name
+  and logo, as on the PDF; never the platform's). The texts use the locale the quote was sent in (stored on the
+  revision, `crm_quote.locale`), else the browser's preference among the seven, else English.
+- **FR-034 as implemented.** Accepted ⇒ the deal (when open) moves to its funnel's first active won stage and the deal's
+  other open quotes (drafts and sent) are superseded in the same unit (Q-254-12). Rejected ⇒ the deal (when open) moves
+  to its first active lost stage with `quotes.lost_reason` and the reason as lost note, only when no other sent revision
+  of the deal is still open. A closed deal is never moved.
+- **Signed link.** 32 random bytes (256 bits) in the URL, only the SHA-256 stored; expires at the end of the validity
+  date (UTC), at most `quotes.link_ttl_days` after the send; one live link per revision (a resend retires the older);
+  revoked by an answer, a newer revision sent, another quote accepted or the deal's purge.
+- **Numbering, later.** `crm_sequence` keeps `period_key` (`''` now): a yearly reset (`P-2026-0001`) only needs the
+  period to become the year and the format to include it; no schema change.
 
 ## 31. Addendum: article suggester port (FR-081, 0.16.0)
 

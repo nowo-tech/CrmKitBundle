@@ -71,7 +71,16 @@ final readonly class HubSpotRecordWriter
      */
     public function mayWriteUnattended(CrmContext $context, CrmRecord $record): void
     {
-        $owner = $record->getOwnerId();
+        $this->mayWriteOwnedUnattended($context, $record->getOwnerId());
+    }
+
+    /**
+     * 0.14.0: the same rule for any owned row (a deal whose line items an unattended run writes).
+     *
+     * @throws NeedsPersonException
+     */
+    public function mayWriteOwnedUnattended(CrmContext $context, ?string $owner): void
+    {
         if ($this->ownerRule && $owner !== null && $owner !== $context->actor->value) {
             throw new NeedsPersonException();
         }

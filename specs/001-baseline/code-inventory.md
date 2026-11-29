@@ -2,9 +2,9 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/crm-kit-bundle`  
-**Last audited**: 2026-11-28 (0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
+**Last audited**: 2026-11-29 (0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
 
-Scope: every file under `src/`. Audit command: `find src -type f | wc -l` → **616** (0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (428 PHP files, 26 Doctrine XML
+Scope: every file under `src/`. Audit command: `find src -type f | wc -l` → **665** (0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (428 PHP files, 26 Doctrine XML
 mappings, 36 Twig views, 7 translation files, assets and CSS). Sections headed `0.3.0-0.6.0` were added by the
 2026-11-22 refresh, sections headed `0.7.0-0.10.x` by the 2026-11-24 refresh.
 
@@ -844,3 +844,61 @@ class, the translations).
 | `src/Resources/views/templates/list.html.twig` | FR-T6 |
 | `src/Resources/views/templates/write.html.twig` | FR-T5, FR-T6 |
 
+### 0.14.0: product catalogue and line items (C-1, [spec 005](../005-catalog/spec.md)) (49)
+
+Requirement ids `FR-C*` are those of [`../005-catalog/spec.md`](../005-catalog/spec.md#requirements). Files changed in
+place (hooks in `DealService`, `DealReader`, `FunnelStatistics`, `PipelineHousekeeping`, `CrmBatchLookup`, the HubSpot
+runner, import service, run state and reader, the stores, the DI and the pipeline pages) keep their rows above and add
+FR-C1 / FR-C4 / FR-C5 / FR-C6 / FR-C7 / FR-C11 as their 0.14.0 parts.
+
+| Source file | Requirement IDs |
+| --- | --- |
+| `src/Api/Input/CrmApiCatalogFields.php` | FR-C8 |
+| `src/Api/Input/CrmApiLineItemChanges.php` | FR-C8 |
+| `src/Api/Input/CrmApiLineItemDraft.php` | FR-C8 |
+| `src/Api/Input/CrmApiProductChanges.php` | FR-C8 |
+| `src/Api/Input/CrmApiProductDraft.php` | FR-C8 |
+| `src/Api/Input/CrmApiProductQuery.php` | FR-C8 |
+| `src/Api/Operation/CrmApiCatalog.php` | FR-C8 |
+| `src/Api/Operation/CrmApiCatalogOperations.php` | FR-C8 |
+| `src/Application/Catalog/CatalogSupport.php` | FR-C1, FR-C2, FR-C3 |
+| `src/Application/Catalog/FunnelAmountService.php` | FR-C5 |
+| `src/Application/Catalog/LineItemInput.php` | FR-C3 |
+| `src/Application/Catalog/LineItemReader.php` | FR-C3 |
+| `src/Application/Catalog/LineItemService.php` | FR-C3 |
+| `src/Application/Catalog/LineItemTotals.php` | FR-C4, FR-C5 |
+| `src/Application/Catalog/Port/CatalogStoreInterface.php` | FR-C1, FR-C2, FR-C3, FR-C4, FR-C5 |
+| `src/Application/Catalog/ProductInput.php` | FR-C2 |
+| `src/Application/Catalog/ProductReader.php` | FR-C2 |
+| `src/Application/Catalog/ProductService.php` | FR-C2 |
+| `src/Application/HubSpot/HubSpotCatalogWriter.php` | FR-C7 |
+| `src/Domain/Enum/HubSpotCatalog.php` | FR-C7 |
+| `src/Domain/Enum/RecurringPeriod.php` | FR-C2, FR-C4 |
+| `src/Domain/Model/Catalog/DealTotals.php` | FR-C4, FR-C6 |
+| `src/Domain/Model/Catalog/FunnelAmountSource.php` | FR-C5 |
+| `src/Domain/Model/Catalog/LineItem.php` | FR-C3 |
+| `src/Domain/Model/Catalog/Product.php` | FR-C2 |
+| `src/Domain/Read/Catalog/DealLineItems.php` | FR-C3, FR-C4, FR-C6 |
+| `src/Domain/Read/Catalog/LineItemView.php` | FR-C3 |
+| `src/Domain/Read/Catalog/ProductPage.php` | FR-C2 |
+| `src/Domain/Read/Catalog/ProductView.php` | FR-C2 |
+| `src/Domain/Read/HubSpot/HubSpotCatalogItem.php` | FR-C7 |
+| `src/Domain/Read/HubSpot/HubSpotCatalogPage.php` | FR-C7 |
+| `src/Domain/Service/CrmDealBatchLookupInterface.php` | FR-C11 |
+| `src/Domain/Service/LineItemMath.php` | FR-C3, FR-C4 |
+| `src/Domain/Value/Discount.php` | FR-C3 |
+| `src/Domain/Value/MinorMoney.php` | FR-C2, FR-C3 |
+| `src/Domain/Value/Quantity.php` | FR-C3 |
+| `src/Domain/Value/Sku.php` | FR-C2 |
+| `src/Domain/Value/TaxRate.php` | FR-C2 |
+| `src/Infrastructure/Doctrine/DoctrineCatalogStore.php` | FR-C1, FR-C2, FR-C3, FR-C4, FR-C5 |
+| `src/Infrastructure/Symfony/Controller/CatalogController.php` | FR-C9, FR-C5 |
+| `src/Infrastructure/Symfony/Controller/CatalogDealBlock.php` | FR-C9, FR-C5 |
+| `src/Infrastructure/Symfony/Form/LineItemType.php` | FR-C9 |
+| `src/Infrastructure/Symfony/Form/ProductType.php` | FR-C9 |
+| `src/Resources/config/doctrine-catalog/DealTotals.orm.xml` | FR-C4, FR-C6 |
+| `src/Resources/config/doctrine-catalog/FunnelAmountSource.orm.xml` | FR-C5 |
+| `src/Resources/config/doctrine-catalog/LineItem.orm.xml` | FR-C3 |
+| `src/Resources/config/doctrine-catalog/Product.orm.xml` | FR-C2 |
+| `src/Resources/views/catalog/_deal.html.twig` | FR-C9 |
+| `src/Resources/views/catalog/products.html.twig` | FR-C9 |

@@ -6,10 +6,12 @@ namespace Nowo\CrmKitBundle\Tests\Support;
 
 use Nowo\CrmKitBundle\Api\CrmApiCode;
 use Nowo\CrmKitBundle\Api\CrmApiOperation;
+use Nowo\CrmKitBundle\Domain\Enum\RecurringPeriod;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\CrmApiRouteLoader;
 use Symfony\Component\Yaml\Yaml;
 
 use function array_keys;
+use function array_map;
 use function in_array;
 use function preg_match_all;
 use function strtolower;
@@ -50,6 +52,14 @@ final class CrmApiOpenApi
         'dealUpdate'        => 'DealAnswer',
         'dealMove'          => 'DealAnswer',
         'dealTrash'         => 'TrashedAnswer',
+        'productSearch'     => 'ProductPage',
+        'product'           => 'Product',
+        'productCreate'     => 'ProductAnswer',
+        'productUpdate'     => 'ProductAnswer',
+        'lineItems'         => 'LineItems',
+        'lineItemAdd'       => 'LineItemsAnswer',
+        'lineItemUpdate'    => 'LineItemsAnswer',
+        'lineItemRemove'    => 'LineItemsAnswer',
     ];
 
     /** Request body schema of each writing action. */
@@ -62,14 +72,19 @@ final class CrmApiOpenApi
         'dealCreate'     => 'DealDraft',
         'dealUpdate'     => 'DealChanges',
         'dealMove'       => 'StageMove',
+        'productCreate'  => 'ProductDraft',
+        'productUpdate'  => 'ProductChanges',
+        'lineItemAdd'    => 'LineItemDraft',
+        'lineItemUpdate' => 'LineItemChanges',
     ];
 
     /** Query parameters of the list actions. */
     private const QUERY = [
-        'search'     => ['types', 'q', 'role', 'tag', 'owner', 'funnel', 'stage', 'sort', 'segment'],
-        'dealSearch' => ['funnel', 'stage', 'status', 'owner', 'company', 'contact', 'q', 'stale', 'sort'],
-        'stats'      => ['at', 'owner', 'role', 'tag'],
-        'consents'   => ['history'],
+        'search'        => ['types', 'q', 'role', 'tag', 'owner', 'funnel', 'stage', 'sort', 'segment'],
+        'dealSearch'    => ['funnel', 'stage', 'status', 'owner', 'company', 'contact', 'q', 'stale', 'sort'],
+        'stats'         => ['at', 'owner', 'role', 'tag'],
+        'consents'      => ['history'],
+        'productSearch' => ['q', 'archived'],
     ];
 
     /**
@@ -108,7 +123,7 @@ final class CrmApiOpenApi
             if ($operation->needsBaseVersion() !== CrmApiOperation::VERSION_NONE) {
                 $parameters[] = ['$ref' => '#/components/parameters/IfMatch'] + ($operation->needsBaseVersion() === CrmApiOperation::VERSION_REQUIRED ? [] : []);
             }
-            $status    = in_array($action, ['create', 'addNote', 'nextAction', 'dealCreate'], true) ? '201' : '200';
+            $status    = in_array($action, ['create', 'addNote', 'nextAction', 'dealCreate', 'productCreate', 'lineItemAdd'], true) ? '201' : '200';
             $responses = [$status => ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/' . self::ANSWERS[$action]]]]]];
             if ($action === 'create') {
                 $responses['200'] = ['description' => 'A matching record exists (duplicate: true); nothing was created', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/CreatedAnswer']]]];
@@ -189,6 +204,8 @@ final class CrmApiOpenApi
         $item   = static fn (array $required, array $props, array $textProps): array => ['type' => 'object', 'required' => [...$required, 'text'], 'properties' => $props + ['text' => $text($textProps)]];
         $page   = static fn (string $schema): array => ['type' => 'object', 'required' => ['items', 'next_cursor'], 'properties' => ['items' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/' . $schema]], 'next_cursor' => $str]];
         $list   = static fn (string $schema): array => ['type' => 'object', 'required' => ['items'], 'properties' => ['items' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/' . $schema]]]];
+        $money  = ['type' => ['object', 'null'], 'properties' => ['amount' => ['type' => 'string'], 'currency' => ['type' => 'string']]];
+        $period = ['type' => ['string', 'null'], 'enum' => [...array_map(static fn (RecurringPeriod $p): string => $p->value, RecurringPeriod::cases()), null]];
         $answer = static fn (string $schema): array => ['allOf' => [['$ref' => '#/components/schemas/' . $schema], ['$ref' => '#/components/schemas/WriteFlags']]];
 
         return [
@@ -222,7 +239,7 @@ final class CrmApiOpenApi
             'Link'              => $item(['id', 'host_type', 'host_id'], ['id' => ['type' => 'string'], 'host_type' => ['type' => 'string'], 'host_id' => ['type' => 'string'], 'url' => $str], ['label' => ['type' => 'string']]),
             'LinkList'          => $list('Link'),
             'Consents'          => $item(['contact_id', 'purposes'], ['contact_id' => ['type' => 'string'], 'purposes' => ['type' => 'array'], 'history' => ['type' => ['array', 'null']]], ['recorded_by' => ['type' => 'array'], 'evidence' => ['type' => 'array']]),
-            'Deal'              => $item(['id', 'funnel_id', 'stage_id', 'stage_kind', 'status', 'version', 'amounts_hidden'], ['id' => ['type' => 'string'], 'funnel_id' => ['type' => 'string'], 'stage_id' => ['type' => 'string'], 'stage_kind' => ['type' => 'string'], 'status' => ['type' => 'string'], 'version' => ['type' => 'integer'], 'company' => ['type' => 'object'], 'contact' => ['type' => 'object'], 'owner_id' => $str, 'amount' => ['type' => ['object', 'null']], 'probability' => ['type' => ['integer', 'null']], 'weighted_value' => $str, 'amounts_hidden' => ['type' => 'boolean'], 'expected_close' => $str, 'stale' => ['type' => 'boolean'], 'history' => ['type' => 'array'], 'next_actions' => ['type' => 'array']], ['title' => ['type' => 'string'], 'lost_note' => $str, 'company_label' => $str, 'contact_label' => $str, 'owner' => $str]),
+            'Deal'              => $item(['id', 'funnel_id', 'stage_id', 'stage_kind', 'status', 'version', 'amounts_hidden'], ['id' => ['type' => 'string'], 'funnel_id' => ['type' => 'string'], 'stage_id' => ['type' => 'string'], 'stage_kind' => ['type' => 'string'], 'status' => ['type' => 'string'], 'version' => ['type' => 'integer'], 'company' => ['type' => 'object'], 'contact' => ['type' => 'object'], 'owner_id' => $str, 'amount' => ['type' => ['object', 'null']], 'probability' => ['type' => ['integer', 'null']], 'weighted_value' => $str, 'amounts_hidden' => ['type' => 'boolean'], 'expected_close' => $str, 'stale' => ['type' => 'boolean'], 'history' => ['type' => 'array'], 'next_actions' => ['type' => 'array'], 'recurring' => ['type' => ['object', 'null']]], ['title' => ['type' => 'string'], 'lost_note' => $str, 'company_label' => $str, 'contact_label' => $str, 'owner' => $str]),
             'DealPage'          => $page('Deal'),
             'DealAnswer'        => $answer('Deal'),
             'Funnel'            => $item(['id', 'kind', 'stages'], ['id' => ['type' => 'string'], 'kind' => ['type' => 'string'], 'subject_type' => $str, 'position' => ['type' => 'integer'], 'archived' => ['type' => 'boolean'], 'version' => ['type' => 'integer'], 'stages' => ['type' => 'array']], ['name' => ['type' => 'string'], 'stages' => ['type' => 'array']]),
@@ -235,6 +252,15 @@ final class CrmApiOpenApi
             'NextActionDraft'   => ['type' => 'object', 'required' => ['title', 'due_at'], 'additionalProperties' => false, 'properties' => ['title' => ['type' => 'string', 'maxLength' => 200], 'due_at' => ['type' => 'string', 'format' => 'date-time'], 'assignee' => $str]],
             'DealDraft'         => ['type' => 'object', 'required' => ['title', 'funnel_id', 'stage_id'], 'additionalProperties' => false, 'properties' => ['title' => ['type' => 'string'], 'funnel_id' => ['type' => 'string'], 'stage_id' => ['type' => 'string'], 'company_id' => $str, 'contact_id' => $str, 'owner' => $str, 'amount' => $str, 'currency' => $str, 'probability' => ['type' => ['integer', 'null']], 'expected_close' => $str]],
             'DealChanges'       => ['type' => 'object', 'additionalProperties' => false, 'properties' => ['title' => ['type' => 'string'], 'company_id' => $str, 'contact_id' => $str, 'owner' => $str, 'amount' => $str, 'currency' => $str, 'probability' => ['type' => ['integer', 'null']], 'expected_close' => $str]],
+            'Product'           => $item(['id', 'tax_rate', 'archived', 'amounts_hidden', 'version'], ['id' => ['type' => 'string'], 'sku' => $str, 'unit_price' => $money, 'tax_rate' => ['type' => 'string'], 'recurring_period' => $period, 'archived' => ['type' => 'boolean'], 'amounts_hidden' => ['type' => 'boolean'], 'version' => ['type' => 'integer'], 'created_at' => $str, 'updated_at' => $str], ['name' => ['type' => 'string'], 'description' => $str]),
+            'ProductPage'       => $page('Product'),
+            'ProductAnswer'     => $answer('Product'),
+            'LineItems'         => $item(['deal_id', 'deal_version', 'items', 'amounts_hidden', 'amount_from_items'], ['deal_id' => ['type' => 'string'], 'deal_version' => ['type' => 'integer'], 'currency' => $str, 'total' => $money, 'tax' => $money, 'mrr' => $money, 'arr' => $money, 'amounts_hidden' => ['type' => 'boolean'], 'amount_from_items' => ['type' => 'boolean'], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['id' => ['type' => 'string'], 'product_id' => $str, 'sku' => $str, 'quantity' => ['type' => 'string'], 'currency' => ['type' => 'string'], 'unit_price' => $money, 'discount_percent' => $str, 'discount_amount' => $money, 'tax_rate' => ['type' => 'string'], 'recurring_period' => $period, 'net' => $money, 'tax' => $money, 'position' => ['type' => 'integer'], 'version' => ['type' => 'integer'], 'updated_at' => $str]]]], ['items' => ['type' => 'array']]),
+            'LineItemsAnswer'   => $answer('LineItems'),
+            'ProductDraft'      => ['type' => 'object', 'required' => ['name', 'unit_price', 'currency'], 'additionalProperties' => false, 'x-untrusted-input' => true, 'description' => 'Amounts are decimal strings with at most the currency\'s decimals (minor units are stored), never numbers.', 'properties' => ['name' => ['type' => 'string', 'maxLength' => 200], 'sku' => $str, 'description' => $str, 'unit_price' => ['type' => 'string'], 'currency' => ['type' => 'string'], 'tax_rate' => $str, 'recurring_period' => $period, 'archived' => ['type' => 'boolean']]],
+            'ProductChanges'    => ['type' => 'object', 'additionalProperties' => false, 'description' => 'As ProductDraft; a field not sent keeps its value.', 'properties' => ['name' => ['type' => 'string'], 'sku' => $str, 'description' => $str, 'unit_price' => ['type' => 'string'], 'currency' => ['type' => 'string'], 'tax_rate' => $str, 'recurring_period' => $period, 'archived' => ['type' => 'boolean']]],
+            'LineItemDraft'     => ['type' => 'object', 'additionalProperties' => false, 'x-untrusted-input' => true, 'description' => 'product_id (its name, SKU, price, tax rate and period unless given) or a free line (name and unit_price + currency).', 'properties' => ['product_id' => $str, 'name' => $str, 'quantity' => $str, 'unit_price' => $str, 'currency' => $str, 'discount_percent' => $str, 'discount_amount' => $str, 'tax_rate' => $str, 'recurring_period' => $period]],
+            'LineItemChanges'   => ['type' => 'object', 'additionalProperties' => false, 'description' => 'As LineItemDraft without product_id; a field not sent keeps its value.', 'properties' => ['name' => $str, 'quantity' => $str, 'unit_price' => $str, 'currency' => $str, 'discount_percent' => $str, 'discount_amount' => $str, 'tax_rate' => $str, 'recurring_period' => $period]],
             'StageMove'         => ['type' => 'object', 'required' => ['stage_id'], 'additionalProperties' => false, 'properties' => ['stage_id' => ['type' => 'string'], 'lost_reason' => $str, 'lost_note' => $str]],
         ];
     }

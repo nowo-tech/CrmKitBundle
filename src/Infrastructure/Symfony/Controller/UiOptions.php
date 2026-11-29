@@ -42,6 +42,7 @@ final readonly class UiOptions
         'settings'  => 'tabler:settings',
         'funnels'   => 'tabler:filter',
         'templates' => 'tabler:mail',
+        'products'  => 'tabler:package',
     ];
 
     /**

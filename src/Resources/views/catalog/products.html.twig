@@ -1,0 +1,10 @@
+{#
+  The product catalogue (0.14.0, `catalog.enabled`): the list, with "New product" and each row's Edit opening its form
+  on demand in the page's one remote dialog (crm_dialog, see pipeline/_dialog.html.twig). Names and SKUs are untrusted
+  (printed escaped). Variables: page (ListPage), crm_dialog ({id, title} or null).
+#}
+{% extends '@NowoUiKit/page/list.html.twig' %}
+
+{% block nowo_ui_list_after %}
+    {{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: crm_dialog|default(null)}, false) }}
+{% endblock %}

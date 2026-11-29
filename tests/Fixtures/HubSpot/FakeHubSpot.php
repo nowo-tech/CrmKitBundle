@@ -67,6 +67,9 @@ final class FakeHubSpot
      */
     public array $engagements = ['notes' => [], 'calls' => [], 'meetings' => [], 'tasks' => []];
 
+    /** @var array<string, array<array-key, array{properties: array<string, string|null>, deals?: list<string>}>> 0.14.0: products and line items by HubSpot id */
+    public array $catalog = ['products' => [], 'line_items' => []];
+
     /** @var array<array-key, list<array{string, bool}>> contact id => [company id, primary] */
     public array $associations = [];
 
@@ -184,6 +187,8 @@ final class FakeHubSpot
             preg_match('#\A/crm/v3/objects/(companies|contacts)/search\z#', $path, $m) === 1         => $this->scoped('crm.objects.' . $m[1] . '.read', fn (): MockResponse => $this->json(['total' => count($m[1] === 'companies' ? $this->companies : $this->contacts), 'results' => []])),
             preg_match('#\A/crm/v3/objects/(notes|calls|meetings|tasks)/search\z#', $path, $m) === 1 => $this->scoped('crm.objects.contacts.read', fn (): MockResponse => $this->json(['total' => count($this->engagements[$m[1]]), 'results' => []])),
             preg_match('#\A/crm/v3/objects/(notes|calls|meetings|tasks)\z#', $path, $m) === 1        => $this->scoped('crm.objects.contacts.read', fn (): MockResponse => $this->engagementPage($this->engagements[$m[1]], $query)),
+            preg_match('#\A/crm/v3/objects/(products|line_items)/search\z#', $path, $m) === 1        => $this->scoped('crm.objects.' . $m[1] . '.read', fn (): MockResponse => $this->json(['total' => count($this->catalog[$m[1]]), 'results' => []])),
+            preg_match('#\A/crm/v3/objects/(products|line_items)\z#', $path, $m) === 1               => $this->scoped('crm.objects.' . $m[1] . '.read', fn (): MockResponse => $this->engagementPage($this->catalog[$m[1]], $query)),
             preg_match('#\A/crm/v3/objects/(companies|contacts)\z#', $path, $m) === 1                => $this->scoped('crm.objects.' . $m[1] . '.read', fn (): MockResponse => $this->page($m[1] === 'companies' ? $this->companies : $this->contacts, $query)),
             preg_match('#\A/crm/v3/properties/(companies|contacts)\z#', $path, $m) === 1             => $this->scoped('crm.schemas.' . $m[1] . '.read', fn (): MockResponse => $this->json(['results' => $this->properties[$m[1]]])),
             $path === '/crm/v3/owners'                                                               => $this->scoped('crm.objects.owners.read', fn (): MockResponse => $this->owners($query)),
@@ -230,7 +235,7 @@ final class FakeHubSpot
     /**
      * A page of engagements with their requested properties and `associations=contacts,companies` (v3 shape).
      *
-     * @param array<array-key, array{properties: array<string, string|null>, contacts?: list<string>, companies?: list<string>}> $rows
+     * @param array<array-key, array{properties: array<string, string|null>, contacts?: list<string>, companies?: list<string>, deals?: list<string>}> $rows
      * @param array<array-key, mixed> $query
      */
     private function engagementPage(array $rows, array $query): MockResponse
@@ -247,7 +252,7 @@ final class FakeHubSpot
                 }
             }
             $associations = [];
-            foreach (['contacts', 'companies'] as $kind) {
+            foreach (['contacts', 'companies', 'deals'] as $kind) {
                 $ids = $row[$kind] ?? [];
                 if ($ids !== [] && is_string($query['associations'] ?? null) && in_array($kind, explode(',', $query['associations']), true)) {
                     $results = [];

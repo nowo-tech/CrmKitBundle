@@ -1,7 +1,7 @@
 {#
   The statistics of a deal funnel (0.3.0): filters (0.10.2: the standard filter bar), a funnel chart (bars by count), the table per stage and currency,
   the win rate and the deals closed in the period. Variables: page (ShowPage), funnel, stats (FunnelStats), max (largest
-  count), filters (FormView).
+  count), filters (FormView). 0.14.0: with the catalogue, the MRR and ARR per currency (stats.stages[].recurring).
 #}
 {% extends '@NowoUiKit/page/show.html.twig' %}
 
@@ -31,12 +31,13 @@
     <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-stats-table">
         <div class="{{ nowo_ui_class('card_body', _b) }}">
             <table class="{{ nowo_ui_class('table', _b) }}">
-                <thead><tr><th>{{ 'stats.csv.stage'|trans({}, _d) }}</th><th>{{ 'stats.csv.count'|trans({}, _d) }}</th><th>{{ 'stats.csv.stale'|trans({}, _d) }}</th>{% if not stats.valuesHidden %}<th>{{ 'stats.csv.value'|trans({}, _d) }}</th><th>{{ 'stats.csv.weighted'|trans({}, _d) }}</th>{% endif %}<th>{{ 'stats.conversion'|trans({}, _d) }}</th><th>{{ 'stats.average_days'|trans({}, _d) }}</th></tr></thead>
+                <thead><tr><th>{{ 'stats.csv.stage'|trans({}, _d) }}</th><th>{{ 'stats.csv.count'|trans({}, _d) }}</th><th>{{ 'stats.csv.stale'|trans({}, _d) }}</th>{% if not stats.valuesHidden %}<th>{{ 'stats.csv.value'|trans({}, _d) }}</th><th>{{ 'stats.csv.weighted'|trans({}, _d) }}</th>{% endif %}{%- set _recurring = (stats.stages|filter(s => s.recurring is not null))|length > 0 -%}{% if _recurring %}<th>{{ 'stats.csv.mrr'|trans({}, _d) }}</th><th>{{ 'stats.csv.arr'|trans({}, _d) }}</th>{% endif %}<th>{{ 'stats.conversion'|trans({}, _d) }}</th><th>{{ 'stats.average_days'|trans({}, _d) }}</th></tr></thead>
                 <tbody>
                 {% for s in stats.stages %}
                     <tr data-testid="crm-stats-row">
                         <td>{{ s.name }}</td><td>{{ s.count }}</td><td>{{ s.stale ?? '—' }}</td>
                         {% if not stats.valuesHidden %}<td>{% for v in s.values ?? [] %}{{ v.sum }} {{ v.currency }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td>{% for v in s.values ?? [] %}{{ v.weighted }} {{ v.currency }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>{% endif %}
+                        {% if _recurring %}<td data-testid="crm-stats-mrr">{% for v in s.recurring ?? [] %}{{ v.mrr }} {{ v.currency }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td data-testid="crm-stats-arr">{% for v in s.recurring ?? [] %}{{ v.arr }} {{ v.currency }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>{% endif %}
                         <td>{{ s.conversion is not null ? (s.conversion * 100)|round(1) ~ ' %' : '—' }}</td>
                         <td>{{ s.averageSeconds is not null ? (s.averageSeconds / 86400)|round(1) : '—' }}</td>
                     </tr>

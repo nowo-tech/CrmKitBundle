@@ -16,7 +16,7 @@ contract revision (tables, services, concurrency) before it is built.
   - [Old phases and spec 254](#old-phases-and-spec-254)
   - [Block A — activities and templates (A-1 0.11.0, A-2 0.13.0)](#block-a--activities-and-templates-a-1-0110-a-2-0130)
   - [Block B — mailbox sync and tracking (CrmKit 0.16.0)](#block-b--mailbox-sync-and-tracking-crmkit-0160)
-  - [Block C — products, line items and quotes (C-1 0.17.0, C-2 0.18.0)](#block-c--products-line-items-and-quotes-c-1-0170-c-2-0180)
+  - [Block C — products, line items and quotes (C-1 0.14.0, C-2 next)](#block-c--products-line-items-and-quotes-c-1-0140-c-2-next)
   - [Block D — tickets, SLA and support inbox (D-1 0.19.0, D-2 0.20.0, D-3 later)](#block-d--tickets-sla-and-support-inbox-d-1-0190-d-2-0200-d-3-later)
   - [Block E — segments and forms (E-1 0.21.0, E-2 0.22.0)](#block-e--segments-and-forms-e-1-0210-e-2-0220)
   - [Block F — automation, sequences and lead scoring (F-1 0.23.0, F-2 0.24.0, F-3 0.25.0)](#block-f--automation-sequences-and-lead-scoring-f-1-0230-f-2-0240-f-3-0250)
@@ -104,8 +104,9 @@ Q-O questions) in [CONTRACT.md](CONTRACT.md) before it is built.
 
 ### Release plan
 
-Version numbers as of 2026-11-27: A-1 moved first (Beacon priority) and is **0.11.0**; the HubSpot activity import
-is 0.12.0 and **A-2 templates 0.13.0** (owner D-20261127-02); H2, Z1 (Zoho companies and contacts)
+Version numbers as of 2026-11-29: A-1 moved first (Beacon priority) and is **0.11.0**; the HubSpot activity import
+is 0.12.0, **A-2 templates 0.13.0** (owner D-20261127-02) and **C-1 catalogue 0.14.0** (Beacon v1.185, tasks T020 and
+the C part of T022); H2, Z1 (Zoho companies and contacts)
 and H3 follow with the next free minors; the slices after them take the next free minor in the order of this table
 when they are scheduled (numbers move up when another release lands first; the order does not change). "Kit option" is the configuration switch; off means no tables mapped, no routes, no services, no menu entries.
 
@@ -115,8 +116,8 @@ when they are scheduled (numbers move up when another release lands first; the o
 | H1 / H2 / Z1 / H3 | 0.10.0 / next free minors after A-2 | HubSpot import (spec 253), Zoho import Z1 (spec 253 block Z) | `import.hubspot.*`, `import.zoho.*` | — | v1.174 (H1) |
 | **A-2** templates | 0.13.0 | Personal and shared e-mail templates, snippets, closed merge-field resolver, consent purpose per template; *Write e-mail* insert; sent mail logged as `email` | `templates.enabled` | **MailKit: stored templates + placeholder registry** (CrmKit adds the CRM placeholders) | v1.176 or v1.177 |
 | **B** mailbox sync + tracking | 0.16.0 | Auto-link by exact contact e-mail, `email` activities from linked messages, open / click signal, reply detection; HubSpot e-mails (metadata; bodies on opt-in) | `mail_link.enabled` | **MailKit B1: Graph delegated personal mailboxes** (spec 236 kit side); **MailKit B2: Gmail provider** (off until Google's review); **TimeTrack: OAuth helpers with extra scopes** (Q-254-15); MailKit tracking + ShortLink clicks (as is) | v1.177 (Outlook); Gmail by configuration later |
-| **C-1** catalogue + line items | 0.17.0 | Product catalogue, line items on deals, deal amount from items (per funnel), MRR / ARR; HubSpot products and line items | `catalog.enabled` | — (new in CrmKit; CurrencyKit only for an optional reference display) | v1.178 |
-| **C-2** quotes | 0.18.0 | Quotes with series numbering, versions, branded PDF, signed accept / reject link, immutable acceptance, won / lost on answer; HubSpot quotes | `quotes.enabled` | ReportKit PDF runner + brand-contracts (as is); PdfSignable later as a provider (as is) | v1.178 or v1.179 |
+| **C-1** catalogue + line items | 0.14.0 (built 2026-11-29, Beacon v1.185) | Product catalogue, line items on deals, deal amount from items (per funnel), MRR / ARR; HubSpot products and line items | `catalog.enabled` | — (new in CrmKit; CurrencyKit only for an optional reference display) | v1.178 |
+| **C-2** quotes | next free minor | Quotes with series numbering, versions, branded PDF, signed accept / reject link, immutable acceptance, won / lost on answer; HubSpot quotes | `quotes.enabled` | ReportKit PDF runner + brand-contracts (as is); PdfSignable later as a provider (as is) | v1.178 or v1.179 |
 | **D-1** tickets + SLA | 0.19.0 | `FunnelKind::Ticket`, priority, owner, team, links, board and list, SLA policies on business hours, pause, breach events; teams port; HubSpot tickets and ticket pipelines | `tickets.enabled` | **WorkingTime: business-time calculator**; TaskBoard teams (as is); NotifyKit (as is) | v1.179 |
 | **D-2** e-mail channel + articles | 0.20.0 | Ticket address per organisation, e-mail → ticket, reply threading by token, unknown sender without contact; article suggester port and Wiki bridge | `tickets.inbound.enabled` | MailKit Graph inbound + plus addresses (as is); Wiki (block H) | v1.180 |
 | **D-3** chat channel | later | Signed-in customers' chat opens or continues a ticket | `tickets.chat.enabled` | **ChatKit customer-channel option**; needs phase F (portal) | after phase F (Q-254-8) |
@@ -320,7 +321,7 @@ created, README only).
   machine opens apart); no body stored for unlinked mail; a private message stays neutral for other viewers.
 - **HubSpot import.** E-mail engagements: metadata always, bodies only on the organisation's opt-in (FR-101).
 
-### Block C — products, line items and quotes (C-1 0.17.0, C-2 0.18.0)
+### Block C — products, line items and quotes (C-1 0.14.0, C-2 next)
 
 - **Reuse (owner rule).**
   - Catalogue, line items, MRR / ARR: **new in CrmKit**, because no bundle models products or prices.
@@ -354,6 +355,12 @@ created, README only).
   stored hashed, constant-time compare, same answer for unknown / expired / used / forbidden, rate limit, no personal
   data echoed, CSP nonce, no enumeration of quote numbers); immutability of the acceptance record and the hash of the
   accepted PDF version; amounts hidden without `amounts_view` on pages, PDF, API and search; concurrent numbering.
+- **Built in 0.14.0 (C-1).** Products, line items with their own snapshot (the columns C-2 copies), the funnel option
+  "deal amount from line items", MRR / ARR on deals and funnel stages, the API / MCP operations, the pages, HubSpot
+  products and line items, and `CrmDealBatchLookupInterface::companiesOfDeals()` for Beacon's roll-ups (specs 250 /
+  251). New amounts are integer **minor units** (`MinorMoney`, `bigint` columns); the deal amount keeps `Money`
+  (`decimal(18,4)`) and receives the exact decimal. Line items attach to deals through the HubSpot `deal` references
+  that **H2** writes: until H2 ships, a HubSpot line item finds no deal and is reported as such.
 - **HubSpot import.** C-1 products and line items (deal ↔ line item associations; amount kept as imported); C-2 quotes
   (status mapped; no acceptance record is invented for an imported accepted quote).
 

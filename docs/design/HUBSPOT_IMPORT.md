@@ -252,6 +252,7 @@ Only mapped properties are requested (data minimisation); `archived=true` object
 | Slice | Required (the token must hold every scope of the chosen objects) |
 | --- | --- |
 | H1 | `crm.objects.companies.read`, `crm.objects.contacts.read`, `crm.objects.owners.read`, `crm.schemas.companies.read`, `crm.schemas.contacts.read`, `crm.lists.read` (only when lists are chosen) |
+| C-1 (0.14.0) | `crm.objects.products.read` (products), `crm.objects.line_items.read` (line items; they attach to deals through the H2 `deal` references) — only when chosen, never `e-commerce` |
 | H2 | + `crm.objects.deals.read`, `crm.schemas.deals.read` |
 | H3 | the same, requested in the authorize URL; `oauth` |
 

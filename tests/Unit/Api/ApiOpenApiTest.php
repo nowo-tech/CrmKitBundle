@@ -45,7 +45,7 @@ final class ApiOpenApiTest extends TestCase
         }
         $routed     = [];
         $operations = [];
-        foreach ((new CrmApiRouteLoader(true, '', true))->load('.')->all() as $route) {
+        foreach ((new CrmApiRouteLoader(true, '', true, true))->load('.')->all() as $route) {
             $routed[$route->getMethods()[0] . ' ' . $route->getPath()] = $route->getDefault(CrmApiRouteLoader::OPERATION_ATTRIBUTE);
             $operation                                                 = $route->getDefault(CrmApiRouteLoader::OPERATION_ATTRIBUTE);
             self::assertIsString($operation);

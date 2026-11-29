@@ -31,7 +31,7 @@ final class ApiContractTest extends TestCase
     {
         $tools = [];
         foreach (CrmApiOperation::cases() as $operation) {
-            self::assertSame('0.3.0', $operation->since());
+            self::assertSame($operation->catalog() ? '0.14.0' : '0.3.0', $operation->since());
             self::assertTrue($operation->idempotent());
             if ($operation->kind() === CrmApiOperation::KIND_DESTRUCTIVE) {
                 self::assertSame(CrmApiCapability::Trash, $operation->capability());
@@ -49,7 +49,7 @@ final class ApiContractTest extends TestCase
                 $tools[$tool] = true;
             }
         }
-        self::assertCount(26, $tools);
+        self::assertCount(34, $tools);
         foreach (CrmApiCode::STATUS as $code => $status) {
             self::assertMatchesRegularExpression(CrmApiCode::PATTERN, $code);
             self::assertArrayHasKey($code, CrmApiCode::MESSAGES);

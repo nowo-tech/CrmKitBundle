@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection;
 
+use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalog;
+use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalogOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCursorCodec;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiDealOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiGuard;
@@ -19,6 +21,14 @@ use Nowo\CrmKitBundle\Api\Operation\CrmApiWriter;
 use Nowo\CrmKitBundle\Api\Port\CrmApiCallerFactoryInterface;
 use Nowo\CrmKitBundle\Api\Port\CrmApiIdempotencyStoreInterface;
 use Nowo\CrmKitBundle\Application\ActorPersonalData;
+use Nowo\CrmKitBundle\Application\Catalog\CatalogSupport;
+use Nowo\CrmKitBundle\Application\Catalog\FunnelAmountService;
+use Nowo\CrmKitBundle\Application\Catalog\LineItemReader;
+use Nowo\CrmKitBundle\Application\Catalog\LineItemService;
+use Nowo\CrmKitBundle\Application\Catalog\LineItemTotals;
+use Nowo\CrmKitBundle\Application\Catalog\Port\CatalogStoreInterface;
+use Nowo\CrmKitBundle\Application\Catalog\ProductReader;
+use Nowo\CrmKitBundle\Application\Catalog\ProductService;
 use Nowo\CrmKitBundle\Application\ConsentService;
 use Nowo\CrmKitBundle\Application\CrmAccess;
 use Nowo\CrmKitBundle\Application\CrmBatchLookup;
@@ -33,6 +43,7 @@ use Nowo\CrmKitBundle\Application\Engagement\Mentions;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\FieldService;
 use Nowo\CrmKitBundle\Application\HostLinkService;
+use Nowo\CrmKitBundle\Application\HubSpot\HubSpotCatalogWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotConnectionService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotEngagementWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotImportService;
@@ -90,6 +101,7 @@ use Nowo\CrmKitBundle\Bridge\SearchKit\CrmEngagementSearchDefinition;
 use Nowo\CrmKitBundle\Bridge\SearchKit\CrmRecordSearchDefinition;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\CrmMeetingCalendarSource;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Event\NoteMentioned;
 use Nowo\CrmKitBundle\Domain\Port\CrmAccessCheckerInterface;
@@ -114,6 +126,7 @@ use Nowo\CrmKitBundle\Domain\Service\ConsentServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmActorPersonalDataInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmBatchLookupInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmCatalogueInterface;
+use Nowo\CrmKitBundle\Domain\Service\CrmDealBatchLookupInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmExporterInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmPersonalDataInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmReaderInterface;
@@ -137,6 +150,7 @@ use Nowo\CrmKitBundle\Domain\Service\TimelineInterface;
 use Nowo\CrmKitBundle\Infrastructure\Crypto\SodiumCrmSecretBox;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Api\DoctrineCrmApiIdempotencyStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\CrmMetadataListener;
+use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCatalogStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCrmActorDataStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCrmBatchLookupStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCrmStore;
@@ -163,6 +177,8 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\SecretsRotateCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityRecordBlock;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogDealBlock;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineAdminController;
@@ -196,10 +212,12 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\HubSpotStartType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ImportConfirmType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ImportUploadType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\LifecycleType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\LineItemType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\MergePickType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\MergeType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\NextActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\NoteType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ProductType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\RecordType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\SettingsType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\StageMoveType;
@@ -447,8 +465,11 @@ final class ServiceDefinitions
         $s->set(SettingsService::class)->args([service(WriteSupport::class)]);
         $s->alias(CrmSettingsInterface::class, SettingsService::class)->public();
         // System API for the host's backend jobs: tenant-scoped, no access checks (USAGE "Batch lookups for host jobs").
-        $s->set(CrmBatchLookup::class)->args([service(CrmBatchLookupStoreInterface::class), service(PartyCatalogue::class)]);
+        // 0.14.0: the product catalogue and the line items (they belong to deals: pipeline.enabled too).
+        $catalogOn = $pipeline && is_array($config['catalog'] ?? null) && ($config['catalog']['enabled'] ?? false) === true;
+        $s->set(CrmBatchLookup::class)->args([service(CrmBatchLookupStoreInterface::class), service(PartyCatalogue::class), $pipeline]);
         $s->alias(CrmBatchLookupInterface::class, CrmBatchLookup::class)->public();
+        $s->alias(CrmDealBatchLookupInterface::class, CrmBatchLookup::class)->public();
 
         // Console.
         $api = is_array($config['api'] ?? null) && ($config['api']['enabled'] ?? false) === true;
@@ -457,15 +478,19 @@ final class ServiceDefinitions
         $s->set(CountersRebuildCommand::class)->args([service(CrmStoreInterface::class), service(PlanCounter::class), service(TransactionRunnerInterface::class), $housekeeping])->tag('console.command');
 
         // HTTP.
-        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled')])->tag('routing.loader');
-        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled')])->tag('routing.loader');
+        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn])->tag('routing.loader');
+        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn])->tag('routing.loader');
         $s->set(DomainExceptionListener::class)->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 32]);
         if (interface_exists(ConflictResponseFormatterInterface::class)) {
             $s->set(CrmConflictFormatter::class)->tag('nowo_transaction_doctrine.conflict_response_formatter', ['priority' => 10]);
         }
-        $ui = is_array($config['ui'] ?? null) && ($config['ui']['enabled'] ?? false) === true;
+        $ui      = is_array($config['ui'] ?? null) && ($config['ui']['enabled'] ?? false) === true;
+        $catalog = $catalogOn;
         if ($pipeline) {
-            self::pipeline($container, $activities);
+            self::pipeline($container, $activities, $catalog);
+        }
+        if ($catalog) {
+            self::catalog($container);
         }
         if ($activities) {
             self::activities($container, $config, $pipeline, $mentions);
@@ -476,7 +501,7 @@ final class ServiceDefinitions
             self::templates($container, $pipeline);
         }
         if ($hubspot) {
-            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline));
+            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline), $catalog);
         }
         if ($messenger) {
             $s->set(ImportRunDispatcherInterface::class, MessengerImportRunDispatcher::class)->args([service('messenger.default_bus'), $clock]);
@@ -489,13 +514,13 @@ final class ServiceDefinitions
                 ->tag('kernel.event_listener', ['event' => self::WORKER_MESSAGE_FAILED, 'method' => 'clear', 'priority' => -2048]);
         }
         if ($api) {
-            self::api($container, $pipeline);
+            self::api($container, $pipeline, $catalog);
         }
         if ($ui) {
-            self::ui($container, self::tabIcons($config['ui']), $templates);
+            self::ui($container, self::tabIcons($config['ui']), $templates, $catalog);
         }
         if ($ui && $pipeline) {
-            self::pipelineUi($container);
+            self::pipelineUi($container, $catalog);
         }
         if ($ui && $activities) {
             self::activitiesUi($container, $mentions, $templates);
@@ -504,7 +529,7 @@ final class ServiceDefinitions
             self::templatesUi($container, $pipeline);
         }
         if ($ui && $hubspot) {
-            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline)])->public()->tag('controller.service_arguments');
+            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline), $catalog ? [HubSpotCatalog::Product->value, HubSpotCatalog::LineItem->value] : []])->public()->tag('controller.service_arguments');
             foreach ([HubSpotConnectType::class, HubSpotStartType::class, HubSpotMappingType::class] as $type) {
                 $s->set($type)->tag('form.type');
             }
@@ -585,8 +610,9 @@ final class ServiceDefinitions
      *
      * @param array<string, mixed> $config
      * @param list<string> $activities the engagement kinds imported
+     * @param bool $catalog 0.14.0: `catalog.enabled` (products and line items imported)
      */
-    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = []): void
+    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = [], bool $catalog = false): void
     {
         $s       = $container->services();
         $p       = self::P;
@@ -610,6 +636,9 @@ final class ServiceDefinitions
             $activities === [] ? null : service(EngagementStoreInterface::class),
             in_array(HubSpotActivity::Task->value, $activities, true) ? service(PipelineStoreInterface::class) : null,
         ]);
+        if ($catalog) {
+            $s->set(HubSpotCatalogWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(CatalogStoreInterface::class), service(PipelineStoreInterface::class), service(LineItemTotals::class), service(HubSpotRecordWriter::class)]);
+        }
         $s->set(HubSpotRunner::class)->args([
             service(WriteSupport::class),
             service(HubSpotStoreInterface::class),
@@ -625,10 +654,11 @@ final class ServiceDefinitions
             param($p . 'import.hubspot.rate_limit.max_attempts'),
             param($p . 'import.hubspot.rate_limit.max_retry_after'),
             service(HubSpotEngagementWriter::class),
+            $catalog ? service(HubSpotCatalogWriter::class) : null,
         ]);
         $s->set(HubSpotConnectionService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(CrmSecretBoxInterface::class), param($p . 'import.hubspot.connect_rate_limit.limit'), param($p . 'import.hubspot.connect_rate_limit.interval'), service('logger')->nullOnInvalid()]);
         $s->alias(HubSpotConnectionServiceInterface::class, HubSpotConnectionService::class)->public();
-        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities]);
+        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities, $catalog]);
         $s->alias(HubSpotImportServiceInterface::class, HubSpotImportService::class)->public();
         $s->set(SecretsRotateCommand::class)->args([service(HubSpotStoreInterface::class), service(CrmSecretBoxInterface::class), service(TransactionRunnerInterface::class), $clock, service('logger')->nullOnInvalid()])->tag('console.command');
     }
@@ -689,7 +719,7 @@ final class ServiceDefinitions
         $p = self::P;
         $s->set($p . 'activity_dialogs', PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid(), true, PipelineDialogs::ACTIVITY_DIALOG]);
         $s->set(ActivityRecordBlock::class)->args([service(UiSupport::class), service(ActivityFeedInterface::class), service(CrmAccess::class), service(CrmReaderInterface::class), service($p . 'activity_dialogs'), service('request_stack'), $mentions ? service(Mentions::class) : null, $mentions, $templates]);
-        $s->set(ActivityController::class)->args([service(UiSupport::class), service(EngagementServiceInterface::class), service(ActivityFeedInterface::class), service(PinnedNotesInterface::class), service(CrmReaderInterface::class), service($p . 'activity_dialogs'), param($p . 'activities.call_outcomes'), $mentions ? service(MentionDirectoryInterface::class) : null])->public()->tag('controller.service_arguments');
+        $s->set(ActivityController::class)->args([service(UiSupport::class), service(EngagementServiceInterface::class), service(ActivityFeedInterface::class), service(PinnedNotesInterface::class), service(CrmReaderInterface::class), service($p . 'activity_dialogs'), param($p . 'activities.call_outcomes'), $mentions ? service(MentionDirectoryInterface::class) : null, service(CrmAccess::class)])->public()->tag('controller.service_arguments');
         foreach ([EngagementType::class, FeedFilterType::class] as $type) {
             $s->set($type)->tag('form.type');
         }
@@ -756,32 +786,49 @@ final class ServiceDefinitions
     /**
      * The funnels (0.3.0, only with `pipeline.enabled`).
      */
-    private static function pipeline(ContainerConfigurator $container, bool $activities = false): void
+    private static function pipeline(ContainerConfigurator $container, bool $activities = false, bool $catalog = false): void
     {
         $s = $container->services();
         $p = self::P;
         $s->set(DoctrinePipelineStore::class)->args([service(DoctrineTransactionRunner::class)]);
         $s->alias(PipelineStoreInterface::class, DoctrinePipelineStore::class);
         $s->set(PipelineSupport::class)->args([service(WriteSupport::class), service(PipelineStoreInterface::class), param($p . 'pipeline.lost_reasons')]);
-        $s->set(PipelineHousekeeping::class)->args([service(PipelineStoreInterface::class), service(CrmStoreInterface::class), service(PlanCounter::class), $activities ? service(EngagementHousekeeping::class) : null]);
+        $s->set(PipelineHousekeeping::class)->args([service(PipelineStoreInterface::class), service(CrmStoreInterface::class), service(PlanCounter::class), $activities ? service(EngagementHousekeeping::class) : null, $catalog ? service(CatalogStoreInterface::class) : null]);
         // The task port: pipeline.task_port, else the TaskBoard bridge (CrmPortsPass), else the built-in list.
         $s->set($p . 'default.task_port', BuiltInCrmTaskPort::class);
         $s->alias(CrmTaskPort::class, $p . 'default.task_port')->public();
         $s->set(NextActionViews::class)->args([service(CrmTaskPort::class)]);
         $s->set(FunnelReader::class)->args([service(PipelineSupport::class)])->public();
         $s->set(FunnelService::class)->args([service(PipelineSupport::class)])->public();
-        $s->set(DealService::class)->args([service(PipelineSupport::class), service(PlanCounter::class), service(CrmActorDirectoryInterface::class), service(PipelineHousekeeping::class)])->public();
-        $s->set(DealReader::class)->args([service(PipelineSupport::class), service(RecordViews::class), service(NextActionViews::class)])->public();
-        $s->set(FunnelStatistics::class)->args([service(PipelineSupport::class), service(DealReader::class)])->public();
+        $s->set(DealService::class)->args([service(PipelineSupport::class), service(PlanCounter::class), service(CrmActorDirectoryInterface::class), service(PipelineHousekeeping::class), $catalog ? service(LineItemTotals::class) : null])->public();
+        $s->set(DealReader::class)->args([service(PipelineSupport::class), service(RecordViews::class), service(NextActionViews::class), $catalog ? service(CatalogStoreInterface::class) : null])->public();
+        $s->set(FunnelStatistics::class)->args([service(PipelineSupport::class), service(DealReader::class), $catalog])->public();
         $s->set(PartyStageService::class)->args([service(PipelineSupport::class)])->public();
         $s->set(NextActionService::class)->args([service(PipelineSupport::class), service(CrmTaskPort::class), service(CrmActorDirectoryInterface::class), service(NextActionViews::class)])->public();
+    }
+
+    /**
+     * The product catalogue and the line items of deals (0.14.0, only with `catalog.enabled` and `pipeline.enabled`).
+     */
+    private static function catalog(ContainerConfigurator $container): void
+    {
+        $s = $container->services();
+        $s->set(DoctrineCatalogStore::class)->args([service(DoctrineTransactionRunner::class)]);
+        $s->alias(CatalogStoreInterface::class, DoctrineCatalogStore::class);
+        $s->set(CatalogSupport::class)->args([service(PipelineSupport::class), service(CatalogStoreInterface::class)]);
+        $s->set(LineItemTotals::class)->args([service(CatalogStoreInterface::class), service(CrmStoreInterface::class)]);
+        $s->set(ProductService::class)->args([service(CatalogSupport::class)])->public();
+        $s->set(ProductReader::class)->args([service(CatalogSupport::class)])->public();
+        $s->set(LineItemService::class)->args([service(CatalogSupport::class), service(LineItemTotals::class)])->public();
+        $s->set(LineItemReader::class)->args([service(CatalogSupport::class)])->public();
+        $s->set(FunnelAmountService::class)->args([service(CatalogSupport::class), service(LineItemTotals::class)])->public();
     }
 
     /**
      * The API (0.3.0, only with `api.enabled`): the operations, the principal caller, the idempotency store and, with
      * `api.http.enabled`, the `/crm/v1` routes' controller and error listener.
      */
-    private static function api(ContainerConfigurator $container, bool $pipeline): void
+    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false): void
     {
         $s = $container->services();
         $p = self::P;
@@ -789,7 +836,7 @@ final class ServiceDefinitions
         $s->alias(CrmApiIdempotencyStoreInterface::class, DoctrineCrmApiIdempotencyStore::class)->public();
         $s->set(PrincipalCallerFactory::class)->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service(ScopedRecordVisibility::class), service(CrmActorDirectoryInterface::class), service(CrmActorResolverInterface::class)]);
         $s->alias(CrmApiCallerFactoryInterface::class, PrincipalCallerFactory::class)->public();
-        $s->set(CrmApiOperations::class)->args([$pipeline])->public();
+        $s->set(CrmApiOperations::class)->args([$pipeline, $catalog])->public();
         $s->set(CrmApiGuard::class)->args([service(CrmAccess::class), service(CrmApiCallerFactoryInterface::class), service(CrmApiOperations::class)]);
         $s->set(CrmApiIdempotency::class)->args([service(CrmApiIdempotencyStoreInterface::class), service($p . 'clock'), param($p . 'api.idempotency_ttl_seconds')]);
         $s->set(CrmApiWriter::class)->args([service(CrmApiGuard::class), service(CrmApiIdempotency::class)]);
@@ -803,6 +850,12 @@ final class ServiceDefinitions
         $s->set(CrmApiRelationOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), service(RecordService::class), service(NoteService::class), service(TagService::class), service(RecordViews::class), service(WriteSupport::class)])->public();
         $s->set(CrmApiRecordOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), service(CrmApiReadOperations::class), service(RecordService::class), service(CrmReader::class), service(WriteSupport::class)])->public();
         $s->set(CrmApiDealOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiCursorCodec::class), $pipe])->public();
+        $cat = null;
+        if ($catalog) {
+            $s->set(CrmApiCatalog::class)->args([service(ProductReader::class), service(ProductService::class), service(LineItemReader::class), service(LineItemService::class)]);
+            $cat = service(CrmApiCatalog::class);
+        }
+        $s->set(CrmApiCatalogOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiCursorCodec::class), $cat, $pipe])->public();
         $s->set(CrmApiNextActionOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), $pipe])->public();
         $s->set(ApiPurgeIdempotencyCommand::class)->args([service(CrmApiIdempotencyStoreInterface::class), service($p . 'clock')])->tag('console.command');
 
@@ -811,7 +864,7 @@ final class ServiceDefinitions
         $s->set(ConfiguredCrmApiTenantResolver::class)->args([service(CrmTenantResolverInterface::class)]);
         $s->alias(CrmApiAuthenticatorInterface::class, $p . 'api.authenticator');
         $s->alias(CrmApiTenantResolverInterface::class, $p . 'api.tenant_resolver');
-        $s->set(CrmApiController::class)->args([service(CrmApiAuthenticatorInterface::class), service(CrmApiTenantResolverInterface::class), service(CrmApiReadOperations::class), service(CrmApiRecordOperations::class), service(CrmApiRelationOperations::class), service(CrmApiDealOperations::class), service(CrmApiNextActionOperations::class), param($p . 'api.page_size')])->public()->tag('controller.service_arguments');
+        $s->set(CrmApiController::class)->args([service(CrmApiAuthenticatorInterface::class), service(CrmApiTenantResolverInterface::class), service(CrmApiReadOperations::class), service(CrmApiRecordOperations::class), service(CrmApiRelationOperations::class), service(CrmApiDealOperations::class), service(CrmApiNextActionOperations::class), param($p . 'api.page_size'), service(CrmApiCatalogOperations::class)])->public()->tag('controller.service_arguments');
         $s->set(CrmApiExceptionListener::class)->args([service('nowo_transaction_doctrine.conflict_response_policy'), service('logger')->nullOnInvalid()])
             ->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 128]);
     }
@@ -819,13 +872,23 @@ final class ServiceDefinitions
     /**
      * The funnel pages (0.3.0, with `ui.enabled` and `pipeline.enabled`).
      */
-    private static function pipelineUi(ContainerConfigurator $container): void
+    private static function pipelineUi(ContainerConfigurator $container, bool $catalog = false): void
     {
-        $s = $container->services();
-        $p = self::P;
+        $s     = $container->services();
+        $p     = self::P;
+        $block = null;
+        if ($catalog) {
+            // 0.14.0: the catalogue pages and the deal / funnel page parts; their forms always open in their own dialog.
+            $s->set($p . 'catalog_dialogs', PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid(), true, CatalogController::DIALOG]);
+            $s->set(CatalogDealBlock::class)->args([service(UiSupport::class), service(LineItemReader::class), service(FunnelAmountService::class), service($p . 'catalog_dialogs')]);
+            $s->set(CatalogController::class)->args([service(UiSupport::class), service(ProductReader::class), service(ProductService::class), service(LineItemReader::class), service(LineItemService::class), service(FunnelAmountService::class), service($p . 'catalog_dialogs')])->public()->tag('controller.service_arguments');
+            $s->set(ProductType::class)->tag('form.type');
+            $s->set(LineItemType::class)->tag('form.type');
+            $block = service(CatalogDealBlock::class);
+        }
         $s->set(PipelineForms::class)->args([service(RecordForms::class), service(CrmReaderInterface::class), param($p . 'pipeline.lost_reasons')]);
-        $s->set(PipelineController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(DealService::class), service(NextActionService::class), service(PartyStageService::class), service(PipelineForms::class), service(CrmAccess::class), service(CrmApiCursorCodec::class), service(PipelineDialogs::class), service(CrmReaderInterface::class)])->public()->tag('controller.service_arguments');
-        $s->set(PipelineAdminController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(FunnelService::class), service(FunnelStatistics::class), service(PipelineForms::class), service(CrmAccess::class), service(PipelineDialogs::class)])->public()->tag('controller.service_arguments');
+        $s->set(PipelineController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(DealService::class), service(NextActionService::class), service(PartyStageService::class), service(PipelineForms::class), service(CrmAccess::class), service(CrmApiCursorCodec::class), service(PipelineDialogs::class), service(CrmReaderInterface::class), $block])->public()->tag('controller.service_arguments');
+        $s->set(PipelineAdminController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(FunnelService::class), service(FunnelStatistics::class), service(PipelineForms::class), service(CrmAccess::class), service(PipelineDialogs::class), $block])->public()->tag('controller.service_arguments');
         $s->set(PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid()]);
         $s->set(PipelineRecordBlock::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(PartyStageService::class), service(NextActionService::class), service(PipelineForms::class), service(PipelineDialogs::class)]);
         foreach ([DealFilterType::class, DealType::class, FunnelType::class, StageType::class, StageMoveType::class, NextActionType::class, StatsFilterType::class, LifecycleType::class] as $type) {
@@ -855,12 +918,12 @@ final class ServiceDefinitions
      *
      * @param array<string, string|null> $tabIcons host overrides of the area tab icons
      */
-    private static function ui(ContainerConfigurator $container, array $tabIcons, bool $templates = false): void
+    private static function ui(ContainerConfigurator $container, array $tabIcons, bool $templates = false, bool $catalog = false): void
     {
         $s = $container->services();
         $p = self::P;
         $s->set(UiOptions::class)->args([param($p . 'ui.row_actions'), param($p . 'ui.header_actions'), param($p . 'ui.record_actions'), param($p . 'ui.record_tabs'), param($p . 'ui.filters_fold'), param($p . 'ui.filters_slot'), param($p . 'ui.list_tabs'), param($p . 'ui.admin_create'), param($p . 'ui.settings_width'), $tabIcons, param($p . 'ui.list_per_page'), param($p . 'ui.record_create'), param($p . 'ui.pipeline_forms'), ['companies' => param($p . 'ui.filters_more.companies'), 'contacts' => param($p . 'ui.filters_more.contacts'), 'deals' => param($p . 'ui.filters_more.deals')], param($p . 'ui.per_page_position'), param($p . 'ui.search_width'), param($p . 'ui.per_page_row_class')]);
-        $s->set(UiSupport::class)->args([service('twig'), service('router'), service('form.factory'), service(CrmKitGuard::class), service('translator'), service('security.csrf.token_manager'), param($p . 'ui.layout'), param($p . 'ui.page_size'), param($p . 'pipeline.enabled'), service(UiOptions::class), $templates]);
+        $s->set(UiSupport::class)->args([service('twig'), service('router'), service('form.factory'), service(CrmKitGuard::class), service('translator'), service('security.csrf.token_manager'), param($p . 'ui.layout'), param($p . 'ui.page_size'), param($p . 'pipeline.enabled'), service(UiOptions::class), $templates, $catalog]);
         $s->set(RecordForms::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), tagged_iterator(CrmHostObjectResolverInterface::HOST_OBJECT_TAG), param($p . 'gdpr.purposes'), service(PartyCatalogue::class)]);
         $s->set(RecordPage::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), service(CrmAccess::class), service(RecordForms::class), service(PipelineRecordBlock::class)->nullOnInvalid(), service(ActivityRecordBlock::class)->nullOnInvalid()]);
         $s->set(RecordController::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), service(RecordServiceInterface::class), service(MergeServiceInterface::class), service(CrmExporterInterface::class), service(RecordForms::class), service(RecordPage::class), service(ImportServiceInterface::class), service(RemoteDialogResponder::class)->nullOnInvalid(), param($p . 'import.hubspot.enabled')])->public()->tag('controller.service_arguments');

@@ -14,7 +14,7 @@ use function array_keys;
  */
 final class UiOptionsTest extends TestCase
 {
-    private const AREAS = ['companies', 'contacts', 'deals', 'tags', 'fields', 'settings', 'funnels', 'templates'];
+    private const AREAS = ['companies', 'contacts', 'deals', 'tags', 'fields', 'settings', 'funnels', 'templates', 'products'];
 
     public function testEveryAreaHasADefaultIcon(): void
     {

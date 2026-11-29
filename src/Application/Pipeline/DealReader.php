@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Application\Pipeline;
 use DateInterval;
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
+use Nowo\CrmKitBundle\Application\Catalog\Port\CatalogStoreInterface;
 use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\RecordViews;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
@@ -59,9 +60,10 @@ final readonly class DealReader
     public const MAX_PAGE = 100;
 
     /**
-     * Wires the collaborators.
+     * Wires the collaborators. **(0.14.0)** `$catalog` with `catalog.enabled`: the deals' recurring revenue (one query per
+     * page).
      */
-    public function __construct(private PipelineSupport $pipeline, private RecordViews $views, private NextActionViews $actions)
+    public function __construct(private PipelineSupport $pipeline, private RecordViews $views, private NextActionViews $actions, private ?CatalogStoreInterface $catalog = null)
     {
     }
 
@@ -72,7 +74,7 @@ final readonly class DealReader
      */
     public function as(CrmCallerInterface $caller): self
     {
-        return new self($this->pipeline->as($caller), $this->views, $this->actions);
+        return new self($this->pipeline->as($caller), $this->views, $this->actions, $this->catalog);
     }
 
     /**
@@ -249,8 +251,9 @@ final readonly class DealReader
             SubjectType::Company->value => $this->related($context, SubjectType::Company, array_map(static fn (Deal $d): ?string => $d->getCompanyId(), $deals)),
             SubjectType::Contact->value => $this->related($context, SubjectType::Contact, array_map(static fn (Deal $d): ?string => $d->getContactId(), $deals)),
         ];
-        $names = $this->views->actorNames($tenant, array_map(static fn (Deal $d): ?string => $d->getOwnerId(), $deals));
-        $views = [];
+        $names  = $this->views->actorNames($tenant, array_map(static fn (Deal $d): ?string => $d->getOwnerId(), $deals));
+        $totals = $amounts && $this->catalog instanceof CatalogStoreInterface ? $this->catalog->totalsOf($tenant, array_map(static fn (Deal $d): string => $d->getId(), $deals)) : [];
+        $views  = [];
         foreach ($deals as $deal) {
             $stage       = $stages[$deal->getStageId()] ?? null;
             $probability = $deal->getProbability() ?? ($stage instanceof Stage ? $stage->getProbability() : 0);
@@ -290,6 +293,8 @@ final readonly class DealReader
                 $deal->getUpdatedAt(),
                 count($deals) === 1 ? $history : [],
                 count($deals) === 1 ? $actions : [],
+                ($totals[$deal->getId()] ?? null)?->getMrr(),
+                ($totals[$deal->getId()] ?? null)?->getArr(),
             );
         }
 

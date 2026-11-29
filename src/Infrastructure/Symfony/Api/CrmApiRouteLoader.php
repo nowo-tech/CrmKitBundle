@@ -76,6 +76,14 @@ final class CrmApiRouteLoader extends Loader
         'deal_update'         => ['PATCH', '/deals/{id}', 'dealUpdate', CrmApiOperation::DealUpdate],
         'deal_move_stage'     => ['POST', '/deals/{id}/stage', 'dealMove', CrmApiOperation::DealMoveStage],
         'deal_trash'          => ['DELETE', '/deals/{id}', 'dealTrash', CrmApiOperation::DealTrash],
+        'product_search'      => ['GET', '/products', 'productSearch', CrmApiOperation::ProductSearch],
+        'product_get'         => ['GET', '/products/{id}', 'product', CrmApiOperation::ProductGet],
+        'product_create'      => ['POST', '/products', 'productCreate', CrmApiOperation::ProductCreate],
+        'product_update'      => ['PATCH', '/products/{id}', 'productUpdate', CrmApiOperation::ProductUpdate],
+        'line_items'          => ['GET', '/deals/{id}/line-items', 'lineItems', CrmApiOperation::LineItemsList],
+        'line_item_add'       => ['POST', '/deals/{id}/line-items', 'lineItemAdd', CrmApiOperation::LineItemAdd],
+        'line_item_update'    => ['PATCH', '/deals/{id}/line-items/{itemId}', 'lineItemUpdate', CrmApiOperation::LineItemUpdate],
+        'line_item_remove'    => ['DELETE', '/deals/{id}/line-items/{itemId}', 'lineItemRemove', CrmApiOperation::LineItemRemove],
     ];
 
     /** Route name prefix. */
@@ -83,8 +91,9 @@ final class CrmApiRouteLoader extends Loader
 
     /**
      * @param string $path `nowo_crm_kit.api_path`, e.g. `/api/crm/v1`
+     * @param bool $catalog `catalog.enabled` (0.14.0: the catalogue routes)
      */
-    public function __construct(private readonly bool $enabled, private readonly string $path, private readonly bool $pipeline = false)
+    public function __construct(private readonly bool $enabled, private readonly string $path, private readonly bool $pipeline = false, private readonly bool $catalog = false)
     {
         parent::__construct();
     }
@@ -108,7 +117,7 @@ final class CrmApiRouteLoader extends Loader
         }
         foreach (self::ROUTES as $name => $route) {
             [$method, $path, $action, $operation] = $route;
-            if (!$this->pipeline && self::needsPipeline($path, $operation)) {
+            if ((!$this->pipeline && self::needsPipeline($path, $operation)) || (!$this->catalog && $operation->catalog())) {
                 continue;
             }
             $defaults = ['_controller' => CrmApiController::class . '::' . $action, '_format' => 'json', self::ROUTE_ATTRIBUTE => true, self::OPERATION_ATTRIBUTE => $operation->value] + ($route[4] ?? []);

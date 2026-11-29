@@ -33,6 +33,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Planned as **0.14.0** (Beacon spec 254 block C-1, tasks T020 and the C part of T022: product catalogue, line items,
+deal amount from line items, MRR / ARR, HubSpot products and line items). No BC break: everything new is behind
+`catalog.enabled` (off by default; it needs `pipeline.enabled`), and with it off no table is mapped and nothing changes.
+
+### Added
+
+- **Product catalogue** (`catalog.enabled`): products per tenant with name, SKU (unique per tenant), description, unit
+  price in integer minor units of an ISO 4217 currency (never a float), tax rate, billing period when recurring and an
+  archived flag (`ProductService`, `ProductReader`; `manage` and `amounts_view` to write, prices shown only with
+  `amounts_view`). Tables `crm_product`, `crm_line_item`, `crm_deal_totals`, `crm_funnel_amount` (mapping group
+  `NowoCrmKitBundleCatalog`).
+- **Line items on deals** (`LineItemService`, `LineItemReader`): a catalogue product or a free line with its own
+  snapshot of name, SKU, unit price, currency, tax rate and period, a quantity and a discount (percent or amount); the
+  net is computed in minor units, rounded half up; one currency per deal, at most 200 lines; the deal's net total, MRR
+  and ARR each stay within 99 999 999 999 999 minor units (a line passing one is refused), and a line that changes
+  currency needs its amount discount again. Every line write locks the deal `FOR UPDATE`, compares the line's version
+  and rewrites the deal's totals; reads never fail on a stored or summed amount beyond the bound. A purged deal takes its lines with it.
+- **Deal amount from line items**: a deal funnel option (`FunnelAmountService`, the funnel page's switch); switched on,
+  every deal of the funnel with lines takes their net total as its amount (in units of 200 deals), and a typed amount is refused
+  (`error.amount_from_items`) while the deal has lines.
+- **MRR / ARR**: `DealView::$mrr` / `$arr` (pages, API `deal.get` / `deal.search` as `recurring`), and per stage and
+  currency in the funnel statistics (`StageStats::$recurring`, the statistics page, the CSV columns `mrr` / `arr`, API
+  `funnel.stats`), with `amounts_view`, now only.
+- **API operations** (MCP tools): `product.search`, `product.get`, `product.create`, `product.update`,
+  `line_items.list`, `line_item.add`, `line_item.update`, `line_item.remove` (`crm_product_*`, `crm_line_item_*`) and
+  their `/crm/v1` routes (`/products`, `/deals/{id}/line-items`); the contract and the OpenAPI document are regenerated.
+- **Pages**: the Products area tab and page, the line items section of a deal page, the funnel page's switch; every form
+  is its own page opened on demand in a UiKit remote dialog. Seven locales.
+- **HubSpot**: the start step offers products and line items (read-only scopes `crm.objects.products.read`,
+  `crm.objects.line_items.read`, probed for service keys); products in the account's company currency, line items on
+  the deals an import brought in (by their HubSpot `deal` reference, written by the deals import H2); re-runs update by
+  HubSpot id, tombstones never come back.
+- `CrmDealBatchLookupInterface::companiesOfDeals()` (Beacon specs 250 / 251): the active company of each of a tenant's
+  deals in one query per 500 deals, for host roll-ups (system API, implemented by the `CrmBatchLookup` service).
+
+### Fixed
+
+- Activities: the edit dialog of an activity someone else logged is refused (403) on GET and POST for a person with
+  `edit` only, as its save already was (`manage` is needed for someone else's activity); the author and managers open
+  it as before (Beacon request 2026-11-28).
+- *Write e-mail*: the route `nowo_crm_kit_mail_write` has the record type as a route parameter
+  (`/{ui.path}/{type}/{id}/write-email`, `type` only `contacts` and its default), so a breadcrumb can name the contact's
+  page as parent; the generated URL is unchanged and `['id' => …]` still generates it (Beacon request 2026-11-28).
+
+### Changed
+
+- `CrmMetadataListener` compares `sku` columns exactly (binary collation on MySQL / MariaDB), as ids and keys.
+
 ### Documentation
 
 - Spec Kit code inventory re-audited at 616/616 `src/` files (the three 0.13.0 mail-log files mapped); README no longer

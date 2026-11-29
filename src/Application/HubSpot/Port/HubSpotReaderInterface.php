@@ -6,8 +6,10 @@ namespace Nowo\CrmKitBundle\Application\HubSpot\Port;
 
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotException;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotAssociation;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagementPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotIdPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotList;
@@ -56,11 +58,28 @@ interface HubSpotReaderInterface
     public function probe(HubSpotToken $token, string $scope): bool;
 
     /**
-     * How many objects of the kind the account holds (not archived); 0.12.0: engagements of a kind too.
+     * How many objects of the kind the account holds (not archived); 0.12.0: engagements of a kind too; 0.14.0: products
+     * and line items.
      *
      * @throws HubSpotException
      */
-    public function count(HubSpotToken $token, HubSpotObject|HubSpotActivity $object): int;
+    public function count(HubSpotToken $token, HubSpotObject|HubSpotActivity|HubSpotCatalog $object): int;
+
+    /**
+     * The account's company currency (ISO 4217, `GET /account-info/v3/details`): the currency of its products' `price`
+     * (0.14.0).
+     *
+     * @throws HubSpotException
+     */
+    public function currency(HubSpotToken $token): string;
+
+    /**
+     * One page of products or line items (0.14.0) with the kind's fixed properties and, for line items, their deal
+     * associations, in one request.
+     *
+     * @throws HubSpotException
+     */
+    public function catalog(HubSpotToken $token, HubSpotCatalog $kind, ?HubSpotCursor $after, int $limit): HubSpotCatalogPage;
 
     /**
      * The object's properties (for the mapping step).

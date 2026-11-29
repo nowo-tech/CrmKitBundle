@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Application;
 use Nowo\CrmKitBundle\Application\Port\CrmBatchLookupStoreInterface;
 use Nowo\CrmKitBundle\Domain\Read\RolesAndTags;
 use Nowo\CrmKitBundle\Domain\Service\CrmBatchLookupInterface;
+use Nowo\CrmKitBundle\Domain\Service\CrmDealBatchLookupInterface;
 use Nowo\CrmKitBundle\Domain\Value\CompanyDomain;
 use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
@@ -24,16 +25,16 @@ use function sort;
 use const SORT_STRING;
 
 /**
- * {@see CrmBatchLookupInterface}: normalises and de-duplicates the inputs, runs one store query per chunk and gives
+ * {@see CrmBatchLookupInterface} and **(0.14.0)** {@see CrmDealBatchLookupInterface}: normalises and de-duplicates the inputs, runs one store query per chunk and gives
  * every usable input a result (empty when nothing matched). No tenant resolution and no access checks: a system API
  * for the host's backend jobs. Stateless (worker mode), read-only.
  */
-final readonly class CrmBatchLookup implements CrmBatchLookupInterface
+final readonly class CrmBatchLookup implements CrmBatchLookupInterface, CrmDealBatchLookupInterface
 {
     /**
-     * Wires the collaborators.
+     * Wires the collaborators. **(0.14.0)** `$pipeline`: `pipeline.enabled` (deals exist).
      */
-    public function __construct(private CrmBatchLookupStoreInterface $store, private PartyCatalogue $catalogue)
+    public function __construct(private CrmBatchLookupStoreInterface $store, private PartyCatalogue $catalogue, private bool $pipeline = false)
     {
     }
 
@@ -146,6 +147,29 @@ final readonly class CrmBatchLookup implements CrmBatchLookupInterface
         }
 
         return array_values(array_intersect_key($byKey, $found));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function companiesOfDeals(TenantRef $tenant, array $dealIds): array
+    {
+        $ids = [];
+        foreach ($dealIds as $id) {
+            if (RecordId::isValid($id)) {
+                $ids[$id] = true;
+            }
+        }
+        if (!$this->pipeline) {
+            return [];
+        }
+        $result = [];
+        foreach (array_chunk(array_keys($ids), self::CHUNK) as $chunk) {
+            // Only asked ids are taken (a port that returns more cannot add any).
+            $result += array_intersect_key($this->store->companiesOfDeals($tenant, $chunk), $ids);
+        }
+
+        return $result;
     }
 
     /**

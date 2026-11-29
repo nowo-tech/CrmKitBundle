@@ -1,0 +1,55 @@
+{#
+  The line items of a deal (0.14.0, `catalog.enabled`): each line (name, quantity, unit price, discount, net, tax,
+  billing period), the sums (net total, tax, MRR, ARR) when the reader may view amounts, "Add line item" and each line's
+  Edit opening the catalogue dialog on demand, Remove (a POST action with a confirm). Names and SKUs are untrusted.
+  Variables: catalog (see CatalogDealBlock::deal()), bundle.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+{%- set _b = bundle -%}
+<section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-line-items"{% if catalog.items.amountFromItems %} data-amount-from-items="1"{% endif %}>
+    <div class="{{ nowo_ui_class('card_body', _b) }}">
+        <h2 class="{{ nowo_ui_class('card_title', _b) }}" id="crm-line-items-title">{{ 'line_item.title'|trans({}, _d) }}</h2>
+        {% if catalog.items.amountFromItems %}<p data-testid="crm-line-items-amount">{{ 'line_item.amount_from_items'|trans({}, _d) }}</p>{% endif %}
+        {% if catalog.rows is empty %}
+            <p data-testid="crm-line-items-empty">{{ 'line_item.empty'|trans({}, _d) }}</p>
+        {% else %}
+            <div class="crm-kit-table-scroll" tabindex="0" role="region" aria-labelledby="crm-line-items-title">
+            <table class="{{ nowo_ui_class('table', _b) }}">
+                <thead><tr>
+                    <th scope="col">{{ 'line_item.form.name'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'line_item.form.quantity'|trans({}, _d) }}</th>
+                    {% if not catalog.items.amountsHidden %}<th scope="col">{{ 'line_item.form.unit_price'|trans({}, _d) }}</th><th scope="col">{{ 'line_item.discount'|trans({}, _d) }}</th><th scope="col">{{ 'line_item.net'|trans({}, _d) }}</th><th scope="col">{{ 'line_item.tax'|trans({}, _d) }}</th>{% endif %}
+                    <th scope="col">{{ 'product.form.recurring_period'|trans({}, _d) }}</th>
+                    <th scope="col"><span class="visually-hidden">{{ 'line_item.actions'|trans({}, _d) }}</span></th>
+                </tr></thead>
+                <tbody>
+                {% for row in catalog.rows %}
+                    <tr data-testid="crm-line-item">
+                        <th scope="row">{{ row.item.name }}{% if row.item.sku %} <small>{{ row.item.sku }}</small>{% endif %}</th>
+                        <td>{{ row.item.quantity.decimal() }}</td>
+                        {% if not catalog.items.amountsHidden %}
+                            <td>{{ row.price }}</td>
+                            <td>{{ row.discount }}</td>
+                            <td>{{ row.net }}</td>
+                            <td>{{ row.tax }} ({{ row.item.taxRate.percent() }} %)</td>
+                        {% endif %}
+                        <td>{{ ('recurring.' ~ (row.item.recurringPeriod ? row.item.recurringPeriod.value : 'none'))|trans({}, _d) }}</td>
+                        <td>{% for action in row.actions %}{{ include(nowo_ui_partial('action', _b), {action: action, context: 'row', bundle: _b}) }}{% endfor %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% if catalog.total %}
+                <dl data-testid="crm-line-items-totals">
+                    <dt>{{ 'line_item.total'|trans({}, _d) }}</dt><dd data-testid="crm-line-items-total">{{ catalog.total }}</dd>
+                    <dt>{{ 'line_item.tax_total'|trans({}, _d) }}</dt><dd>{{ catalog.tax }}</dd>
+                    <dt>{{ 'line_item.mrr'|trans({}, _d) }}</dt><dd data-testid="crm-line-items-mrr">{{ catalog.mrr }}</dd>
+                    <dt>{{ 'line_item.arr'|trans({}, _d) }}</dt><dd data-testid="crm-line-items-arr">{{ catalog.arr }}</dd>
+                </dl>
+            {% endif %}
+        {% endif %}
+        {% if catalog.add %}<div class="{{ nowo_ui_class('toolbar', _b) }}">{{ include(nowo_ui_partial('action', _b), {action: catalog.add, context: 'toolbar', bundle: _b}) }}</div>{% endif %}
+    </div>
+</section>
+{{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: catalog.crm_dialog}, false) }}

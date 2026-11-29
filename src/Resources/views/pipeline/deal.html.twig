@@ -2,7 +2,8 @@
   One deal (0.3.0): details, stage move, stage history, next actions. Variables: page (ShowPage), deal (DealView),
   funnel (FunnelView), forms (move, action), buttons (next action id => list of View\Action); 0.9.0, with
   `ui.pipeline_forms: dialog`: forms is empty, openers (move, action: View\Action links to the forms' own pages) and
-  crm_dialog (the page's remote form dialog, see pipeline/_dialog.html.twig).
+  crm_dialog (the page's remote form dialog, see pipeline/_dialog.html.twig). 0.14.0: catalog (the line items section,
+  see catalog/_deal.html.twig) or null.
 #}
 {% extends '@NowoUiKit/page/show.html.twig' %}
 
@@ -14,6 +15,7 @@
     {% elseif forms.move is defined %}
         {{ include('@NowoCrmKit/_form.html.twig', {form: forms.move, title: 'deal.move.title', submit: 'deal.move.save', action: path('nowo_crm_kit_deal_move', {id: deal.id}), testid: 'crm-deal-move'}) }}
     {% endif %}
+    {% if catalog|default(null) %}{{ include('@NowoCrmKit/catalog/_deal.html.twig', {catalog: catalog, bundle: _b}, false) }}{% endif %}
     <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-deal-history">
         <div class="{{ nowo_ui_class('card_body', _b) }}">
             <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'deal.history_title'|trans({}, _d) }}</h2>

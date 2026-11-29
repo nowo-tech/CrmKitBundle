@@ -8,6 +8,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineAdminController;
@@ -40,7 +41,7 @@ final class UiRouteLoader extends Loader
     /**
      * Wires the settings.
      */
-    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false)
+    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false)
     {
         parent::__construct();
     }
@@ -105,6 +106,9 @@ final class UiRouteLoader extends Loader
         if ($this->pipeline) {
             $this->pipeline($routes, $base, $id);
         }
+        if ($this->pipeline && $this->catalog) {
+            $this->catalog($routes, $base, $id);
+        }
         if ($this->activities) {
             $this->activities($routes, $base, $id, $seg);
         }
@@ -148,6 +152,24 @@ final class UiRouteLoader extends Loader
     }
 
     /**
+     * The catalogue (0.14.0, `catalog.enabled` with `pipeline.enabled`): the products list and forms, a deal's line item
+     * forms and removal, the funnel option "deal amount from line items".
+     *
+     * @param array<string, string> $id
+     */
+    private function catalog(RouteCollection $routes, string $base, array $id): void
+    {
+        $c = CatalogController::class . '::';
+        $this->add($routes, 'products', $base . '/products', $c . 'list', ['GET']);
+        $this->add($routes, 'product_new', $base . '/products/new', $c . 'create', ['GET', 'POST']);
+        $this->add($routes, 'product_edit', $base . '/products/{id}', $c . 'edit', ['GET', 'POST'], $id);
+        $this->add($routes, 'line_item_new', $base . '/deals/{id}/line-items/new', $c . 'addLine', ['GET', 'POST'], $id);
+        $this->add($routes, 'line_item_edit', $base . '/line-items/{id}', $c . 'editLine', ['GET', 'POST'], $id);
+        $this->add($routes, 'line_item_remove', $base . '/line-items/{id}/remove', $c . 'removeLine', ['POST'], $id);
+        $this->add($routes, 'funnel_amount', $base . '/admin/funnels/{id}/amount/{state}', $c . 'amountSource', ['POST'], $id + ['state' => 'on|off']);
+    }
+
+    /**
      * The logged activities (0.11.0, `activities.enabled`): the log and edit pages, delete, the `.ics` download, the
      * pin of a note and MilkdownEditor's mention endpoints.
      *
@@ -179,7 +201,9 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'template_new', $base . '/templates/new/{kind}', $c . 'create', ['GET', 'POST'], ['kind' => 'template|snippet']);
         $this->add($routes, 'template_edit', $base . '/templates/{id}', $c . 'edit', ['GET', 'POST'], $id);
         $this->add($routes, 'template_delete', $base . '/templates/{id}/delete', $c . 'delete', ['POST'], $id);
-        $this->add($routes, 'mail_write', $base . '/contacts/{id}/write-email', $c . 'write', ['GET', 'POST'], $id);
+        // 0.14.0 (Beacon request 2026-11-28): `type` is a route parameter (only `contacts`, its default), so a breadcrumb can
+        // name the contact's page as parent; the generated URL does not change.
+        $this->add($routes, 'mail_write', $base . '/{type}/{id}/write-email', $c . 'write', ['GET', 'POST'], ['type' => SubjectType::Contact->segment()] + $id, defaults: ['type' => SubjectType::Contact->segment()]);
     }
 
     /**
@@ -187,10 +211,11 @@ final class UiRouteLoader extends Loader
      *
      * @param list<string> $methods
      * @param array<string, string> $requirements
+     * @param array<string, string> $defaults extra route defaults (0.14.0)
      */
-    private function add(RouteCollection $routes, string $name, string $path, string $controller, array $methods, array $requirements = [], bool $hidden = false): void
+    private function add(RouteCollection $routes, string $name, string $path, string $controller, array $methods, array $requirements = [], bool $hidden = false, array $defaults = []): void
     {
-        $defaults = ['_controller' => $controller, self::ROUTE_ATTRIBUTE => true];
+        $defaults = ['_controller' => $controller, self::ROUTE_ATTRIBUTE => true] + $defaults;
         if ($hidden) {
             $defaults[self::HIDDEN_ATTRIBUTE] = true;
         }

@@ -10,6 +10,7 @@ use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Application\WriteSupport;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Event\HubSpotConnected;
 use Nowo\CrmKitBundle\Domain\Event\HubSpotDisconnected;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
@@ -187,7 +188,7 @@ final readonly class HubSpotConnectionService implements HubSpotConnectionServic
             }
             if (!$info instanceof HubSpotTokenInfo) {
                 $granted = [];
-                foreach ([...self::REQUIRED_SCOPES, HubSpotImportService::LISTS_SCOPE] as $scope) {
+                foreach ([...self::REQUIRED_SCOPES, HubSpotImportService::LISTS_SCOPE, ...HubSpotCatalog::Product->scopes(), ...HubSpotCatalog::LineItem->scopes()] as $scope) {
                     if ($this->reader->probe($token, $scope)) {
                         $granted[] = $scope;
                     }

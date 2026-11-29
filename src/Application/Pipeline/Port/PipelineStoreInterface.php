@@ -152,6 +152,18 @@ interface PipelineStoreInterface
     public function stageNumbers(TenantRef $tenant, string $funnelId, ?array $visibleOwners, array $filters, ?DateTimeImmutable $at, array $staleCutoffs, DateTimeImmutable $now): array;
 
     /**
+     * 0.14.0 (`catalog.enabled` only: it reads the line item totals): per current stage and currency of the lines, the
+     * sums of the deals' monthly and annual recurring revenue in minor units, with the same visibility and filters as
+     * {@see self::stageNumbers()} (trashed deals left out).
+     *
+     * @param list<string>|null $visibleOwners
+     * @param array{owner?: string|null, role?: string|null, tag?: string|null} $filters
+     *
+     * @return list<array{stage: string, currency: string, mrr: int, arr: int}>
+     */
+    public function recurringNumbers(TenantRef $tenant, string $funnelId, ?array $visibleOwners, array $filters): array;
+
+    /**
      * How many distinct items entered each stage (conversion) and the average seconds spent in each stage, from the
      * stage history of the funnel, with the same visibility and filters.
      *

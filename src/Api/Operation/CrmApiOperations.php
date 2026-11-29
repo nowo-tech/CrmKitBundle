@@ -11,15 +11,17 @@ use function array_filter;
 use function array_values;
 
 /**
- * Which operations this installation offers (0.3.0): the funnel operations only with `pipeline.enabled`. An MCP host
+ * Which operations this installation offers (0.3.0): the funnel operations only with `pipeline.enabled`; **(0.14.0)** the
+ * catalogue operations only with `catalog.enabled`. An MCP host
  * hides the tools that cannot work here; per-tenant decisions are still made on each call. Stateless.
  */
 final readonly class CrmApiOperations
 {
     /**
      * @param bool $pipeline `pipeline.enabled`
+     * @param bool $catalog `catalog.enabled` (0.14.0)
      */
-    public function __construct(private bool $pipeline = false)
+    public function __construct(private bool $pipeline = false, private bool $catalog = false)
     {
     }
 
@@ -28,7 +30,7 @@ final readonly class CrmApiOperations
      */
     public function available(CrmApiOperation $operation): bool
     {
-        return $this->pipeline || !$operation->pipeline();
+        return ($this->pipeline || !$operation->pipeline()) && ($this->catalog || !$operation->catalog());
     }
 
     /**

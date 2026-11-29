@@ -16,6 +16,7 @@ use Nowo\CrmKitBundle\Application\WriteSupport;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Enum\ImportStatus;
 use Nowo\CrmKitBundle\Domain\Enum\RowOutcome;
@@ -32,6 +33,7 @@ use Nowo\CrmKitBundle\Domain\Model\Tagging;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorEmailLookupInterface;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotAssociation;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagementPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotIdPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotOwnerPage;
@@ -115,6 +117,7 @@ final readonly class HubSpotRunner
         private int $maxAttempts = 5,
         private int $maxRetryAfter = 60,
         private ?HubSpotEngagementWriter $engagements = null,
+        private ?HubSpotCatalogWriter $catalog = null,
     ) {
     }
 
@@ -151,12 +154,14 @@ final readonly class HubSpotRunner
         $context  = new CrmContext($tenant, new ActorRef($actor), $now);
         $object   = $state->object();
         $activity = $state->activity();
+        $catalog  = $state->catalog();
         $started  = hrtime(true);
 
         try {
             $result = match (true) {
                 $object instanceof HubSpotObject          => $this->records($context, $import, $state, $object, $secret, $token, $attended),
                 $activity instanceof HubSpotActivity      => $this->activities($context, $import, $state, $activity, $secret, $token, $attended),
+                $catalog instanceof HubSpotCatalog        => $this->catalog($context, $import, $state, $catalog, $secret, $token, $attended),
                 $state->stage === HubSpotRunState::OWNERS => $this->owners($context, $import, $state, $secret, $token, $attended),
                 default                                   => $this->lists($context, $import, $state, $secret, $token, $attended),
             };
@@ -244,6 +249,45 @@ final readonly class HubSpotRunner
             }
 
             return [$state->advance($page->next, count($page->engagements), $settled['skipped']), count($settled['rows']), $counts];
+        });
+    }
+
+    /**
+     * A page of products or line items (0.14.0). Without the catalogue (`catalog.enabled` off) the kind is skipped
+     * without asking HubSpot, with one row that says why.
+     *
+     * @throws HubSpotException
+     * @throws NeedsPersonException
+     */
+    private function catalog(CrmContext $context, Import $import, HubSpotRunState $state, HubSpotCatalog $kind, HubSpotToken $secret, string $token, bool $attended): string
+    {
+        $writer = $this->catalog;
+        if (!$writer instanceof HubSpotCatalogWriter) {
+            return $this->unit($context, $import, $state, $token, function (Effects $effects, int $rowsDone) use ($context, $import, $state, $kind): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+                $row = new ImportRow($this->support->id(), $import->getId(), $context->tenant->value, $rowsDone + 1, ['object' => $kind->refType(), 'id' => ''], $import->getSubjectType());
+                $row->settle(RowOutcome::Invalid, null, 'import.hubspot.catalog_off');
+                $this->support->store->add($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+
+                return [$state->advance(null), 1, [RowOutcome::Invalid->value => 1]];
+            });
+        }
+        /** @var HubSpotCatalogPage $page */
+        $page = $this->ask(fn (): HubSpotCatalogPage => $this->reader->catalog($secret, $kind, $state->cursor(), $this->pageSize), $attended);
+        if (($state->seen[$kind->value] ?? 0) + count($page->items) > $this->maxRecords) {
+            return $this->fail($import->getId(), $context->now, 'hubspot_too_many');
+        }
+
+        return $this->unit($context, $import, $state, $token, function (Effects $effects, int $rowsDone) use ($context, $import, $state, $kind, $page, $writer, $attended): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $settled = $writer->settle($context, $state->account, $kind, $page->items, $state->currency, $attended);
+            $counts  = [];
+            foreach ($settled['rows'] as $i => [$outcome, $rowId, $message, $hid, $type]) {
+                $row = new ImportRow($this->support->id(), $import->getId(), $context->tenant->value, $rowsDone + $i + 1, ['object' => $kind->refType(), 'id' => $hid], $type ?? $import->getSubjectType());
+                $row->settle($outcome, $rowId, $message);
+                $this->support->store->add($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+                $counts[$outcome->value] = ($counts[$outcome->value] ?? 0) + 1;
+            }
+
+            return [$state->advance($page->next, count($page->items), $settled['skipped']), count($settled['rows']), $counts];
         });
     }
 

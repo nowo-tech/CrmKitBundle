@@ -91,7 +91,10 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
             ->innerJoin(EngagementSubject::class, 's', 'WITH', 's.engagementId = e.id AND s.tenantId = :tenant')
             ->where('e.tenantId = :tenant')->andWhere('s.subjectType = :type')->andWhere('s.subjectId = :subject')->andWhere('e.sourceKey = :source')
             ->setParameter('tenant', $tenant->value)->setParameter('type', $type->value)->setParameter('subject', $subjectId)->setParameter('source', $sourceKey)
-            ->orderBy('e.id', 'ASC')->getQuery()->getResult();
+            // Audit ZET-M1: a locking read, so MySQL / MariaDB at REPEATABLE READ answer with the latest committed rows
+            // (a twin another writer committed while this unit waited on the company lock), not with the unit's
+            // snapshot. PostgreSQL locks the joined rows too; SQLite leaves the clause out (one writer).
+            ->orderBy('e.id', 'ASC')->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult();
         $out = [];
         foreach ($this->exact($rows, Engagement::class, $tenant) as $row) {
             if ($row->getSourceKey() === $sourceKey) {

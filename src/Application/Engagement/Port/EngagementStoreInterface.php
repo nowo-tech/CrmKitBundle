@@ -32,7 +32,8 @@ interface EngagementStoreInterface
 
     /**
      * The activities with this source key (exact) that show on a record through their subject rows, primary or fanned
-     * out (0.16.1): what the company fan-out of a job write is checked against.
+     * out (0.16.1): what the company fan-out of a job write is checked against. Locked for update (inside a write
+     * unit): a locking read sees the rows other writers committed after the unit's first read (audit ZET-M1).
      *
      * @return list<Engagement>
      */

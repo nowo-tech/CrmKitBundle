@@ -54,6 +54,11 @@ final class RaceInjector
     {
         $object = $args->getObject();
         $short  = (new ReflectionClass($object))->getShortName();
+        if (isset($this->context->onPersist[$short])) {
+            $hook = $this->context->onPersist[$short];
+            unset($this->context->onPersist[$short]);
+            $hook();
+        }
         if ($object instanceof NextAction && ($this->context->races['NextActionLock'] ?? 0) > 0) {
             --$this->context->races['NextActionLock'];
 

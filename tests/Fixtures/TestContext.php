@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Tests\Fixtures;
 
+use Closure;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 
@@ -50,6 +51,14 @@ final class TestContext
      * @var array<string, int>
      */
     public array $races = [];
+
+    /**
+     * Run once when an entity of this short name is persisted (0.16.1, audit ZET-M1): another writer acts on its own
+     * connection at that point of our unit, after our first read.
+     *
+     * @var array<string, Closure(): void>
+     */
+    public array $onPersist = [];
 
     /**
      * Refusals that win over every grant: `<permission>:<record id>` (a person with `edit` but not on that record).

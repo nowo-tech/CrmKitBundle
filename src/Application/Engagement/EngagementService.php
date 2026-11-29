@@ -423,8 +423,9 @@ final readonly class EngagementService implements EngagementServiceInterface, En
      * dropped when an activity with the same source key, the same author and the same visibility shows on it (primary
      * or fanned out from another contact), so one message logged on two contacts of one company shows once there;
      * both contact activities stay. Another author or visibility keeps its own row (what each viewer may see never
-     * changes). The companies are locked first (`FOR UPDATE`, by id) so two writes for two contacts of one company
-     * check and write one after the other (REQ-RUNTIME-003).
+     * changes). The companies are locked first (`FOR UPDATE`, by id) and the twins are read with a locking read (audit
+     * ZET-M1: the latest committed rows, not the unit's REPEATABLE READ snapshot on MySQL / MariaDB), so two writes for
+     * two contacts of one company check and write one after the other (REQ-RUNTIME-003).
      *
      * @param list<array{SubjectType, string, bool}> $subjects
      *

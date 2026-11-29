@@ -13,9 +13,13 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Service\CrmPersonalDataInterface;
 use Nowo\CrmKitBundle\Domain\Service\EngagementInput;
+use Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface;
 use Nowo\CrmKitBundle\Domain\Service\EngagementServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\NoteServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\PinnedNotesInterface;
+use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceKey;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTransactionRunner;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestContext;
@@ -103,6 +107,31 @@ final class ActivitiesRaceTest extends CrmTestCase
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'));
     }
 
+    public function testTwoJobWritesForTwoContactsOfOneCompanyShowOnceOnTheCompany(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        $ada  = $this->contact();
+        $bea  = $this->contact('Bea', 'Other');
+        $acme = $this->company('Acme');
+        $this->records()->affiliate($ada, $acme, null, true);
+        $this->records()->affiliate($bea, $acme, null, true);
+        $tenant = new TenantRef('acme');
+        $linker = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key    = new ActivitySourceKey('mbx:race:1');
+        $other  = $this->second();
+        // Audit ZET-M1: the other job commits the same message for Bea after our unit's first read (the source-key
+        // check on Ada) and before our company lock; our twin check under that lock must see its company row.
+        $this->ctx()->onPersist['Engagement'] = static function () use ($other, $tenant, $linker, $bea, $key): void {
+            self::svc($other, EngagementJobLoggerInterface::class)->logAs($tenant, $linker, SubjectType::Contact, $bea, self::emailInput(), $key);
+        };
+        $this->service(EngagementJobLoggerInterface::class)->logAs($tenant, $linker, SubjectType::Contact, $ada, self::emailInput(), $key);
+        self::assertSame([], $this->ctx()->onPersist, 'the other job ran inside our unit');
+        self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE source_key = ?', [$key->value]), 'both contact activities stay');
+        self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]), 'the company shows the message once');
+    }
+
     private function call(string $title): EngagementInput
     {
         return self::callInput($title);
@@ -111,6 +140,11 @@ final class ActivitiesRaceTest extends CrmTestCase
     private static function callInput(string $title): EngagementInput
     {
         return new EngagementInput(ActivityKind::Call, new DateTimeImmutable('2026-11-18 09:00', new DateTimeZone('UTC')), $title, null, ActivityDirection::Out);
+    }
+
+    private static function emailInput(): EngagementInput
+    {
+        return new EngagementInput(ActivityKind::Email, new DateTimeImmutable('2026-11-18 09:30', new DateTimeZone('UTC')), 'Offer', 'Excerpt', ActivityDirection::In);
     }
 
     private function engagements(): EngagementServiceInterface

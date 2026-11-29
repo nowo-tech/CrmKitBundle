@@ -85,4 +85,20 @@ final readonly class TestJobAreas implements CrmKitAccessCheckerInterface, CrmAc
     {
         return $this->context->holds($tenant->value, $actor->value, $permission, $subject);
     }
+
+    /**
+     * A factory that declares the class it builds (audit ZET-I2).
+     */
+    public static function create(TestContext $context): self
+    {
+        return new self($context);
+    }
+
+    /**
+     * A factory that does not declare it (audit ZET-I2).
+     */
+    public static function anything(TestContext $context): object
+    {
+        return new self($context);
+    }
 }

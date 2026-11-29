@@ -8,12 +8,20 @@ use Nowo\CrmKitBundle\Domain\Port\CrmActorAccessCheckerInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\ServiceDefinitions;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\AllowAllCrmKitAccessChecker;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitAccessCheckerInterface;
+use ReflectionMethod;
+use ReflectionNamedType;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
 
+use function class_exists;
+use function interface_exists;
 use function is_a;
+use function is_array;
 use function is_string;
+use function method_exists;
 use function sprintf;
 
 /**
@@ -67,6 +75,10 @@ final class CrmKitWebUiSecurityPass implements CompilerPassInterface
         $actor = $container->hasParameter($p . 'security.actor_access_checker') ? $container->getParameter($p . 'security.actor_access_checker') : null;
         if (is_string($actor) && $actor !== '') {
             $class = $this->classOf($container, $actor);
+            if ($class === null && $container->has($actor)) {
+                // Audit ZET-I2: a factory or child definition whose class cannot be told at build time.
+                throw new InvalidConfigurationException(sprintf('nowo_crm_kit.security.actor_access_checker: the class of the service "%s" cannot be resolved; set `class:` on its definition (a class implementing %s).', $actor, CrmActorAccessCheckerInterface::class));
+            }
             if ($class !== null && !is_a($class, CrmActorAccessCheckerInterface::class, true)) {
                 throw new InvalidConfigurationException(sprintf('nowo_crm_kit.security.actor_access_checker: the service "%s" (%s) must implement %s.', $actor, $class, CrmActorAccessCheckerInterface::class));
             }
@@ -77,14 +89,41 @@ final class CrmKitWebUiSecurityPass implements CompilerPassInterface
     }
 
     /**
-     * The resolved class of a defined service, or null when it is not (yet) known.
+     * The resolved class of a defined service, or null when it is not (yet) known (audit ZET-I2): its class, else the
+     * class of its parent definitions, else the class its factory method declares it returns, else its id when that
+     * is a class or an interface.
      */
-    private function classOf(ContainerBuilder $container, string $id): ?string
+    private function classOf(ContainerBuilder $container, string $id, int $depth = 0): ?string
     {
-        if (!$container->has($id)) {
+        if (!$container->has($id) || $depth > 10) {
             return null;
         }
-        $class = $container->getParameterBag()->resolveValue($container->findDefinition($id)->getClass() ?? $id);
+        $definition = $container->findDefinition($id);
+        $class      = $this->resolved($container, $definition->getClass());
+        while ($class === null && $definition instanceof ChildDefinition) {
+            $definition = $container->findDefinition($definition->getParent());
+            $class      = $this->resolved($container, $definition->getClass());
+        }
+        $factory = $definition->getFactory();
+        if ($class === null && is_array($factory) && is_string($factory[1] ?? null)) {
+            $owner = $factory[0] instanceof Reference ? $this->classOf($container, (string) $factory[0], $depth + 1) : $this->resolved($container, $factory[0]);
+            if ($owner !== null && method_exists($owner, $factory[1])) {
+                $method = new ReflectionMethod($owner, $factory[1]);
+                $type   = $method->getReturnType();
+                $class  = $type instanceof ReflectionNamedType && !$type->isBuiltin() ? $type->getName() : null;
+                $class  = $class === 'self' || $class === 'static' ? $method->getDeclaringClass()->getName() : $class;
+            }
+        }
+
+        return $class ?? (class_exists($id) || interface_exists($id) ? $id : null);
+    }
+
+    /**
+     * A class name with its parameters resolved, or null.
+     */
+    private function resolved(ContainerBuilder $container, mixed $class): ?string
+    {
+        $class = is_string($class) ? $container->getParameterBag()->resolveValue($class) : null;
 
         return is_string($class) && $class !== '' ? $class : null;
     }

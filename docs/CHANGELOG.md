@@ -42,7 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `ActivityActor::person()`): the explicit-actor check (`CrmActorAccessCheckerInterface::isGrantedTo()`) was always
   asked of the kit's own session checker, which does not implement it, so every such write was refused unless the host
   decorated `nowo_crm_kit.default.access_checker`. New key `security.actor_access_checker` (service id of a
-  `CrmActorAccessCheckerInterface`; the container build fails when the service does not implement it); without it, a
+  `CrmActorAccessCheckerInterface`; the container build fails when the service does not implement it, and a service
+  built by a factory or defined as a child is checked through its parent's class or the factory's declared return
+  type, else the build asks for `class:` on its definition, audit ZET-I2); without it, a
   `security.access_checker` service that implements `CrmActorAccessCheckerInterface` is used for job writes too; else
   the application access checker as before. Still deny by default: nothing implementing the interface refuses every
   job write as a person. A host decorating `nowo_crm_kit.default.access_checker` keeps working.

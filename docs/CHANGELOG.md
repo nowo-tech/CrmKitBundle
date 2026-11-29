@@ -56,7 +56,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   through is deleted, has its visibility changed by its author, or goes with its contact (purge, erasure), a surviving
   twin (same key, author and former visibility, logged on a contact still in the company) shows on the company instead,
   in the same write unit under the company lock (audit ZET-L1); an activity re-scoped into a visibility a twin already
-  shows with leaves the company (its contact keeps it). The companies are locked (`FOR UPDATE`, by id)
+  shows with leaves the company (its contact keeps it). The twin is looked up from the company's affiliations and
+  locked by exact key on the unique `crm_engagement_source` index, never by a tenant-wide scan; a purge batch locks
+  its companies once in id order and writes its removals before a hand-off; the removal paths re-read the subject rows
+  with a locking read (audit ZET-v). With resource scoping, which viewers see the company row follows the twin's
+  contact (USAGE). The companies are locked (`FOR UPDATE`, by id)
   before the check, and the check is a locking read (`PESSIMISTIC_WRITE`, audit ZET-M1), so it sees a twin another
   writer committed while this one waited on the company lock, also on MySQL / MariaDB at their default REPEATABLE
   READ: two concurrent writes for two contacts of one company check and write one after the other (a lock conflict

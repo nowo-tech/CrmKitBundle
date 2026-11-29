@@ -1251,7 +1251,11 @@ $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new A
   the message for as long as one twin is left: when the activity it shows through is deleted, re-scoped by its author
   (`edit()` with another visibility) or goes with its contact (purge, erasure), a twin with the same key, author and
   former visibility, logged on a contact still in the company, shows there instead (same unit, company locked); an
-  activity re-scoped into a visibility a twin already shows with leaves the company and stays on its contact.
+  activity re-scoped into a visibility a twin already shows with leaves the company and stays on its contact. With
+  `security.resource_scoping`, the feed shows a company row only to the viewers of its primary record (the contact),
+  so the dedupe and a hand-off keep the message on the company per author and visibility, but change which viewers
+  see it there: after a hand-off from Ada's activity to Bea's, viewers who may see Bea (and so already saw the
+  message on her) see it on the company, viewers who may see only Ada no longer do (audit ZET-v-I2).
 - **Source keys**: 1–128 characters of `[A-Za-z0-9._:-]`. Recommended: `<namespace>:<source hash, 16–32 hex>:<item
   hash, 64 hex>` (SHA-256), so one source (a mailbox) is addressed by its `<namespace>:<source hash>:` prefix.
 - **Idempotency race**: should two writers store the same key on the same record at once (the record lock normally

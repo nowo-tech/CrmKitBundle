@@ -327,8 +327,15 @@ concurrent first classification of the same id ends as a stale-row conflict, 409
    contact (`EngagementHousekeeping::forgetRecord()`) of a keyed activity run in the unit of that write, after the
    primary record's lock: the companies the activity shows on or may show on (its company rows, its contact's
    affiliations) are locked `FOR UPDATE` in id order, its company rows are read again with a locking read, and a
-   surviving twin is read with a locking read (`bySourceKey()`) and given the company row. Activities without a source
-   key skip all of it.
+   surviving twin is given the company row. The twin is found from the company's side (audit ZET-v-M1): the
+   company's affiliations are read for update (the `crm_affiliation_company` range of that company), then each of
+   its contacts' activity under the key is read for update through the unique key `crm_engagement_source` with exact
+   equality, in contact-id order. Nothing scans the tenant by source key (there is no `(tenant_id, source_key)` index
+   before a later minor), so writes of other keys and other companies never wait on a hand-off. A purge batch locks
+   the companies of all its contacts' keyed activities once, in id order, before any per-record work (ZET-v-L2), and
+   writes its removals before a hand-off (ZET-v-L1). The removal paths (`delete()`, `removeBySource()`, purge,
+   erasure) re-read the subject rows with a locking read (ZET-v-L3), so a company row another unit has just handed to
+   the activity goes with it. Activities without a source key skip all of it.
 
 Two jobs that log one message on two contacts of one company therefore check and write one after the other: the
 second waits on the company lock, then sees the first one's row. A lock wait answers 409 `CONFLICT_001` with
@@ -377,7 +384,12 @@ transaction or entity survives the call (FrankenPHP worker mode, kernel reset fa
   the same message for another contact of the company after the first unit's first read and before its company lock;
   the company shows the message once (fails without the locking twin read on MySQL / MariaDB).
 - `tests/Integration/Database/JobActivitiesTest.php` (0.16.1, audit ZET-L1): deleting, re-scoping and erasing the
-  contact of the activity a company shows a keyed message through hands the company row to a surviving twin.
+  contact of the activity a company shows a keyed message through hands the company row to a surviving twin; a purge
+  batch that removes a twin before the holder hands it to the survivor.
+- `tests/Integration/Database/ActivitiesRaceTest.php` (0.16.1, audit ZET-v): during a hand-off, a job write for another
+  key on a contact of another company in the tenant commits from the second connection without waiting (fails with a
+  lock wait on MySQL / MariaDB with a tenant-wide key scan); a unit deleting the twin, whose snapshot predates a
+  hand-off the second connection commits, also removes the company row it was just given (no dangling row).
 - `tests/Integration/Database/HostKindsAndWorkerTest.php`: on the single-entity-manager host a stale edit leaves the
   host's manager open and its entity managed; a write inside a host transaction is refused.
 - `tests/Integration/Database/GdprTest.php`: erasure blanks the merge tombstones in the database rows (not only the

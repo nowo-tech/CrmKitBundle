@@ -60,10 +60,11 @@ final class QuotesKernelTest extends KernelTestCase
             ['public_path' => 'quote'],
             ['default_terms' => str_repeat('x', 5001)],
             ['answer_csrf_token_id' => 'Bad Id'],
+            ['answer_evidence_retention_days' => 0],
         ] as $quotes) {
             try {
                 $this->bootKernel(TestServices::PORTS + ['pipeline' => ['enabled' => true], 'catalog' => ['enabled' => true], 'quotes' => ['enabled' => true] + $quotes]);
-                self::fail('accepted ' . (string) json_encode($quotes));
+                self::fail('accepted ' . json_encode($quotes));
             } catch (InvalidConfigurationException) {
                 $this->addToAssertionCount(1);
             }
@@ -87,7 +88,9 @@ final class QuotesKernelTest extends KernelTestCase
 
     public function testTheHostsProviders(): void
     {
-        $container = $this->container(array_replace_recursive(self::ON, ['quotes' => ['brand_provider' => 'test.brand', 'signature_provider' => 'test.signatures', 'link_rate_limiter' => 'test.limiter']]), false);
+        /** @var array<string, mixed> $config */
+        $config    = array_replace_recursive(self::ON, ['quotes' => ['brand_provider' => 'test.brand', 'signature_provider' => 'test.signatures', 'link_rate_limiter' => 'test.limiter']]);
+        $container = $this->container($config, false);
         self::assertInstanceOf(NeutralCrmBrandProvider::class, $container->get(CrmBrandProviderInterface::class));
         self::assertInstanceOf(OwnLinkSignatureProvider::class, $container->get(CrmSignatureProviderInterface::class));
         self::assertSame('link', $container->get(CrmSignatureProviderInterface::class)->key());

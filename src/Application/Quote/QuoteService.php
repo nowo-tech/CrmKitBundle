@@ -119,7 +119,7 @@ final readonly class QuoteService
             }
             $id     = $this->quotes->pipeline->support->id();
             $totals = $this->quotes->copyLines($context, $id, $this->quotes->catalog->lineItems($context->tenant, $deal->getId()));
-            $until  = $input->validUntil ?? DateImmutable::of($context->now->add(new DateInterval('P' . $this->quotes->validityDays . 'D')));
+            $until  = $input->validUntil ?? DateImmutable::of($context->now->add(new DateInterval('P' . $this->quotes->validityDays . 'D'))); // @igor-ignore - DateTimeImmutable::add() returns a new value; nothing shared is changed
             $terms  = $input->terms ?? $this->quotes->defaultTerms;
             $series = $this->quotes->series($context->tenant, $input->seriesKey);
             $quote  = new Quote($id, $context->tenant->value, $deal->getId(), null, 1, null, $this->title($input, $deal), $totals['currency'], $until->toDateTime(), $terms === '' ? null : $terms, $totals['net'], $totals['tax'], $totals['gross'], $totals['count'], $context->now, $series->key, $series->label);

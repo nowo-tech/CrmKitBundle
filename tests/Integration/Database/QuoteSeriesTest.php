@@ -146,4 +146,15 @@ final class QuoteSeriesTest extends QuotesTestCase
         $this->clock()->modify('+51 days');
         self::assertSame(1, $this->service(QuoteHousekeeping::class)->redact());
     }
+
+    public function testNoRetentionKeepsTheEvidence(): void
+    {
+        $this->boot(['quotes' => ['answer_evidence_retention_days' => null]]);
+        $this->quoter();
+        $made = $this->draft();
+        $this->answers()->answer($this->sendQuote($made['quote']), QuoteDecision::Accepted, 'Bea', null, true, '10.0.0.1', 'UA');
+        $this->clock()->modify('+4000 days');
+        self::assertSame(0, $this->service(QuoteHousekeeping::class)->redact());
+        self::assertSame('Bea', $this->quoteReader()->quote($made['quote'])->quote->answer?->typedName);
+    }
 }

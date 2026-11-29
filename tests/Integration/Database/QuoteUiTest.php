@@ -8,6 +8,7 @@ use Nowo\CrmKitBundle\Application\Pipeline\DealInput;
 use Nowo\CrmKitBundle\Application\Pipeline\DealReader;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Quote\QuoteInput;
+use Nowo\CrmKitBundle\Domain\Enum\QuoteDecision;
 use Nowo\CrmKitBundle\Domain\Enum\QuoteStatus;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\QuoteController;
 use Symfony\Component\DomCrawler\Crawler;
@@ -118,6 +119,13 @@ final class QuoteUiTest extends QuotesTestCase
         $this->quoter();
         $made  = $this->draft();
         $quote = $made['quote'];
+        // The answer and its evidence on the page of an editor.
+        $answered = $this->draft('Answered');
+        $this->answers()->answer($this->sendQuote($answered['quote']), QuoteDecision::Rejected, 'Bea Buyer', 'Too dear', false, '10.0.0.1', 'UA/1');
+        $page = $this->client->request('GET', '/crm/quotes/' . $answered['quote']);
+        self::assertStringContainsString('Bea Buyer', $page->text());
+        self::assertStringContainsString('Too dear', $page->text());
+        self::assertStringContainsString('UA/1', $page->text());
         // A sent quote cannot be refreshed: the conflict becomes a flash.
         $this->sendQuote($quote);
         $show  = $this->client->request('GET', '/crm/quotes/' . $quote);

@@ -201,8 +201,8 @@ final class CrmPortsPass implements CompilerPassInterface
     /**
      * The quotes (0.16.0): the document renderer is `quotes.document_renderer` or ReportKit's closed PDF runner (as is,
      * when its service exists), else none; the brand provider is `quotes.brand_provider` or ReportKit's brand
-     * resolver, else the neutral brand; the mail sender is `quotes.mail_sender`, else the templates' sender (0.13.0),
-     * else the MailKit bridge on Symfony Mailer, else none; the signature provider is `quotes.signature_provider` or the
+     * resolver, else the neutral brand; the mail sender is `quotes.mail_sender`, else the MailKit bridge on Symfony
+     * Mailer, else none; the signature provider is `quotes.signature_provider` or the
      * kit's own link; the settings (series, evidence retention) are `quotes.settings_provider` or the configuration; the
      * public page's throttle is `quotes.link_rate_limiter` (a host Symfony rate limiter) or the kit's
      * own window. Without a renderer or a sender, sending is unavailable (FR-Q1).
@@ -227,8 +227,6 @@ final class CrmPortsPass implements CompilerPassInterface
         $sender = $container->getParameter($p . 'quotes.mail_sender');
         if (is_string($sender) && $sender !== '') {
             $container->setAlias(ServiceDefinitions::QUOTE_MAIL_SENDER, $sender);
-        } elseif ($container->has(CrmMailSenderInterface::class)) {
-            $container->setAlias(ServiceDefinitions::QUOTE_MAIL_SENDER, CrmMailSenderInterface::class);
         } elseif (class_exists(MailHeaders::class) && $container->has(MailerInterface::class)) {
             $container->setDefinition(MailKitCrmMailSender::class, (new Definition(MailKitCrmMailSender::class))->setArguments([new Reference(MailerInterface::class)]));
             $container->setAlias(ServiceDefinitions::QUOTE_MAIL_SENDER, MailKitCrmMailSender::class);

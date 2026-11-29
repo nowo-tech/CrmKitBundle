@@ -103,11 +103,11 @@ final readonly class QuoteLinkController
             $response = QuoteController::pdfResponse($bytes, 'quote.pdf');
             foreach (self::HEADERS as $name => $value) {
                 if ($name !== 'Content-Security-Policy') {
-                    $response->headers->set($name, $value);
+                    $response->headers->set($name, $value); // @igor-ignore - a response made for this request; nothing shared
                 }
             }
             if (!$this->csp) {
-                $response->headers->remove('Content-Security-Policy');
+                $response->headers->remove('Content-Security-Policy'); // @igor-ignore - a response made for this request; nothing shared
             }
 
             return $response;

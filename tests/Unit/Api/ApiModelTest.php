@@ -239,18 +239,21 @@ final class ApiModelTest extends TestCase
             }
         }
         $map = [
-            CrmApiCode::NOT_FOUND        => new NotAvailableException(),
-            CrmApiCode::DENIED           => new AccessDeniedException(),
-            CrmApiCode::INPUT_REFUSED    => InvalidInputException::field('name', 'error.required'),
-            CrmApiCode::LOST_REASON      => InvalidInputException::field('lost_reason', 'error.lost_reason_required'),
-            CrmApiCode::STALE            => new ConflictException(ConflictException::STALE),
-            CrmApiCode::MERGED           => new ConflictException(ConflictException::MERGED, 'x'),
-            CrmApiCode::TRASHED          => new ConflictException(ConflictException::TRASHED),
-            CrmApiCode::LIMIT            => new ConflictException(ConflictException::LIMIT),
-            CrmApiCode::STAGE            => new ConflictException(ConflictException::STAGE_INVALID),
-            CrmApiCode::WRITE_CONFLICT   => new ConflictException(ConflictException::MERGE_STALE),
-            CrmApiCode::TASK_UNAVAILABLE => new CrmTaskRefusedException('ABC_123', true),
-            CrmApiCode::TOKEN            => new CrmTaskRefusedException('TOKEN_001'),
+            CrmApiCode::NOT_FOUND              => new NotAvailableException(),
+            CrmApiCode::DENIED                 => new AccessDeniedException(),
+            CrmApiCode::INPUT_REFUSED          => InvalidInputException::field('name', 'error.required'),
+            CrmApiCode::LOST_REASON            => InvalidInputException::field('lost_reason', 'error.lost_reason_required'),
+            CrmApiCode::STALE                  => new ConflictException(ConflictException::STALE),
+            CrmApiCode::MERGED                 => new ConflictException(ConflictException::MERGED, 'x'),
+            CrmApiCode::TRASHED                => new ConflictException(ConflictException::TRASHED),
+            CrmApiCode::LIMIT                  => new ConflictException(ConflictException::LIMIT),
+            CrmApiCode::STAGE                  => new ConflictException(ConflictException::STAGE_INVALID),
+            CrmApiCode::WRITE_CONFLICT         => new ConflictException(ConflictException::MERGE_STALE),
+            CrmApiCode::TASK_UNAVAILABLE       => new CrmTaskRefusedException('ABC_123', true),
+            CrmApiCode::TOKEN                  => new CrmTaskRefusedException('TOKEN_001'),
+            CrmApiCode::QUOTE_LOCKED           => new ConflictException(ConflictException::QUOTE_LOCKED),
+            CrmApiCode::QUOTE_SEND_UNAVAILABLE => new ConflictException(ConflictException::QUOTE_SEND_UNAVAILABLE),
+            CrmApiCode::QUOTE_NUMBER_TAKEN     => new ConflictException(ConflictException::QUOTE_NUMBER_TAKEN),
         ];
         foreach ($map as $code => $exception) {
             self::assertSame($code, $this->code(static fn (): mixed => CrmApiErrors::run(static fn (): never => throw $exception, static fn (): array => ['current_version' => 3, 'merged_into_id' => null])), $code);

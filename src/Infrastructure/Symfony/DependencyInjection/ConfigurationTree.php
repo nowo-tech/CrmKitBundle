@@ -457,7 +457,9 @@ final class ConfigurationTree
         $quotes->scalarNode('answer_csrf_token_id')->defaultValue('submit')->info('CSRF token id of the public answer forms: list it in framework.csrf_protection.stateless_token_ids (no session).')
             ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('/\A[a-z][a-z0-9_.-]{0,63}\z/D', $v) !== 1)->thenInvalid('quotes.answer_csrf_token_id is 1-64 characters of a-z, 0-9, "_", "." or "-", starting with a letter; got %s.')->end()
         ->end();
-        $quotes->integerNode('answer_evidence_retention_days')->defaultValue(1825)->min(1)->max(36500)->info('Days after which the purge redacts the personal fields of a quote answer (name typed, e-mail, IP, user agent; decision, time, PDF hash and PDF stay); default five years; null = keep; a settings provider may give one per organisation.')->end();
+        $quotes->scalarNode('answer_evidence_retention_days')->defaultValue(1825)->info('Days after which the purge redacts the personal fields of a quote answer (name typed, e-mail, IP, user agent; decision, time, PDF hash and PDF stay); default five years; null = keep; a settings provider may give one per organisation.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_int($v) || $v < 1 || $v > 36500))->thenInvalid('quotes.answer_evidence_retention_days is a number of days from 1 to 36500, or null (keep); got %s.')->end()
+        ->end();
         $quotes->scalarNode('lost_reason')->defaultValue('price')->info('Lost reason (a pipeline.lost_reasons key) of a deal whose quote is rejected; null = the first configured.')->end();
         $quotes->scalarNode('public_path')->defaultValue('/quote')->info('Path of the public answer page (the host imports the nowo_crm_kit_public routes outside the CRM\'s access control).')
             ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('#\A(/[a-z0-9-]+)+\z#D', $v) !== 1)->thenInvalid('quotes.public_path is a path of lowercase segments, e.g. /quote; got %s.')->end()

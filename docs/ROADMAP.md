@@ -508,6 +508,8 @@ created, README only).
   activities logged, tickets closed), `GoalTarget`, `GoalProgress`. New permissions `forecast_view`, `goals_manage`.
 - **Audit before tag (normal).** A rep sees only their own figures without `forecast_view`; amounts by permission.
 - **HubSpot import.** Goals and owners' teams.
+- **Contract (2026-11-30).** [design/PHASE_G_FORECAST_GOALS.md](design/PHASE_G_FORECAST_GOALS.md): G is built before F
+  (Beacon); ports, tables, permissions, concurrency, HubSpot scopes and owner questions Q-G-1..19.
 
 ### Block H — knowledge base (WikiBundle `published_spaces`; CrmKit bridge in 0.20.0)
 

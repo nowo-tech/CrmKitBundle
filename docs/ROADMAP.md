@@ -285,6 +285,10 @@ created, README only).
   activities as the mailbox owner (or a system actor) without a session, idempotent per source key and record, with
   per-activity visibility (`owner_only`, `subject_shared`, `shared`), bulk re-scoping and removal by source key (owner
   decision D-20261129-13). Matching, tracking and reply detection stay in this block.
+- **Planned for a later minor (audit ZET-I3, schema change).** An index `(tenant_id, source_key)` on `crm_engagement`
+  and a twin query that starts from the key, so the company fan-out check of a keyed job write (0.16.1) stays bounded
+  on a busy company: today it joins every activity row of the company under the company lock. Not in a patch release
+  because it needs a migration.
 
 - **Reuse (owner rule).**
   - Personal Outlook mailboxes: **extend MailKit** with Graph delegated mode (MailKit 1.8 / 1.9 is app-only on shared

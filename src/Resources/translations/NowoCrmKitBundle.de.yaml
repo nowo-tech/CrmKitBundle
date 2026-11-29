@@ -806,6 +806,11 @@ lost_reason:
     no_decision: 'Keine Entscheidung'
     other: 'Sonstiges'
 activity_log:
+    private:
+        email_in: "E-Mail empfangen (privat)"
+        email_out: "E-Mail gesendet (privat)"
+        call_in: "Anruf erhalten (privat)"
+        call_out: "Anruf getätigt (privat)"
     title: "Aktivitäten"
     log_call: "Anruf erfassen"
     log_meeting: "Meeting erfassen"
@@ -875,6 +880,7 @@ activity_log:
         subject: "Betreff"
         excerpt: "Auszug (bis zu 500 Zeichen)"
 activity_error:
+    visibility: "Nur wer einen Anruf oder eine E-Mail erfasst hat, kann wählen, wer sie sieht; Termine sind immer geteilt."
     kind: "Die Art einer Aktivität kann nicht geändert werden."
     attendees_limit: "Ein Meeting hat höchstens %max% Teilnehmende."
     attendee_unknown: "Wählen Sie Teammitglieder und Kontakte, die Sie sehen können."
@@ -992,6 +998,7 @@ products:
     empty: 'Noch keine Produkte'
     empty_hint: 'Legen Sie eines an oder importieren Sie sie aus HubSpot.'
 product:
+    filter_placeholder: "Name oder SKU"
     new: 'Neues Produkt'
     edit: 'Produkt bearbeiten'
     created: 'Produkt angelegt.'
@@ -1021,6 +1028,8 @@ recurring:
     four_yearly: 'Alle vier Jahre'
     five_yearly: 'Alle fünf Jahre'
 line_item:
+    product_unknown: "Kein aktives Produkt passt: Wählen Sie eines aus der Liste oder geben Sie den genauen Namen oder die SKU ein."
+    product_placeholder: "Nach Name oder SKU suchen (leer: freie Position)"
     title: 'Positionen'
     amount_from_items: 'Dieser Trichter übernimmt den Betrag der Verkaufschance aus den Positionen.'
     empty: 'Noch keine Positionen.'
@@ -1050,3 +1059,5 @@ line_item:
         discount_amount: 'Rabatt (Betrag)'
         discount_help: 'In der Währung der Position.'
         period_default: 'Wie das Produkt (einmalig bei einer freien Position)'
+actor:
+    system: "%label% (automatisch)"

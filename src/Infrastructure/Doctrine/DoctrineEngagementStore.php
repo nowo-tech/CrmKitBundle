@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Doctrine;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
@@ -14,6 +15,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementAttendee;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementSubject;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcDateTimeImmutableType;
 
@@ -23,6 +25,8 @@ use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
+use function str_replace;
+use function str_starts_with;
 use function substr;
 
 /**
@@ -74,6 +78,34 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
         }
 
         return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit): array
+    {
+        $qb = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
+            ->where('e.tenantId = :tenant')->setParameter('tenant', $tenant->value);
+        if ($match->prefix !== null) {
+            // The key alphabet has no LIKE wildcard but `_`: escaped.
+            $qb->andWhere("e.sourceKey LIKE :prefix ESCAPE '!'")->setParameter('prefix', str_replace(['!', '_'], ['!!', '!_'], $match->prefix) . '%');
+        } else {
+            $qb->andWhere('e.sourceKey IN (:keys)')->setParameter('keys', $match->keys, ArrayParameterType::STRING);
+        }
+        if ($after !== null) {
+            $qb->andWhere('e.id > :after')->setParameter('after', $after);
+        }
+        $rows = $qb->orderBy('e.id', 'ASC')->setMaxResults($limit)->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult();
+        $out  = [];
+        foreach ($this->exact($rows, Engagement::class, $tenant) as $row) {
+            $key = $row->getSourceKey();
+            if ($key !== null && ($match->prefix !== null ? str_starts_with($key, $match->prefix) : in_array($key, $match->keys, true))) {
+                $out[] = $row;
+            }
+        }
+
+        return $out;
     }
 
     /**

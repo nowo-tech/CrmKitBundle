@@ -39,6 +39,14 @@ interface CatalogStoreInterface
     public function products(TenantRef $tenant, ?string $text, bool $withArchived, ?array $after, int $limit): array;
 
     /**
+     * One numbered page of products by name then id (0.15.0, the products list): at most `$limit` from `$offset`, and
+     * how many match. `$text` as {@see self::products()}.
+     *
+     * @return array{rows: list<Product>, total: int}
+     */
+    public function productPage(TenantRef $tenant, ?string $text, bool $withArchived, int $offset, int $limit): array;
+
+    /**
      * The products of the given ids (other tenants' and unknown ids left out), keyed by id.
      *
      * @param list<string> $ids

@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.15.0](#to-0150)
 - [To 0.14.0](#to-0140)
   - [Product catalogue and line items (0.14.0, opt-in)](#product-catalogue-and-line-items-0140-opt-in)
 - [To 0.13.0](#to-0130)
@@ -32,7 +33,53 @@
 
 ## Unreleased
 
-## To 0.14.0
+## To 0.15.0
+
+From **0.14.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+Planned as **0.15.0** (requests 2026-11-29: activities written by jobs, private linked mail, product paging).
+No BC break in the PHP API: every class, interface and method gains only optional trailing arguments or is new. What
+applies:
+
+1. **Schema (only with `activities.enabled`).** `crm_engagement` gains three columns and one unique index. Generate a
+   migration with `doctrine:migrations:diff` on the bundle's entity manager, or apply (default prefix `nowo_`):
+
+   ```sql
+   -- MySQL 8.4 (MariaDB 11.4: COLLATE `utf8mb4_nopad_bin`)
+   ALTER TABLE nowo_crm_engagement ADD author_label VARCHAR(100) DEFAULT NULL, ADD source_key VARCHAR(128) CHARACTER
+       SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, ADD visibility VARCHAR(16) DEFAULT 'shared' NOT NULL;
+   CREATE UNIQUE INDEX nowo_crm_engagement_source ON nowo_crm_engagement (tenant_id, subject_type, subject_id, source_key);
+   -- PostgreSQL 16 / SQLite
+   ALTER TABLE nowo_crm_engagement ADD author_label VARCHAR(100) DEFAULT NULL;
+   ALTER TABLE nowo_crm_engagement ADD source_key VARCHAR(128) DEFAULT NULL;
+   ALTER TABLE nowo_crm_engagement ADD visibility VARCHAR(16) DEFAULT 'shared' NOT NULL;
+   CREATE UNIQUE INDEX nowo_crm_engagement_source ON nowo_crm_engagement (tenant_id, subject_type, subject_id, source_key);
+   ```
+
+   Existing activities become `shared` (what everyone saw before) and keep their author.
+2. **Reserved ids.** A host person id starting with `system:` is now reserved like `anonymised`: such a session gets a
+   404, and it can never be an owner, attendee or API actor. Check your user ids if they could start with `system:`.
+3. **Jobs writing activities as a person** need the configured access checker to implement the new
+   `CrmActorAccessCheckerInterface` (`isGrantedTo()`, the same decision for an explicit actor without a session);
+   without it every job write as a person is refused (a system actor needs nothing). See USAGE "Activities written by
+   jobs".
+4. **Private activities.** Nothing to do for interactive use (the pages log `shared` activities). A host template that
+   overrides `record/_activities.html.twig` or `record/show.html.twig` should print the neutral row for
+   `engagement.redacted` and the system actor label for `item.systemActor` / `entry.systemActor` (see the bundle's
+   templates); its own reads of `crm_engagement` must apply the same rule (SECURITY "Private activities").
+5. **Person export and anonymisation** now also cover deals (owner, created_by, updated_by), stage moves and next
+   actions with `pipeline.enabled`, and the HubSpot connection's created_by / updated_by with `import.hubspot.enabled`:
+   run `anonymiseActor()` again for people you anonymised before if those references must go too (running it again is
+   safe; it changes only what is left).
+6. **Products page and line form.** The products list is paged (`page`, `per_page` with `ui.list_per_page`) with the
+   `q` filter; the line form's product field is now a text field with the UiKit combobox on the new route
+   `nowo_crm_kit_product_search` (`GET /{ui.path}/products/search`), whose value is a product id or an exact name /
+   SKU. A host test that selected a product by id still works; one that read the `<select>` options does not.
+
 
 From **0.13.0**:
 

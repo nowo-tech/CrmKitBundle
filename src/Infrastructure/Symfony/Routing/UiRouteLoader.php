@@ -162,6 +162,7 @@ final class UiRouteLoader extends Loader
         $c = CatalogController::class . '::';
         $this->add($routes, 'products', $base . '/products', $c . 'list', ['GET']);
         $this->add($routes, 'product_new', $base . '/products/new', $c . 'create', ['GET', 'POST']);
+        $this->add($routes, 'product_search', $base . '/products/search', $c . 'searchProducts', ['GET']);
         $this->add($routes, 'product_edit', $base . '/products/{id}', $c . 'edit', ['GET', 'POST'], $id);
         $this->add($routes, 'line_item_new', $base . '/deals/{id}/line-items/new', $c . 'addLine', ['GET', 'POST'], $id);
         $this->add($routes, 'line_item_edit', $base . '/line-items/{id}', $c . 'editLine', ['GET', 'POST'], $id);

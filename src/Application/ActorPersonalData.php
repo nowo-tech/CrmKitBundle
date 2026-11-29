@@ -29,7 +29,8 @@ use const SORT_STRING;
 /**
  * Export and anonymisation of a host person across every tenant (0.2.1, contract section 16.5): every CRM reference
  * to their actor id as owner, note author, created_by / updated_by, timeline actor, consent recorder, import uploader,
- * merge actor and owner inside timeline and merge snapshots. A SYSTEM API: no tenant, no actor, no permission check.
+ * merge actor and owner inside timeline and merge snapshots, **(0.15.0)** deals (owner, created_by, updated_by), stage
+ * moves, next actions and the HubSpot connection while their tables are mapped. A SYSTEM API: no tenant, no actor, no permission check.
  * Anonymisation runs in batches of {@see self::BATCH} rows, one write unit each (a lock conflict replays the batch or
  * answers 409 through the runner); events and audit entries are released after the last commit, per tenant. Records
  * and everyone else's data stay; running it again changes nothing. Stateless.
@@ -159,11 +160,11 @@ final readonly class ActorPersonalData implements CrmActorPersonalDataInterface
     }
 
     /**
-     * A usable actor id, never the placeholder itself.
+     * A usable actor id: never the placeholder itself nor **(0.15.0)** a system actor's `system:<key>` (not a person).
      */
     private function check(string $actorId): void
     {
-        if (!ExactId::isValid($actorId) || $actorId === self::PLACEHOLDER) {
+        if (!ExactId::isValid($actorId) || ActorRef::isReserved($actorId)) {
             throw InvalidInputException::field('actor', 'error.invalid');
         }
     }

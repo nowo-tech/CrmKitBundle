@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Form;
 
 use Nowo\CrmKitBundle\Application\Catalog\LineItemService;
+use Nowo\CrmKitBundle\Application\Catalog\ProductReader;
 use Nowo\CrmKitBundle\Domain\TranslationDomain;
 use Nowo\FormKitBundle\Attribute\FormKitConfig;
 use Nowo\FormKitBundle\Form\FormOptionsTrait;
+use Nowo\UiKitBundle\Form\ComboboxType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormTypeInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+
+use function is_string;
 
 /**
  * A line item of a deal (0.14.0): on add a catalogue product (or none: a free line); name, quantity, unit price and
@@ -36,7 +41,19 @@ final class LineItemType extends AbstractType
     {
         $this->withBuilder($builder, function () use ($options): void {
             if ($options['versioned'] !== true) {
-                $this->addTypedField('product', ChoiceType::class, ['label' => 'line_item.form.product', 'help' => 'line_item.form.product_help', 'required' => false, 'placeholder' => 'line_item.form.free_line', 'choices' => $options['products'], 'choice_translation_domain' => false]);
+                // 0.15.0 (request 2026-11-29): a search-as-you-type picker (UiKit combobox on the products search
+                // endpoint) instead of a select of the first 200 products. The value is the picked product's id, or
+                // the typed name / SKU (resolved on the server; empty = a free line). Without JavaScript it is a text
+                // field.
+                $attr = ['maxlength' => 100, 'autocomplete' => 'off', 'spellcheck' => 'false', 'placeholder' => 'line_item.product_placeholder'];
+                $base = ['label' => 'line_item.form.product', 'help' => 'line_item.form.product_help', 'required' => false, 'attr' => $attr];
+                if (is_string($options['product_search'])) {
+                    /** @var class-string<FormTypeInterface<mixed>> $combobox UiKit's combobox (a text field of string|null) */
+                    $combobox = ComboboxType::class;
+                    $this->addTypedField('product', $combobox, $base + ['url' => $options['product_search'], 'min_length' => ProductReader::PICK_MIN_QUERY, 'bundle' => TranslationDomain::NAME]);
+                } else {
+                    $this->addTypedField('product', TextType::class, $base);
+                }
             }
             $this->addTypedField('name', TextType::class, ['label' => 'line_item.form.name', 'required' => false, 'attr' => ['maxlength' => LineItemService::MAX_NAME]]);
             $this->addTypedField('quantity', TextType::class, ['label' => 'line_item.form.quantity', 'required' => false, 'attr' => ['inputmode' => 'decimal', 'pattern' => '[0-9]{1,6}([.][0-9]{1,4})?', 'maxlength' => 11]]);
@@ -53,7 +70,8 @@ final class LineItemType extends AbstractType
     }
 
     /**
-     * Array data, CSRF token `nowo_crm_kit_line_item`; `products`: label => id of the active products.
+     * Array data, CSRF token `nowo_crm_kit_line_item`; **(0.15.0)** `product_search`: the URL of the product picker
+     * (null: a plain text field); `products` is ignored (kept for compatibility).
      */
     public function configureOptions(OptionsResolver $resolver): void
     {
@@ -63,9 +81,11 @@ final class LineItemType extends AbstractType
             'csrf_token_id'      => 'nowo_crm_kit_line_item',
             'versioned'          => false,
             'products'           => [],
+            'product_search'     => null,
             'allow_extra_fields' => false,
             'translation_domain' => TranslationDomain::NAME,
         ]);
+        $resolver->setAllowedTypes('product_search', ['null', 'string']);
     }
 
     /**

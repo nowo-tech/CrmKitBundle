@@ -4,7 +4,9 @@
   (notes, calls, meetings, e-mails, host items) with their edit / delete / .ics actions, and "Show older". Every text
   is printed escaped; a host item's or a meeting's link only when it is a local path or https.
   Variables: activities (items [{item: FeedItem, buttons: list<Action>}], filter (FormView), filtered, clear, older,
-  openers, dialog), segment.
+  openers, dialog), segment. (0.15.0) A system actor shows as its label ("Mail linker (automatic)"), never a link; a
+  private activity the viewer did not log shows the neutral `activity_log.private.<kind>_<direction>` row (no subject
+  unless `subject_shared`, never the body or a link).
 #}
 {%- set _d = 'NowoCrmKitBundle' -%}
 {%- set _b = 'NowoCrmKitBundle' -%}
@@ -31,13 +33,14 @@
                     <p class="crm-kit-feed__head">
                         <span class="{{ nowo_ui_class('badge', _b) }}">{{ ('activity_log.kind.' ~ item.kind.value)|trans({}, _d) }}</span>
                         <time datetime="{{ item.at|date('c') }}">{{ item.at|date('Y-m-d H:i') }}</time>
-                        {% if item.actorName or item.actorId %} · {{ item.actorName ?? item.actorId }}{% endif %}
+                        {% if item.systemActor %} · <span data-testid="crm-feed-system-actor">{{ 'actor.system'|trans({'%label%': item.actorName ?? '—'}, _d) }}</span>{% elseif item.actorName or item.actorId %} · {{ item.actorName ?? item.actorId }}{% endif %}
                     </p>
                     {% if item.note %}
                         <p data-testid="crm-feed-note">{{ (item.text ?? item.note.body)|nl2br }}</p>
                         {% if item.note.pinned %}<p><small>{{ 'note.pinned'|trans({}, _d) }}</small></p>{% endif %}
                     {% elseif item.engagement %}
                         {%- set e = item.engagement -%}
+                        {% if e.redacted and not e.title %}<p class="crm-kit-feed__title" data-testid="crm-feed-private">{{ ('activity_log.private.' ~ e.kind.value ~ '_' ~ (e.direction.value ?? 'out'))|trans({}, _d) }}</p>{% endif %}
                         {% if e.title %}<p class="crm-kit-feed__title" data-testid="crm-feed-title">{{ e.title }}</p>{% endif %}
                         <p class="crm-kit-feed__meta">
                             {% if e.direction %}{{ ('activity_log.direction.' ~ e.direction.value)|trans({}, _d) }}{% endif %}

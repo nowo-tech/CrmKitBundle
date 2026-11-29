@@ -10,9 +10,11 @@ use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
+use Nowo\CrmKitBundle\Domain\Port\CrmActorAccessCheckerInterface;
 use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
 use Nowo\CrmKitBundle\Domain\Value\ActivitySourceKey;
 use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 /**
@@ -21,7 +23,7 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
  * API for trusted input only: never wire its tenant, actor or source key to HTTP input.
  *
  * - the tenant must pass the feature gate; every query names it and every row is re-checked with `===`;
- * - a person actor needs `edit` on the record through {@see \Nowo\CrmKitBundle\Domain\Port\CrmActorAccessCheckerInterface}
+ * - a person actor needs `edit` on the record through {@see CrmActorAccessCheckerInterface}
  *   (the configured access checker must implement it; otherwise the write is refused); a system actor is not checked;
  * - the primary record is locked, the activity is associated with a contact's companies and open deals as
  *   {@see EngagementServiceInterface::log()} does, a timeline entry and the audit entry `crm.activity.logged` name the
@@ -50,20 +52,22 @@ interface EngagementJobLoggerInterface
     public function logAs(TenantRef $tenant, ActivityActor $actor, SubjectType $type, string $subjectId, EngagementInput $input, ?ActivitySourceKey $sourceKey = null): string;
 
     /**
-     * Sets the visibility of the matched activities (a non-`shared` value only on those with an author person; the
-     * others are skipped); how many changed. Audit `crm.activity.visibility_changed` per batch (count, never keys).
+     * Sets the visibility of the matched activities (`$by`: the system actor named in the timeline and the audit,
+     * default `crm` / "CRM"): a non-`shared` value only on those with an author person
+     * (the others are skipped); how many changed. Audit `crm.activity.visibility_changed` per batch (count, never keys).
      *
      * @throws NotAvailableException when the tenant is gated off
      * @throws ConflictException a lock conflict (`crm_write_conflict`, retry later)
      */
-    public function updateVisibility(TenantRef $tenant, ActivitySourceMatch $match, ActivityVisibility $visibility): int;
+    public function updateVisibility(TenantRef $tenant, ActivitySourceMatch $match, ActivityVisibility $visibility, ?SystemActor $by = null): int;
 
     /**
-     * Deletes the matched activities for good (with their subject rows and a timeline entry on each primary record);
+     * Deletes the matched activities for good (with their subject rows and a timeline entry on each primary record, by
+     * `$by`, default `crm` / "CRM");
      * how many were deleted. Audit `crm.activity.removed` per batch (count, never keys).
      *
      * @throws NotAvailableException when the tenant is gated off
      * @throws ConflictException a lock conflict (`crm_write_conflict`, retry later)
      */
-    public function removeBySource(TenantRef $tenant, ActivitySourceMatch $match): int;
+    public function removeBySource(TenantRef $tenant, ActivitySourceMatch $match, ?SystemActor $by = null): int;
 }

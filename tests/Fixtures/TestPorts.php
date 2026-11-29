@@ -6,7 +6,7 @@ namespace Nowo\CrmKitBundle\Tests\Fixtures;
 
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Enum\CrmResource;
-use Nowo\CrmKitBundle\Domain\Port\CrmAccessCheckerInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmActorAccessCheckerInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmFeatureGateInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmPlanLimitsInterface;
@@ -19,7 +19,7 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 /**
  * The host ports of the tests, answered from {@see TestContext}.
  */
-final readonly class TestPorts implements CrmTenantResolverInterface, CrmAccessCheckerInterface, CrmFeatureGateInterface, CrmPlanLimitsInterface, CrmActorDirectoryInterface
+final readonly class TestPorts implements CrmTenantResolverInterface, CrmActorAccessCheckerInterface, CrmFeatureGateInterface, CrmPlanLimitsInterface, CrmActorDirectoryInterface
 {
     public function __construct(private TestContext $context)
     {
@@ -33,6 +33,11 @@ final readonly class TestPorts implements CrmTenantResolverInterface, CrmAccessC
     public function isGranted(CrmPermission $permission, TenantRef $tenant, ?SubjectRef $subject = null): bool
     {
         return $this->context->actor !== null && $this->context->holds($tenant->value, $this->context->actor, $permission, $subject);
+    }
+
+    public function isGrantedTo(ActorRef $actor, CrmPermission $permission, TenantRef $tenant, ?SubjectRef $subject = null): bool
+    {
+        return $this->context->holds($tenant->value, $actor->value, $permission, $subject);
     }
 
     public function currentActor(): ?ActorRef

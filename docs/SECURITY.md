@@ -19,6 +19,7 @@
 - [Reporting](#reporting)
 - [Activities and mentions (0.11.0)](#activities-and-mentions-0110)
 - [E-mail templates and Write e-mail (0.13.0)](#e-mail-templates-and-write-e-mail-0130)
+- [Activities written by jobs and private activities (0.15.0)](#activities-written-by-jobs-and-private-activities-0150)
 
 ## Status and scope
 
@@ -253,6 +254,9 @@ The tenant is the controller; the bundle is the tool.
   tombstones) is announced after its commit with `RecordsPurged` (tenant and the records' type + id only), so a host
   that derived rows from CRM ids can delete them; a manual `purge()` announces `RecordPurged` per record, an erasure
   `ContactErased`. `CrmBatchLookupInterface::existing()` lets a host reconcile ids it missed.
+- **A person's references (0.15.0).** `exportActor()` / `anonymiseActor()` also cover deals (owner, created_by,
+  updated_by), stage moves, next actions (with `pipeline.enabled`) and the HubSpot connection (with
+  `import.hubspot.enabled`); system actor ids are refused (not persons).
 - **Audit and logs** carry ids, counts and codes only, never names, e-mails or note text: role edits are audited as
   `crm.roles.changed` with the added and removed keys, the company's primary contact as
   `crm.affiliation.primary_contact` with the contact id, affiliation saves with the flags and purpose keys, after the
@@ -347,6 +351,10 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   unattended).
 - **GDPR.** The catalogue tables hold no personal data: no actor ids, no contact data. A contact's export and erasure
   are unchanged; a purged deal deletes its lines and totals.
+- **(0.15.0) Product picker.** `GET …/products/search` answers only with `view` and `amounts_view` in the caller's
+  tenant (prices are in the answer), only active products, at least 2 characters, at most 20 answers, `no-store`; the
+  line form re-checks the picked or typed product on the server (an id of another tenant or an archived product is an
+  input error).
 
 ## E-mail templates and Write e-mail (0.13.0)
 
@@ -395,3 +403,36 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   `nowo:mail-kit:log:purge` scheduled. A host sender (`templates.mail_sender`) that does not go through Symfony Mailer
   (for example MailKit's delegated mailboxes, which write no sent-mail log row) keeps its own records: their export
   and erasure are the host's. The export and erasure cover a host sender's rows only when it applied the log tag.
+
+## Activities written by jobs and private activities (0.15.0)
+
+- **Trusted input only.** `EngagementJobLoggerInterface` takes an explicit tenant, actor and source key: it is a system
+  API for console commands and queue consumers, never wired to request data. No route or API / MCP operation exposes
+  it.
+- **Person actors are checked** with `edit` on the record through `CrmActorAccessCheckerInterface::isGrantedTo()` (deny
+  by default: a checker without it refuses every job write as a person). **System actors** (`system:<key>`) skip the
+  permission check but never the tenant: the feature gate is asked, every query names the tenant, every row is
+  re-checked with `===`. `system:` ids are reserved: a session, owner, attendee or API principal with such an id is
+  refused, so a person can never pose as a system actor or the other way round.
+- **Audit.** Job writes are audited with the actor (`system:<key>` or the person) and the origin `job` / key / label;
+  bulk calls with counts only (never keys, subjects or addresses). Timeline entries name the system actor's label.
+- **Private activities: one rule on every read path.** For an `owner_only` or `subject_shared` activity, only its
+  author person sees the hidden fields (the subject of `owner_only`; the body / excerpt and any link of both): the
+  activity feed and record pages, the edit dialog and `edit()` (403 for anyone else; only the author may change the
+  visibility), SearchKit's activity group, a contact's GDPR export (hidden fields are null). The record timeline,
+  events and audit entries never carry titles or bodies; the API and MCP have no activity operations. Neutral rows
+  still count.
+- **Invariant (a): an anonymised or erased author reveals to nobody.** The rule needs an author id that is a person and
+  equal (`===`) to the viewer's id; the anonymised placeholder, a system actor id or a missing id never qualify, on
+  either side. Anonymising the author replaces the id and leaves the visibility unchanged: the row never falls back to
+  `shared`, nobody becomes its author, and it can no longer be edited or re-scoped from the pages (only a job may share
+  or delete it by source key).
+- **Invariant (b): search never matches hidden fields.** SearchKit's activity group matches the title only (bodies and
+  excerpts are never searched) and filters `owner_only` rows in SQL to their author (`r.visibility <> 'owner_only' OR
+  r.authorId = :viewer`), so for anyone else a private row gives no hit, no count and no excerpt; a `subject_shared`
+  row matches on its subject (visible to them anyway), never on its body. The feed's only filters (kind, person) carry
+  no free text.
+- **GDPR.** The person export (`exportActor()`) lists the activities the person wrote, private ones included (their own
+  data); a contact's export never carries another person's hidden details. Rows written by a system actor are no
+  person's data: the person export and anonymisation refuse `system:` ids and never touch those rows. A source key is
+  an opaque hash chosen by the host (never a raw address or subject). `removeBySource()` deletes for good.

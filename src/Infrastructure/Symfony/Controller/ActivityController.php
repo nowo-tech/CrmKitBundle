@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Enum\RecordStatus;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Exception\RateLimitedException;
@@ -130,6 +131,10 @@ final readonly class ActivityController
             // (EngagementService::changeable()), so the dialog of an action the person cannot take never opens.
             if ($this->access instanceof CrmAccess && $engagement->authorId !== $this->access->base()->actor->value) {
                 $this->ui->requireOn(CrmPermission::Manage, $view);
+            }
+            // 0.15.0: the edit dialog of a private activity is its author's only (the save refuses others too).
+            if ($engagement->redacted) {
+                throw new AccessDeniedException();
             }
             $form = $this->form($engagement->kind, $view, $this->values($engagement), $engagement->attendees === [] ? [] : $this->attendeeChoices($engagement), true);
             $form->handleRequest($request);

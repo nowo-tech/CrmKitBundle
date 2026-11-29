@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Domain\Enum;
 
+use Nowo\CrmKitBundle\Domain\Value\ActorRef;
+
 /**
  * Who sees the details of a logged call or e-mail (0.15.0). Meetings are always `shared`.
  *
@@ -37,5 +39,15 @@ enum ActivityVisibility: string
     public function showsBody(): bool
     {
         return $this === self::Shared;
+    }
+
+    /**
+     * Whether a viewer sees every detail: always for `shared`; otherwise only the author person. A missing,
+     * anonymised or system author is nobody (the row stays neutral for everyone), and a missing or reserved viewer id
+     * never matches.
+     */
+    public function reveals(?string $author, ?string $viewer): bool
+    {
+        return $this === self::Shared || ($author !== null && $viewer !== null && !ActorRef::isReserved($author) && !ActorRef::isReserved($viewer) && $author === $viewer);
     }
 }

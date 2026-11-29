@@ -806,6 +806,11 @@ lost_reason:
     no_decision: 'No decision'
     other: 'Other'
 activity_log:
+    private:
+        email_in: "E-mail received (private)"
+        email_out: "E-mail sent (private)"
+        call_in: "Call received (private)"
+        call_out: "Call made (private)"
     title: "Activities"
     log_call: "Log call"
     log_meeting: "Log meeting"
@@ -875,6 +880,7 @@ activity_log:
         subject: "Subject"
         excerpt: "Excerpt (up to 500 characters)"
 activity_error:
+    visibility: "Only the person who logged a call or an e-mail can choose who sees it; meetings are always shared."
     kind: "The type of an activity cannot change."
     attendees_limit: "A meeting has at most %max% attendees."
     attendee_unknown: "Pick team members and contacts you can see."
@@ -992,6 +998,7 @@ products:
     empty: 'No products yet'
     empty_hint: 'Create one, or import them from HubSpot.'
 product:
+    filter_placeholder: "Name or SKU"
     new: 'New product'
     edit: 'Edit product'
     created: 'Product created.'
@@ -1021,6 +1028,8 @@ recurring:
     four_yearly: 'Every four years'
     five_yearly: 'Every five years'
 line_item:
+    product_unknown: "No active product matches: pick one from the list, or type its exact name or SKU."
+    product_placeholder: "Search by name or SKU (empty: a free line)"
     title: 'Line items'
     amount_from_items: 'This funnel takes the deal amount from the line items.'
     empty: 'No line items yet.'
@@ -1050,3 +1059,5 @@ line_item:
         discount_amount: 'Discount (amount)'
         discount_help: 'In the line''s currency.'
         period_default: 'As the product (one-off for a free line)'
+actor:
+    system: "%label% (automatic)"

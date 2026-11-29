@@ -10,7 +10,7 @@ use function preg_match;
 
 /**
  * The idempotency key of an activity a job writes (0.15.0): 1–128 characters of `[A-Za-z0-9._:-]`, such as
- * `outlook:<SHA-256 of the message id>`. One activity per key and primary record: writing the same key again on the
+ * `mbx:<mailbox hash>:<SHA-256 of the message id>`. One activity per key and primary record: writing the same key again on the
  * same record returns the activity already written. Never a raw address or subject (hash them).
  */
 final readonly class ActivitySourceKey

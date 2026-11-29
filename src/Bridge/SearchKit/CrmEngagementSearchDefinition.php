@@ -8,11 +8,13 @@ use DateTimeInterface;
 use Doctrine\ORM\QueryBuilder as OrmQueryBuilder;
 use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Enum\RecordStatus;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Company;
 use Nowo\CrmKitBundle\Domain\Model\Contact;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
+use Nowo\CrmKitBundle\Domain\Value\ActorRef;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 use Nowo\SearchKitBundle\Model\SearchItem;
 use Nowo\SearchKitBundle\Model\SearchQuery;
@@ -20,7 +22,8 @@ use Nowo\SearchKitBundle\Model\SearchReference;
 
 /**
  * The SearchKit group of logged activities (`crm_activities`, 0.11.0, with `activities.enabled`): calls, meetings and
- * e-mails of the tenant matched on their title (never their notes or excerpt), newest first. An activity appears only
+ * e-mails of the tenant matched on their title (never their notes or excerpt; **0.15.0** an owner-only activity only
+ * for its author person), newest first. An activity appears only
  * while its primary company or contact is active and the person may view it (the visibility filter in SQL on that
  * record's owner, then `nowo_crm_kit.record_access_check` on it); the result opens the record's page at its activity
  * feed. No recents (an activity has no page of its own).
@@ -87,6 +90,15 @@ final class CrmEngagementSearchDefinition extends CrmSearchDefinition
             ->setParameter('crm_company', SubjectType::Company)->setParameter('crm_contact', SubjectType::Contact)
             ->orderBy('r.occurredAt', 'DESC')->addOrderBy('r.id', 'DESC');
         self::restrict($qb, 'COALESCE(co.ownerId, ct.ownerId)', $owners);
+        // 0.15.0: an owner-only activity matches only for its author person (an anonymised or system author never
+        // matches: reserved ids never act), so its hidden title is never found, counted or shown to anyone else; the
+        // body is never searched at all.
+        $actor = $context instanceof CrmContext && !ActorRef::isReserved($context->actor->value) ? $context->actor->value : null;
+        if ($actor === null) {
+            $qb->andWhere('r.visibility <> :crm_owner_only')->setParameter('crm_owner_only', ActivityVisibility::OwnerOnly);
+        } else {
+            $qb->andWhere('r.visibility <> :crm_owner_only OR r.authorId = :crm_actor')->setParameter('crm_owner_only', ActivityVisibility::OwnerOnly)->setParameter('crm_actor', $actor);
+        }
 
         return $qb;
     }

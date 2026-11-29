@@ -806,6 +806,11 @@ lost_reason:
     no_decision: 'Geen beslissing'
     other: 'Overig'
 activity_log:
+    private:
+        email_in: "E-mail ontvangen (privé)"
+        email_out: "E-mail verzonden (privé)"
+        call_in: "Oproep ontvangen (privé)"
+        call_out: "Oproep gedaan (privé)"
     title: "Activiteiten"
     log_call: "Gesprek vastleggen"
     log_meeting: "Afspraak vastleggen"
@@ -875,6 +880,7 @@ activity_log:
         subject: "Onderwerp"
         excerpt: "Fragment (tot 500 tekens)"
 activity_error:
+    visibility: "Alleen wie een gesprek of e-mail heeft vastgelegd, kiest wie het ziet; vergaderingen zijn altijd gedeeld."
     kind: "Het soort van een activiteit kan niet veranderen."
     attendees_limit: "Een afspraak heeft hoogstens %max% deelnemers."
     attendee_unknown: "Kies teamleden en contactpersonen die u kunt zien."
@@ -992,6 +998,7 @@ products:
     empty: 'Nog geen producten'
     empty_hint: 'Maak er een aan of importeer ze uit HubSpot.'
 product:
+    filter_placeholder: "Naam of SKU"
     new: 'Nieuw product'
     edit: 'Product bewerken'
     created: 'Product aangemaakt.'
@@ -1021,6 +1028,8 @@ recurring:
     four_yearly: 'Om de vier jaar'
     five_yearly: 'Om de vijf jaar'
 line_item:
+    product_unknown: "Geen actief product komt overeen: kies er een uit de lijst of typ de exacte naam of SKU."
+    product_placeholder: "Zoek op naam of SKU (leeg: vrije regel)"
     title: 'Regels'
     amount_from_items: 'Deze trechter neemt het dealbedrag over uit de regels.'
     empty: 'Nog geen regels.'
@@ -1050,3 +1059,5 @@ line_item:
         discount_amount: 'Korting (bedrag)'
         discount_help: 'In de valuta van de regel.'
         period_default: 'Zoals het product (eenmalig bij een vrije regel)'
+actor:
+    system: "%label% (automatisch)"

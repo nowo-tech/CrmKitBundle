@@ -806,6 +806,11 @@ lost_reason:
     no_decision: 'Sin decisión'
     other: 'Otro'
 activity_log:
+    private:
+        email_in: "Correo recibido (privado)"
+        email_out: "Correo enviado (privado)"
+        call_in: "Llamada recibida (privada)"
+        call_out: "Llamada realizada (privada)"
     title: "Actividades"
     log_call: "Registrar llamada"
     log_meeting: "Registrar reunión"
@@ -875,6 +880,7 @@ activity_log:
         subject: "Asunto"
         excerpt: "Extracto (hasta 500 caracteres)"
 activity_error:
+    visibility: "Solo quien registró una llamada o un correo puede elegir quién lo ve; las reuniones siempre se comparten."
     kind: "El tipo de una actividad no se puede cambiar."
     attendees_limit: "Una reunión tiene como máximo %max% asistentes."
     attendee_unknown: "Elige miembros del equipo y contactos que puedas ver."
@@ -992,6 +998,7 @@ products:
     empty: 'Aún no hay productos'
     empty_hint: 'Crea uno o impórtalos desde HubSpot.'
 product:
+    filter_placeholder: "Nombre o SKU"
     new: 'Nuevo producto'
     edit: 'Editar producto'
     created: 'Producto creado.'
@@ -1021,6 +1028,8 @@ recurring:
     four_yearly: 'Cada cuatro años'
     five_yearly: 'Cada cinco años'
 line_item:
+    product_unknown: "Ningún producto activo coincide: elige uno de la lista o escribe su nombre o SKU exactos."
+    product_placeholder: "Busca por nombre o SKU (vacío: línea libre)"
     title: 'Líneas'
     amount_from_items: 'Este embudo toma el importe de la oportunidad de las líneas.'
     empty: 'Aún no hay líneas.'
@@ -1050,3 +1059,5 @@ line_item:
         discount_amount: 'Descuento (importe)'
         discount_help: 'En la moneda de la línea.'
         period_default: 'Como el producto (pago único en una línea libre)'
+actor:
+    system: "%label% (automático)"

@@ -21,9 +21,13 @@ use Nowo\CrmKitBundle\Domain\Model\CrmSettings;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementAttendee;
 use Nowo\CrmKitBundle\Domain\Model\HostLink;
+use Nowo\CrmKitBundle\Domain\Model\HubSpot\HubSpotConnection;
 use Nowo\CrmKitBundle\Domain\Model\Import;
 use Nowo\CrmKitBundle\Domain\Model\MergeRecord;
 use Nowo\CrmKitBundle\Domain\Model\Note;
+use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
+use Nowo\CrmKitBundle\Domain\Model\Pipeline\NextAction;
+use Nowo\CrmKitBundle\Domain\Model\Pipeline\StageChange;
 use Nowo\CrmKitBundle\Domain\Model\RoleAssignment;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
@@ -80,6 +84,14 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
         // 0.11.0 (activities.enabled): who logged an activity, the members of a meeting.
         'engagement.author'         => [Engagement::class, 'author_id', 'id', true, null],
         'engagement_attendee.actor' => [EngagementAttendee::class, 'actor_id', 'id', false, null],
+        // 0.15.0 (pipeline.enabled): deals, their stage moves and next actions; (import.hubspot.enabled) the connection.
+        'deal.owner'                    => [Deal::class, 'owner_id', 'id', true, null],
+        'deal.created_by'               => [Deal::class, 'created_by_id', 'id', true, null],
+        'deal.updated_by'               => [Deal::class, 'updated_by_id', 'id', true, null],
+        'stage_change.actor'            => [StageChange::class, 'actor_id', 'id', false, null],
+        'next_action.created_by'        => [NextAction::class, 'created_by_id', 'id', true, null],
+        'hubspot_connection.created_by' => [HubSpotConnection::class, 'created_by_id', 'id', true, null],
+        'hubspot_connection.updated_by' => [HubSpotConnection::class, 'updated_by_id', 'id', true, null],
     ];
 
     /**

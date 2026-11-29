@@ -806,6 +806,11 @@ lost_reason:
     no_decision: 'Pas de décision'
     other: 'Autre'
 activity_log:
+    private:
+        email_in: "E-mail reçu (privé)"
+        email_out: "E-mail envoyé (privé)"
+        call_in: "Appel reçu (privé)"
+        call_out: "Appel passé (privé)"
     title: "Activités"
     log_call: "Consigner un appel"
     log_meeting: "Consigner une réunion"
@@ -875,6 +880,7 @@ activity_log:
         subject: "Objet"
         excerpt: "Extrait (jusqu'à 500 caractères)"
 activity_error:
+    visibility: "Seule la personne qui a enregistré un appel ou un e-mail peut choisir qui le voit ; les réunions sont toujours partagées."
     kind: "Le type d'une activité ne peut pas changer."
     attendees_limit: "Une réunion compte au plus %max% participants."
     attendee_unknown: "Choisissez des membres de l'équipe et des contacts que vous pouvez voir."
@@ -992,6 +998,7 @@ products:
     empty: 'Aucun produit pour l''instant'
     empty_hint: 'Créez-en un ou importez-les depuis HubSpot.'
 product:
+    filter_placeholder: "Nom ou SKU"
     new: 'Nouveau produit'
     edit: 'Modifier le produit'
     created: 'Produit créé.'
@@ -1021,6 +1028,8 @@ recurring:
     four_yearly: 'Tous les quatre ans'
     five_yearly: 'Tous les cinq ans'
 line_item:
+    product_unknown: "Aucun produit actif ne correspond : choisissez-en un dans la liste ou saisissez son nom ou son SKU exact."
+    product_placeholder: "Rechercher par nom ou SKU (vide : ligne libre)"
     title: 'Lignes'
     amount_from_items: 'Cet entonnoir prend le montant de l''affaire des lignes.'
     empty: 'Aucune ligne pour l''instant.'
@@ -1050,3 +1059,5 @@ line_item:
         discount_amount: 'Remise (montant)'
         discount_help: 'Dans la devise de la ligne.'
         period_default: 'Comme le produit (ponctuel pour une ligne libre)'
+actor:
+    system: "%label% (automatique)"

@@ -16,6 +16,7 @@ final readonly class ActivityView
     /**
      * @param string|null $subjectLabel the record when the entry is about another record than the page
      * @param array<string, bool|int|string|null> $params
+     * @param bool $systemActor (0.15.0) the actor is a system actor: `actorName` is its label
      */
     public function __construct(
         public string $id,
@@ -26,6 +27,7 @@ final readonly class ActivityView
         public ?string $actorName,
         public array $params,
         public DateTimeImmutable $occurredAt,
+        public bool $systemActor = false,
     ) {
     }
 }

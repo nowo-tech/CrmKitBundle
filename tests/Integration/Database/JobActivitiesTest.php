@@ -1,0 +1,403 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\CrmKitBundle\Tests\Integration\Database;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use InvalidArgumentException;
+use Nowo\CrmKitBundle\Application\ActorPersonalData;
+use Nowo\CrmKitBundle\Application\Pipeline\DealInput;
+use Nowo\CrmKitBundle\Application\Pipeline\DealService;
+use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
+use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
+use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
+use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
+use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
+use Nowo\CrmKitBundle\Domain\Read\ActivityView;
+use Nowo\CrmKitBundle\Domain\Read\EngagementView;
+use Nowo\CrmKitBundle\Domain\Read\FeedItem;
+use Nowo\CrmKitBundle\Domain\Service\ActivityFeedInterface;
+use Nowo\CrmKitBundle\Domain\Service\CrmActorPersonalDataInterface;
+use Nowo\CrmKitBundle\Domain\Service\CrmPersonalDataInterface;
+use Nowo\CrmKitBundle\Domain\Service\CrmReaderInterface;
+use Nowo\CrmKitBundle\Domain\Service\EngagementInput;
+use Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface;
+use Nowo\CrmKitBundle\Domain\Service\EngagementServiceInterface;
+use Nowo\CrmKitBundle\Domain\Service\MergeServiceInterface;
+use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceKey;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
+use Nowo\CrmKitBundle\Domain\Value\ActorRef;
+use Nowo\CrmKitBundle\Domain\Value\AuditEntry;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+use Nowo\CrmKitBundle\Domain\Value\TimelineFilter;
+use Nowo\CrmKitBundle\Domain\Value\TimelineWindow;
+use Throwable;
+
+use function array_filter;
+use function array_replace_recursive;
+use function array_values;
+use function json_encode;
+
+use const ARRAY_FILTER_USE_KEY;
+
+/**
+ * 0.15.0 (Beacon request 2026-11-29, D-20261129-13): activities written by server-side jobs as a person or a system
+ * actor, idempotent per source key and primary record; private activities (owner only / subject shared) on every read
+ * path; bulk visibility changes and removal by source key; the person export / anonymisation of deals and system rows.
+ */
+final class JobActivitiesTest extends CrmTestCase
+{
+    /**
+     * @param array<string, mixed> $config
+     */
+    protected function boot(array $config = []): void
+    {
+        /** @var array<string, mixed> $merged */
+        $merged = array_replace_recursive(['activities' => ['enabled' => true], 'pipeline' => ['enabled' => true, 'task_port' => 'test.task_port']], $config);
+        parent::boot($merged);
+    }
+
+    public function testASystemActorLogsOnceAndShowsByItsLabel(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada  = $this->contact();
+        $acme = $this->company('Acme');
+        $this->records()->affiliate($ada, $acme, null, true);
+        $linker = ActivityActor::system(new SystemActor('mail_linker', "Mail\u{200B} linker "));
+        $key    = new ActivitySourceKey('mail:abc123');
+        $id     = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Quote'), $key);
+        self::assertSame($id, $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Quote again'), $key), 'same key, same record: the activity already logged');
+        self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'));
+        self::assertSame(['system:mail_linker', 'Mail linker', 'mail:abc123', 'shared'], [$this->text('SELECT author_id FROM nowo_crm_engagement WHERE id = ?', [$id]), $this->text('SELECT author_label FROM nowo_crm_engagement WHERE id = ?', [$id]), $this->text('SELECT source_key FROM nowo_crm_engagement WHERE id = ?', [$id]), $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$id])]);
+        self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$id]), 'fanned out to the company as log() does');
+        $other = $this->contact('Bea', 'Other');
+        self::assertNotSame($id, $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $other, $this->email('Quote'), $key), 'the same message on another primary record');
+
+        $audit = array_values(array_filter($this->recorder()->audit, static fn (AuditEntry $e): bool => $e->action === 'crm.activity.logged'));
+        self::assertSame('system:mail_linker', $audit[0]->actor?->value);
+        self::assertSame(['job', 'mail_linker', 'Mail linker'], [$audit[0]->origin?->channel, $audit[0]->origin?->tokenId, $audit[0]->origin?->tokenName]);
+
+        $item = $this->engagementItems(SubjectType::Contact, $ada)[0];
+        self::assertTrue($item->systemActor);
+        self::assertSame('Mail linker', $item->actorName);
+        self::assertTrue($item->engagement?->systemAuthor);
+        $timeline = $this->service(CrmReaderInterface::class)->timeline(SubjectType::Contact, $ada);
+        $entry    = array_values(array_filter($timeline, static fn (ActivityView $a): bool => $a->kind === ActivityKind::Email))[0];
+        self::assertTrue($entry->systemActor);
+        self::assertSame('Mail linker', $entry->actorName);
+
+        // Gated off, another tenant's record, a meeting, a private activity without a person: refused.
+        $this->expectThrows(NotAvailableException::class, fn (): string => $this->jobs()->logAs(new TenantRef('beta'), $linker, SubjectType::Contact, $ada, $this->email('x')));
+        $this->ctx()->enabled['acme'] = false;
+        $this->expectThrows(NotAvailableException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('x')));
+        $this->ctx()->enabled['acme'] = true;
+        $this->expectThrows(NotAvailableException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Deal, $ada, $this->email('x')));
+        $this->expectErrors(['kind' => 'activity_error.kind'], fn (): string => $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, new EngagementInput(ActivityKind::Meeting, new DateTimeImmutable(), 'M', endsAt: new DateTimeImmutable('+1 hour'), timezone: 'UTC')));
+        $this->expectErrors(['visibility' => 'activity_error.visibility'], fn (): string => $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('x', ActivityVisibility::OwnerOnly)));
+
+        // A system actor's row is someone else's: changing it needs manage; the session never acts as `system:`.
+        $this->actAs('leo', 'view', 'edit');
+        $this->expectThrows(AccessDeniedException::class, fn () => $this->engagements()->delete($id));
+        $this->ctx()->actor = 'system:mail_linker';
+        $this->expectThrows(NotAvailableException::class, fn (): string => $this->engagements()->log(SubjectType::Contact, $ada, $this->email('x')));
+    }
+
+    public function testAPersonNeedsEditThroughTheExplicitActorCheck(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view');
+        $bob = ActivityActor::person(new ActorRef('bob'), new SystemActor('mail_linker', 'Mail linker'));
+        $this->expectThrows(AccessDeniedException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi')));
+        $this->ctx()->grant('acme', 'bob', 'edit');
+        $id = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi'));
+        self::assertSame('bob', $this->text('SELECT author_id FROM nowo_crm_engagement WHERE id = ?', [$id]));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE author_label IS NOT NULL'), 'a person needs no label');
+        self::assertSame('{"via":"job","token":"Mail linker"}', json_encode(array_filter($this->paramsOf($ada), static fn (string $k): bool => $k !== 'engagement', ARRAY_FILTER_USE_KEY)));
+        $this->ctx()->denied[] = 'edit:' . $ada;
+        $this->expectThrows(AccessDeniedException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi')));
+        $this->expectThrows(InvalidArgumentException::class, static fn (): ActivityActor => ActivityActor::person(new ActorRef(ActorPersonalData::PLACEHOLDER)));
+        $this->expectThrows(InvalidArgumentException::class, static fn (): ActivityActor => ActivityActor::person(new ActorRef('system:x')));
+    }
+
+    public function testPrivateActivitiesShowTheirDetailsOnlyToTheirAuthor(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $bob     = ActivityActor::person(new ActorRef('bob'));
+        $private = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Secret subject', ActivityVisibility::OwnerOnly, 'Secret body'), new ActivitySourceKey('mbx:1:m1'));
+        $subject = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Shared subject', ActivityVisibility::SubjectShared, 'Hidden body'), new ActivitySourceKey('mbx:1:m2'));
+
+        // The manager (ana) sees neutral rows: no subject on owner_only, never a body; both still counted.
+        $views = $this->views(SubjectType::Contact, $ada);
+        self::assertCount(2, $views);
+        self::assertSame([null, null, true, ActivityVisibility::OwnerOnly], [$views[$private]->title, $views[$private]->body, $views[$private]->redacted, $views[$private]->visibility]);
+        self::assertSame(['Shared subject', null, true], [$views[$subject]->title, $views[$subject]->body, $views[$subject]->redacted]);
+        $this->expectThrows(AccessDeniedException::class, fn () => $this->engagements()->edit($private, $this->email('Mine now', ActivityVisibility::Shared), 1));
+        $this->expectThrows(AccessDeniedException::class, fn () => $this->engagements()->edit($subject, $this->email('Mine now'), 1));
+        self::assertStringNotContainsString('Secret', (string) json_encode($this->service(CrmPersonalDataInterface::class)->export($ada)), 'a contact\'s export never carries the hidden details');
+        self::assertStringNotContainsString('Hidden body', (string) json_encode($this->service(CrmPersonalDataInterface::class)->export($ada)));
+        self::assertStringContainsString('Shared subject', (string) json_encode($this->service(CrmPersonalDataInterface::class)->export($ada)));
+
+        // The author sees and edits everything, and may re-scope; nobody else may.
+        $this->ctx()->actor = 'bob';
+        $views              = $this->views(SubjectType::Contact, $ada);
+        self::assertSame(['Secret subject', 'Secret body', false], [$views[$private]->title, $views[$private]->body, $views[$private]->redacted]);
+        $this->engagements()->edit($private, $this->email('Secret subject', ActivityVisibility::Shared, 'Secret body'), 1);
+        self::assertSame('shared', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$private]));
+        $this->admin();
+        $this->expectErrors(['visibility' => 'activity_error.visibility'], fn () => $this->engagements()->edit($private, $this->email('x', ActivityVisibility::OwnerOnly), 2));
+        $this->engagements()->edit($private, $this->email('Edited by the manager', ActivityVisibility::Shared), 2);
+        self::assertSame('shared', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$private]));
+
+        // From the pages: calls and e-mails only.
+        $own = $this->engagements()->log(SubjectType::Contact, $ada, $this->email('Ana private', ActivityVisibility::OwnerOnly));
+        self::assertSame('owner_only', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$own]));
+        $this->expectErrors(['visibility' => 'activity_error.visibility'], fn (): string => $this->engagements()->log(SubjectType::Contact, $ada, new EngagementInput(ActivityKind::Meeting, new DateTimeImmutable('2026-11-20 10:00', new DateTimeZone('UTC')), 'M', endsAt: new DateTimeImmutable('2026-11-20 11:00', new DateTimeZone('UTC')), timezone: 'UTC', visibility: ActivityVisibility::OwnerOnly)));
+    }
+
+    public function testAnAnonymisedAuthorRevealsToNobody(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $id = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('bob')), SubjectType::Contact, $ada, $this->email('Secret subject', ActivityVisibility::OwnerOnly, 'Secret body'));
+        $this->service(CrmActorPersonalDataInterface::class)->anonymiseActor('bob');
+        self::assertSame(ActorPersonalData::PLACEHOLDER, $this->text('SELECT author_id FROM nowo_crm_engagement WHERE id = ?', [$id]));
+        self::assertSame('owner_only', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$id]), 'never falls back to shared');
+        self::assertTrue($this->views(SubjectType::Contact, $ada)[$id]->redacted);
+        $this->ctx()->actor = 'bob';
+        self::assertTrue($this->views(SubjectType::Contact, $ada)[$id]->redacted, 'the former author is nobody now');
+        $this->ctx()->actor = ActorPersonalData::PLACEHOLDER;
+        $this->expectThrows(NotAvailableException::class, fn (): array => $this->views(SubjectType::Contact, $ada));
+        $this->admin();
+        $this->expectThrows(AccessDeniedException::class, fn () => $this->engagements()->edit($id, $this->email('x'), 2));
+        // A bulk change cannot make it private-to-someone again, nor shared by a person: only the job may share it.
+        self::assertSame(0, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::prefix('none'), ActivityVisibility::Shared));
+        foreach ([[null, null], ['bob', null], [null, 'bob'], [ActorPersonalData::PLACEHOLDER, ActorPersonalData::PLACEHOLDER], ['system:x', 'system:x']] as [$author, $viewer]) {
+            self::assertFalse(ActivityVisibility::OwnerOnly->reveals($author, $viewer));
+        }
+        self::assertTrue(ActivityVisibility::OwnerOnly->reveals('bob', 'bob'));
+        self::assertTrue(ActivityVisibility::Shared->reveals(null, null));
+    }
+
+    public function testBulkVisibilityAndRemovalBySourceKey(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada = $this->contact();
+        $bea = $this->contact('Bea', 'Other');
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $bob = ActivityActor::person(new ActorRef('bob'));
+        $ids = [];
+        foreach (['mbx:1:a', 'mbx:1:b', 'mbx:2:a'] as $key) {
+            $ids[$key] = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email($key, ActivityVisibility::OwnerOnly), new ActivitySourceKey($key));
+        }
+        $twin   = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $bea, $this->email('twin', ActivityVisibility::OwnerOnly), new ActivitySourceKey('mbx:1:a'));
+        $system = $this->jobs()->logAs($this->tenant(), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $ada, $this->email('sys'), new ActivitySourceKey('mbx:1:s'));
+
+        self::assertSame(3, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::prefix('mbx:1:'), ActivityVisibility::SubjectShared, new SystemActor('mail_linker', 'Mail linker')), 'both records, the system row skipped');
+        self::assertSame(0, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::prefix('mbx:1:'), ActivityVisibility::SubjectShared), 'nothing left to change');
+        self::assertSame('owner_only', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$ids['mbx:2:a']]));
+        self::assertSame('shared', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$system]));
+        self::assertSame(0, $this->jobs()->updateVisibility(new TenantRef('beta'), ActivitySourceMatch::prefix('mbx:'), ActivityVisibility::Shared), 'another tenant');
+        self::assertSame(1, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::keys([new ActivitySourceKey('mbx:2:a'), new ActivitySourceKey('mbx:2:a')]), ActivityVisibility::Shared));
+        self::assertContains('crm.activity.visibility_changed', $this->recorder()->actions());
+
+        // Re-logging the same message keeps the visibility it has now.
+        self::assertSame($ids['mbx:2:a'], $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('again', ActivityVisibility::OwnerOnly), new ActivitySourceKey('mbx:2:a')));
+        self::assertSame('shared', $this->text('SELECT visibility FROM nowo_crm_engagement WHERE id = ?', [$ids['mbx:2:a']]));
+
+        // Removal: by keys, then by prefix, with the subject rows, a timeline entry and the audit.
+        self::assertSame(2, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::keys([new ActivitySourceKey('mbx:1:a')])), 'the message on both records');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id IN (?, ?)', [$ids['mbx:1:a'], $twin]));
+        self::assertSame(2, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::prefix('mbx:1:')));
+        self::assertSame(0, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::prefix('mbx:1:')));
+        self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'));
+        self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject'));
+        self::assertContains('crm.activity.removed', $this->recorder()->actions());
+        self::assertSame(4, $this->int("SELECT COUNT(*) FROM nowo_crm_activity WHERE kind = 'activity_deleted' AND actor_id = 'system:crm'"));
+
+        $this->ctx()->enabled['acme'] = false;
+        $this->expectThrows(NotAvailableException::class, fn (): int => $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::prefix('mbx:')));
+        $this->expectThrows(InvalidArgumentException::class, static fn (): ActivitySourceMatch => ActivitySourceMatch::prefix('mb'));
+        $this->expectThrows(InvalidArgumentException::class, static fn (): ActivitySourceMatch => ActivitySourceMatch::keys([]));
+    }
+
+    public function testBulkCallsRunInBatches(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $bob = ActivityActor::person(new ActorRef('bob'));
+        for ($i = 0; $i < EngagementJobLoggerInterface::BATCH + 3; ++$i) {
+            $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('m' . $i), new ActivitySourceKey('mbx:9:' . $i));
+        }
+        self::assertSame(EngagementJobLoggerInterface::BATCH + 3, $this->jobs()->updateVisibility($this->tenant(), ActivitySourceMatch::prefix('mbx:9:'), ActivityVisibility::OwnerOnly));
+        self::assertSame(EngagementJobLoggerInterface::BATCH + 3, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::prefix('mbx:9:')));
+        self::assertCount(2, array_filter($this->recorder()->audit, static fn (AuditEntry $e): bool => $e->action === 'crm.activity.removed'), 'one audit entry per batch');
+    }
+
+    public function testAMergeKeepsOneSourceKeyPerRecord(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada    = $this->contact();
+        $dup    = $this->contact('Ada', 'Dup');
+        $linker = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key    = new ActivitySourceKey('mbx:1:m');
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('m'), $key);
+        $moved = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $dup, $this->email('m'), $key);
+        $other = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $dup, $this->email('n'), new ActivitySourceKey('mbx:1:n'));
+        $this->service(MergeServiceInterface::class)->merge(SubjectType::Contact, $ada, $dup, [], $this->int('SELECT version FROM nowo_crm_contact WHERE id = ?', [$ada]), $this->int('SELECT version FROM nowo_crm_contact WHERE id = ?', [$dup]));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id = ? AND source_key IS NOT NULL', [$moved]));
+        self::assertSame('mbx:1:n', $this->text('SELECT source_key FROM nowo_crm_engagement WHERE id = ?', [$other]));
+        self::assertSame(3, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE subject_id = ?', [$ada]));
+    }
+
+    public function testThePersonExportAndAnonymisationCoverDealsAndRefuseSystemActors(): void
+    {
+        $this->boot();
+        $this->actAs('ana', 'view', 'edit', 'manage');
+        $ada    = $this->contact();
+        $funnel = $this->service(FunnelService::class)->create(FunnelKind::Deal, null, 'Sales');
+        $deal   = $this->service(DealService::class)->create(new DealInput('Engines', $funnel, contactId: $ada));
+        $this->connection()->executeStatement("UPDATE nowo_crm_deal SET owner_id = 'ana' WHERE id = ?", [$deal]);
+        $this->jobs()->logAs($this->tenant(), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $ada, $this->email('sys'));
+        $personal = $this->service(CrmActorPersonalDataInterface::class);
+        $export   = $personal->exportActor('ana');
+        /** @var array<string, array<string, list<string>>> $tenants */
+        $tenants = $export['tenants'];
+        self::assertSame([$deal], $tenants['acme']['deal.owner'] ?? null);
+        self::assertSame([$deal], $tenants['acme']['deal.created_by'] ?? null);
+        self::assertArrayHasKey('deal.updated_by', $tenants['acme']);
+        $personal->anonymiseActor('ana');
+        self::assertSame([ActorPersonalData::PLACEHOLDER, ActorPersonalData::PLACEHOLDER], [$this->text('SELECT owner_id FROM nowo_crm_deal WHERE id = ?', [$deal]), $this->text('SELECT created_by_id FROM nowo_crm_deal WHERE id = ?', [$deal])]);
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_stage_change WHERE actor_id = 'ana'"));
+        self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement WHERE author_id = 'system:mail_linker'"), 'system rows are nobody\'s personal data');
+        $this->expectErrors(['actor' => 'error.invalid'], static fn (): array => $personal->exportActor('system:mail_linker'));
+        $this->expectErrors(['actor' => 'error.invalid'], static fn (): int => $personal->anonymiseActor('system:mail_linker'));
+    }
+
+    public function testThePagesShowSystemActorsAndNeutralRows(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $this->jobs()->logAs($this->tenant(), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $ada, $this->email('Linked subject'));
+        $private = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('bob'), new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $ada, $this->email('Secret subject', ActivityVisibility::OwnerOnly, 'Secret body'));
+        $page    = $this->client->request('GET', '/crm/contacts/' . $ada);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertStringContainsString('Mail linker (automatic)', $page->filter('[data-testid="crm-feed-system-actor"]')->text());
+        self::assertSame('E-mail received (private)', $page->filter('[data-testid="crm-feed-private"]')->text());
+        self::assertStringNotContainsString('Secret', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('Linked subject', $page->text());
+        self::assertCount(0, $page->filter('[data-testid="crm-activity-edit"][href*="' . $private . '"]'), 'no edit form for a private row');
+        self::assertSame(403, $this->httpStatus('GET', '/crm/activities/' . $private . '/edit'));
+
+        $this->ctx()->actor = 'bob';
+        $page               = $this->client->request('GET', '/crm/contacts/' . $ada);
+        self::assertStringContainsString('Secret subject', $page->text());
+        self::assertSame(200, $this->httpStatus('GET', '/crm/activities/' . $private . '/edit'));
+    }
+
+    private function tenant(): TenantRef
+    {
+        return new TenantRef('acme');
+    }
+
+    private function email(string $title, ?ActivityVisibility $visibility = null, ?string $body = 'Excerpt'): EngagementInput
+    {
+        return new EngagementInput(ActivityKind::Email, new DateTimeImmutable('2026-11-18 09:30', new DateTimeZone('UTC')), $title, $body, ActivityDirection::In, visibility: $visibility);
+    }
+
+    private function jobs(): EngagementJobLoggerInterface
+    {
+        return $this->service(EngagementJobLoggerInterface::class);
+    }
+
+    private function engagements(): EngagementServiceInterface
+    {
+        return $this->service(EngagementServiceInterface::class);
+    }
+
+    /**
+     * @return list<FeedItem>
+     */
+    private function engagementItems(SubjectType $type, string $id): array
+    {
+        $items = $this->service(ActivityFeedInterface::class)->feed($type, $id, new TimelineFilter(), new TimelineWindow())->items;
+
+        return array_values(array_filter($items, static fn (FeedItem $i): bool => $i->engagement instanceof EngagementView));
+    }
+
+    /**
+     * @return array<string, EngagementView>
+     */
+    private function views(SubjectType $type, string $id): array
+    {
+        $out = [];
+        foreach ($this->engagementItems($type, $id) as $item) {
+            if ($item->engagement instanceof EngagementView) {
+                $out[$item->engagement->id] = $item->engagement;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The parameters of the record's last e-mail timeline entry.
+     *
+     * @return array<string, mixed>
+     */
+    private function paramsOf(string $contact): array
+    {
+        $entries = array_values(array_filter($this->service(CrmReaderInterface::class)->timeline(SubjectType::Contact, $contact), static fn (ActivityView $a): bool => $a->kind === ActivityKind::Email));
+
+        return $entries[0]->params;
+    }
+
+    /**
+     * @param array<string, string> $errors
+     * @param callable(): mixed $call
+     */
+    private function expectErrors(array $errors, callable $call): void
+    {
+        try {
+            $call();
+            self::fail('accepted');
+        } catch (InvalidInputException $e) {
+            self::assertSame($errors, $e->errors);
+        }
+    }
+
+    /**
+     * @param class-string<Throwable> $class
+     * @param callable(): mixed $call
+     */
+    private function expectThrows(string $class, callable $call): void
+    {
+        try {
+            $call();
+            self::fail('no ' . $class);
+        } catch (Throwable $e) {
+            self::assertInstanceOf($class, $e, $e->getMessage());
+        }
+    }
+}

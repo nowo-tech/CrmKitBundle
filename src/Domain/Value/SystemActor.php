@@ -15,7 +15,7 @@ use function trim;
 /**
  * A server-side author that is not a person (0.15.0): a host job such as a mail linker. `key` is stable
  * (`[a-z][a-z0-9_.-]{0,62}`); `label` is the display name shown instead of a person ("Mail linker"), cut to
- * {@see self::MAX_LABEL} characters without control or format characters. Stored as the author id `system:<key>`
+ * {@see self::MAX_LABEL} characters without control or format characters (runs of spaces become one). Stored as the author id `system:<key>`
  * (reserved: a host person id never starts with it). Built by host code only, never from HTTP input.
  */
 final readonly class SystemActor
@@ -40,7 +40,8 @@ final readonly class SystemActor
      */
     public function __construct(public string $key, string $label)
     {
-        $clean = preg_match('//u', $label) === 1 ? trim(mb_substr(trim((string) preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/u', ' ', $label)), 0, self::MAX_LABEL)) : '';
+        // Format characters (ZWSP, bidi marks) go; controls, separators and runs of spaces become one space.
+        $clean = preg_match('//u', $label) === 1 ? trim(mb_substr(trim((string) preg_replace('/[\p{Cc}\p{Zl}\p{Zp}\s]+/u', ' ', (string) preg_replace('/\p{Cf}+/u', '', $label))), 0, self::MAX_LABEL)) : '';
         if (preg_match(self::KEY_PATTERN, $key) !== 1 || $clean === '') {
             throw new InvalidArgumentException('A system actor has a key matching [a-z][a-z0-9_.-]{0,62} and a printable label.');
         }

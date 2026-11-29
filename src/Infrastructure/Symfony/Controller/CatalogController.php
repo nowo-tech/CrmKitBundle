@@ -22,6 +22,7 @@ use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Domain\Value\Quantity;
 use Nowo\CrmKitBundle\Domain\Value\TaxRate;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ActionType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\AdminFilterType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\LineItemType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ProductType;
 use Nowo\TransactionDoctrine\WriteUnit\AsWriteUnit;
@@ -31,9 +32,11 @@ use Nowo\UiKitBundle\View\EmptyState;
 use Nowo\UiKitBundle\View\ListPage;
 use Nowo\UiKitBundle\View\PageHeader;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function intdiv;
 use function is_array;
 use function is_numeric;
 use function is_string;
@@ -78,10 +81,21 @@ final readonly class CatalogController
         return $this->ui->guard(function () use ($request): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $this->ui->require(CrmPermission::View);
             $archived = $request->query->get('archived') === '1';
-            $text     = $request->query->get('q');
-            $page     = $this->products->products(is_string($text) ? $text : null, $archived, null, 200);
-            $manage   = $this->ui->can(CrmPermission::Manage) && $this->ui->can(CrmPermission::AmountsView);
-            $rows     = [];
+            $q        = $request->query->all();
+            $text     = is_string($q['q'] ?? null) ? $q['q'] : null;
+            // 0.15.0 (request 2026-11-29): numbered pages with the total, the `q` filter and "Rows per page"
+            // (`ui.list_per_page`), like the other lists; a page past the end shows the last page.
+            $perPage = $this->ui->options->perPage($q['per_page'] ?? null, $this->ui->pageSize);
+            $number  = ListFilters::page($q['page'] ?? null);
+            $page    = $this->products->page($text, $archived, $number, $perPage);
+            if ($page->products === [] && $number > 1 && $page->total > 0) {
+                $number = intdiv($page->total - 1, $perPage) + 1;
+                $page   = $this->products->page($text, $archived, $number, $perPage);
+            }
+            $filters = $this->ui->form(AdminFilterType::class, null, ['per_page' => $this->ui->filterPerPage()], '');
+            $filters->handleRequest($request);
+            $manage = $this->ui->can(CrmPermission::Manage) && $this->ui->can(CrmPermission::AmountsView);
+            $rows   = [];
             foreach ($page->products as $product) {
                 $rows[] = [
                     'name'      => $product->name,
@@ -108,15 +122,48 @@ final readonly class CatalogController
                         new Column('status', UiSupport::label('product.status'), priority: 3),
                     ],
                     $rows,
+                    $this->ui->filterView($filters, $perPage),
                     rowActions: fn (mixed $row): array => $manage && is_array($row) && ($row['row'] ?? null) instanceof ProductView ? [$this->dialogs->opener('edit', 'product.edit', 'nowo_crm_kit_product_edit', ['id' => $row['row']->id], 'crm-product-edit')] : [],
-                    empty: new EmptyState(UiSupport::label('products.empty'), UiSupport::label('products.empty_hint')),
+                    pagination: $this->ui->pagination($page->total, $number, $perPage, 'nowo_crm_kit_products', $request),
+                    empty: $text !== null && trim($text) !== '' ? new EmptyState(null, UiSupport::label('list.no_match_filters'), new Action('custom', UiSupport::label('list.filter.clear'), $this->ui->url('nowo_crm_kit_products', $archived ? ['archived' => '1'] : []), icon: 'filter_off', variant: 'secondary', attributes: ['data-testid' => 'crm-list-clear-filters'])) : new EmptyState(UiSupport::label('products.empty'), UiSupport::label('products.empty_hint')),
+                    filtersClearHref: $this->ui->url('nowo_crm_kit_products', $archived ? ['archived' => '1'] : []),
                     bundle: UiSupport::DOMAIN,
                     layout: $this->ui->layout(),
                     attributes: ['data-testid' => 'crm-products'],
+                    filterFields: $this->ui->filterFields(null, UiSupport::label('product.filter_placeholder')),
                     responsive: 'cards',
                 ),
                 'crm_dialog' => $this->dialogs->shell('products.title'),
             ]);
+        });
+    }
+
+    /**
+     * The product picker of the line form (0.15.0): `GET …/products/search?q=<text>[&limit=<n>]`, the JSON of the
+     * UiKit combobox (`{"groups": [{"label", "options": [{"value": "<id>", "label", "description"}]}]}`): active
+     * products of the tenant whose name or SKU contains the text (at least 2 characters), by name, at most 20. `view`
+     * and `amounts_view` (404 / 403 otherwise, as JSON-less errors of the gate). Never cached.
+     */
+    public function searchProducts(Request $request): Response
+    {
+        return $this->ui->guard(function () use ($request): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $query   = $request->query->all();
+            $text    = is_string($query['q'] ?? null) ? $query['q'] : '';
+            $limit   = is_string($query['limit'] ?? null) && is_numeric($query['limit']) ? (int) $query['limit'] : ProductReader::PICK_MAX;
+            $options = [];
+            foreach ($this->products->pick($text, $limit) as $product) {
+                $options[] = [
+                    'value'       => $product->id,
+                    'label'       => $product->name,
+                    'description' => trim(($product->sku ?? '') . ($product->unitPrice instanceof MinorMoney ? ' · ' . $product->unitPrice->decimal() . ' ' . $product->unitPrice->currency : ''), ' ·'),
+                ];
+            }
+            $response = new JsonResponse(['groups' => $options === [] ? [] : [['label' => $this->ui->trans('products.title'), 'options' => $options]]]);
+            $response->headers->set('Cache-Control', 'no-store, private');
+            $response->headers->set('X-Content-Type-Options', 'nosniff');
+            $response->setVary(['Cookie', 'Accept'], false);
+
+            return $response;
         });
     }
 
@@ -178,13 +225,8 @@ final readonly class CatalogController
     {
         return $this->ui->guard(function () use ($request, $id): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $this->ui->require(CrmPermission::AmountsView);
-            $items   = $this->lineItems->items($id);
-            $choices = [];
-            foreach ($this->products->products(null, false, null, 200)->products as $product) {
-                $label           = $product->name . ($product->unitPrice instanceof MinorMoney ? ' · ' . $product->unitPrice->decimal() . ' ' . $product->unitPrice->currency : '');
-                $choices[$label] = $product->id;
-            }
-            $form   = $this->ui->form(LineItemType::class, ['quantity' => '1', 'currency' => $items->currency], ['products' => $choices], 'crm_line_item');
+            $items  = $this->lineItems->items($id);
+            $form   = $this->ui->form(LineItemType::class, ['quantity' => '1', 'currency' => $items->currency], ['product_search' => $this->ui->url('nowo_crm_kit_product_search')], 'crm_line_item');
             $status = $this->submit($request, $form, function () use ($request, $form, $id): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 $this->lineItemService->add($id, $this->lineInput($form, true));
                 $this->ui->flash($request, 'success', 'line_item.added');
@@ -361,9 +403,13 @@ final readonly class CatalogController
      */
     private function lineInput(FormInterface $form, bool $adding): LineItemInput
     {
-        $fields   = [];
-        $errors   = [];
-        $product  = $adding ? $this->text($form, 'product') : null;
+        $fields  = [];
+        $errors  = [];
+        $product = $adding ? $this->text($form, 'product') : null;
+        if ($product !== null) {
+            // 0.15.0: the picked product's id, or a typed name / SKU naming exactly one active product.
+            $product = $this->products->resolve($product) ?? throw InvalidInputException::field('product', 'line_item.product_unknown');
+        }
         $name     = $this->text($form, 'name');
         $currency = $this->text($form, 'currency');
         $quantity = null;

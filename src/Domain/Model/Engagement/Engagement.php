@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Domain\Model\Engagement;
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 
 /**
@@ -43,6 +44,8 @@ class Engagement
     private ?string $authorLabel = null;
 
     private ?string $sourceKey = null;
+
+    private ActivityVisibility $visibility = ActivityVisibility::Shared;
 
     private DateTimeImmutable $updatedAt;
 
@@ -186,6 +189,23 @@ class Engagement
     {
         $this->authorLabel = $authorLabel;
         $this->sourceKey   = $sourceKey;
+    }
+
+    /** Who sees the details (0.15.0). */
+    public function getVisibility(): ActivityVisibility
+    {
+        return $this->visibility;
+    }
+
+    /**
+     * Sets who sees the details (0.15.0; checked by the service: a non-`shared` value only with an author person).
+     */
+    public function changeVisibility(ActivityVisibility $visibility, ?DateTimeImmutable $now = null): void
+    {
+        if ($this->visibility !== $visibility && $now instanceof DateTimeImmutable) {
+            $this->updatedAt = $now;
+        }
+        $this->visibility = $visibility;
     }
 
     /** The optimistic version. */

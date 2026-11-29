@@ -132,6 +132,7 @@ use Nowo\CrmKitBundle\Domain\Service\CrmPersonalDataInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmReaderInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmSettingsInterface;
 use Nowo\CrmKitBundle\Domain\Service\EmailTemplatesInterface;
+use Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface;
 use Nowo\CrmKitBundle\Domain\Service\EngagementServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\FieldServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\HostLinkServiceInterface;
@@ -456,7 +457,14 @@ final class ServiceDefinitions
         // System API (0.2.1): a host person's references across tenants.
         $s->set(DoctrineCrmActorDataStore::class)->args([service(DoctrineTransactionRunner::class), $mentions ? service(Mentions::class) : null]);
         $s->alias(CrmActorDataStoreInterface::class, DoctrineCrmActorDataStore::class);
-        $s->set(ActorPersonalData::class)->args([service(CrmActorDataStoreInterface::class), service(TransactionRunnerInterface::class), service(CrmAuditSinkInterface::class), $clock, $events, $activities ? [...CrmActorDataStoreInterface::KINDS, ...CrmActorDataStoreInterface::ACTIVITY_KINDS, ...($mentions ? [CrmActorDataStoreInterface::MENTION_KIND] : [])] : CrmActorDataStoreInterface::KINDS]);
+        $s->set(ActorPersonalData::class)->args([service(CrmActorDataStoreInterface::class), service(TransactionRunnerInterface::class), service(CrmAuditSinkInterface::class), $clock, $events, [
+            ...CrmActorDataStoreInterface::KINDS,
+            ...($activities ? CrmActorDataStoreInterface::ACTIVITY_KINDS : []),
+            ...($mentions ? [CrmActorDataStoreInterface::MENTION_KIND] : []),
+            // 0.15.0: the deals and the HubSpot connection too (only while their tables are mapped).
+            ...($pipeline ? CrmActorDataStoreInterface::PIPELINE_KINDS : []),
+            ...($hubspot ? CrmActorDataStoreInterface::HUBSPOT_KINDS : []),
+        ]]);
         $s->alias(CrmActorPersonalDataInterface::class, ActorPersonalData::class)->public();
         // 0.13.0 (audit ZDI-M1): with the e-mail templates, the contact's erasure covers MailKit's sent-mail log.
         $templatesOn = $activities && is_array($config['templates'] ?? null) && ($config['templates']['enabled'] ?? false) === true;
@@ -690,8 +698,10 @@ final class ServiceDefinitions
         $s->alias(CrmNotifierInterface::class, $p . 'default.notifier');
         $s->set($p . 'default.audience', ScopedRecordAudience::class)->args([param($p . 'security.resource_scoping')]);
         $s->alias(CrmRecordAudienceInterface::class, $p . 'default.audience');
-        $s->set(EngagementService::class)->args([service(WriteSupport::class), service(EngagementStoreInterface::class), service(CrmActorDirectoryInterface::class), param($p . 'activities.call_outcomes'), $pipeline ? service(PipelineStoreInterface::class) : null]);
+        $s->set(EngagementService::class)->args([service(WriteSupport::class), service(EngagementStoreInterface::class), service(CrmActorDirectoryInterface::class), param($p . 'activities.call_outcomes'), $pipeline ? service(PipelineStoreInterface::class) : null, service(CrmAccessCheckerInterface::class)]);
         $s->alias(EngagementServiceInterface::class, EngagementService::class)->public();
+        // 0.15.0: server-side jobs log activities as an explicit person or system actor (never wired to HTTP input).
+        $s->alias(EngagementJobLoggerInterface::class, EngagementService::class)->public();
         if ($mentions) {
             $s->set(Mentions::class)->args([service(WriteSupport::class), service(CrmActorDirectoryInterface::class), service(CrmRecordAudienceInterface::class), param('kernel.secret'), param($p . 'activities.mentions.max_per_note'), service(EngagementStoreInterface::class), param($p . 'activities.mentions.rate_limit.limit'), param($p . 'activities.mentions.rate_limit.interval')]);
             $s->alias(MentionDirectoryInterface::class, Mentions::class)->public();

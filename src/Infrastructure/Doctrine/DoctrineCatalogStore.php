@@ -8,6 +8,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use Nowo\CrmKitBundle\Application\Catalog\Port\CatalogStoreInterface;
 use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
 use Nowo\CrmKitBundle\Domain\Model\Catalog\DealTotals;
@@ -19,6 +20,7 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function is_array;
 use function is_string;
+use function max;
 use function method_exists;
 use function str_replace;
 
@@ -69,20 +71,41 @@ final readonly class DoctrineCatalogStore implements CatalogStoreInterface
      */
     public function products(TenantRef $tenant, ?string $text, bool $withArchived, ?array $after, int $limit): array
     {
-        $qb = $this->em()->createQueryBuilder()->select('p')->from(Product::class, 'p')
-            ->where('p.tenantId = :tenant')->setParameter('tenant', $tenant->value)
-            ->orderBy('p.name')->addOrderBy('p.id');
+        $qb = $this->productQuery($tenant, $text, $withArchived)->select('p')->orderBy('p.name')->addOrderBy('p.id');
+        if ($after !== null) {
+            $qb->andWhere('(p.name > :after OR (p.name = :after AND p.id > :afterId))')->setParameter('after', $after['v'])->setParameter('afterId', $after['id']); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        }
+
+        return $this->exact($qb->setMaxResults($limit + 1)->getQuery()->getResult(), Product::class, $tenant); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function productPage(TenantRef $tenant, ?string $text, bool $withArchived, int $offset, int $limit): array
+    {
+        $total = (int) $this->productQuery($tenant, $text, $withArchived)->select('COUNT(p.id)')->getQuery()->getSingleScalarResult();
+        $rows  = $this->productQuery($tenant, $text, $withArchived)->select('p')->orderBy('p.name')->addOrderBy('p.id')
+            ->setFirstResult(max(0, $offset))->setMaxResults($limit)->getQuery()->getResult();
+
+        return ['rows' => $this->exact($rows, Product::class, $tenant), 'total' => $total];
+    }
+
+    /**
+     * The tenant's products matching the filters (no select, no order).
+     */
+    private function productQuery(TenantRef $tenant, ?string $text, bool $withArchived): QueryBuilder
+    {
+        $qb = $this->em()->createQueryBuilder()->from(Product::class, 'p')
+            ->where('p.tenantId = :tenant')->setParameter('tenant', $tenant->value);
         if (!$withArchived) {
             $qb->andWhere('p.archived = :archived')->setParameter('archived', false); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         }
         if ($text !== null) {
             $qb->andWhere("(LOWER(p.name) LIKE LOWER(:q) ESCAPE '!' OR LOWER(p.sku) LIKE LOWER(:q) ESCAPE '!')")->setParameter('q', '%' . $this->escapeLike($text) . '%'); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         }
-        if ($after !== null) {
-            $qb->andWhere('(p.name > :after OR (p.name = :after AND p.id > :afterId))')->setParameter('after', $after['v'])->setParameter('afterId', $after['id']); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-        }
 
-        return $this->exact($qb->setMaxResults($limit + 1)->getQuery()->getResult(), Product::class, $tenant);
+        return $qb;
     }
 
     /**

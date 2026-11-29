@@ -530,6 +530,7 @@ search:
     see_all: 'Alle %count% anzeigen'
 flash:
     conflict:
+        crm_quote_number_taken: "Diese Serie hat eine bereits vergebene Nummer erzeugt. Ändern Sie das Format der Serie."
         crm_quote_locked: "Dieses Angebot wurde gesendet und kann nicht mehr geändert werden: Erstellen Sie eine neue Version."
         crm_quote_send_unavailable: "Angebote können nicht gesendet werden: Es ist kein PDF-Renderer oder E-Mail-Versand installiert, oder das PDF konnte nicht erstellt werden. Versuchen Sie es später erneut."
         crm_mail_already_sent: 'Diese E-Mail wurde bereits gesendet. Schließen Sie den Dialog, um sie beim Kontakt zu sehen.'
@@ -544,6 +545,14 @@ flash:
         crm_settings_stale: Jemand hat die Einstellungen gleichzeitig geändert. Prüfen Sie sie und speichern Sie erneut.
         crm_write_conflict: 'Eine andere Änderung derselben Daten kam im selben Moment an. Versuchen Sie es erneut.'
 error:
+    number_format_chars: "Nur A-Z, a-z, 0-9, „/“, „.“, „_“, „-“ und die Platzhalter verwenden."
+    number_format_token: "Unbekannter Platzhalter: {YYYY}, {YY}, {MM} oder {NUM} / {NUM:n} verwenden."
+    number_format_counter: "Genau einen Zähler {NUM} oder {NUM:n} verwenden."
+    number_format_padding: "Die Zählerbreite n liegt zwischen 1 und 10."
+    number_format_month: "{MM} braucht {YYYY} oder {YY}."
+    number_format_too_long: "Eine Nummer dieses Formats kann länger als 60 Zeichen sein."
+    quote_series_unknown: "Diese Serie gibt es nicht."
+    quote_series_locked: "Ein nummeriertes Angebot behält seine Serie."
     quote_no_lines: "Fügen Sie dem Deal Positionen hinzu, bevor Sie ein Angebot erstellen."
     quote_limit: "Ein Deal hat höchstens 100 Angebote."
     quote_valid_past: "Das Gültigkeitsdatum darf nicht in der Vergangenheit liegen."
@@ -1115,6 +1124,7 @@ quote:
         accepted: "Angenommen"
         rejected: "Abgelehnt"
     form:
+        series: "Nummernkreis"
         title: "Titel"
         valid_until: "Gültig bis"
         terms: "Bedingungen"

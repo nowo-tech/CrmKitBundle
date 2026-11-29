@@ -264,6 +264,26 @@ Template classification: written after MailKit stored the row, in a CRM unit (`c
 concurrent first classification of the same id ends as a stale-row conflict, 409). The delete listener runs one
 `DELETE` statement inside MailKit's delete transaction when the connection is shared.
 
+## Quotes (0.16.0)
+
+- **Drafts.** Create, update, refresh, delete and revise are one write unit each: the deal `FOR UPDATE` first (the lock
+  of every deal write), then the quote (refreshed), the draft's version compared (`crm_record_stale`). Every refreshing
+  read of the unit runs before its first change.
+- **Send.** Three steps. (1) A preparing unit, without the API idempotency hooks: deal and quote locked, permissions,
+  the number drawn under the `crm_sequence` row's lock (created by an insert that ignores a duplicate) and written on
+  the draft. A numbered draft is never deleted, so a failed send leaves no gap; a retry reuses the number. (2) The PDF
+  is rendered outside any unit. (3) The storing unit locks the deal and the quote again, re-checks the draft's version
+  (a change during the render is `crm_record_stale`), stores the PDF, the status, the link and supersedes the older
+  revisions of the same number with their links. The mail runs after the commit; a failure leaves the quote sent.
+- **Answer.** One unit as the system actor `quote_link`: the deal, the quote, then the link `FOR UPDATE`; the answer's
+  unique `quote_id` backs the "answer once" check against a racing request (that one gets the same 404). The deal's
+  won / lost move and the superseding of the other quotes are in the same unit (Q-254-12).
+- **Rate windows.** `crm_counter` rows of the pseudo-tenant `__quote_link__`, locked in their own short unit.
+- **Expiry.** The daily sweep writes `expired` tenant by tenant, one statement per tenant (`status = 'sent' AND
+  valid_until < today`); a sent quote past its date already reads as expired before.
+- Deadlocks are replayed by the write unit; lock waits answer 409 `CONFLICT_001` with `Retry-After` through the API
+  (rule 6), a conflict after a commit `CONFLICT_002`; the host's entity manager is never cleared, reset or closed.
+
 ## Catalogue (0.14.0)
 
 - **Line items.** `LineItemService::add|update|remove()` is one write unit that locks the deal `FOR UPDATE` (the lock

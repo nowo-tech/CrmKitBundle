@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler;
 
 use LogicException;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteLinkThrottleInterface;
+use Nowo\CrmKitBundle\Application\Quote\QuoteService;
 use Nowo\CrmKitBundle\Bridge\DoctrineEncrypt\DoctrineEncryptCrmSecretBox;
 use Nowo\CrmKitBundle\Bridge\MailKit\MailKitCrmMailSender;
 use Nowo\CrmKitBundle\Bridge\NotifyKit\NotifyKitCrmNotifier;
@@ -13,7 +15,6 @@ use Nowo\CrmKitBundle\Bridge\ReportKit\ReportKitCrmBrandProvider;
 use Nowo\CrmKitBundle\Bridge\ReportKit\ReportKitQuoteRenderer;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\CrmTaskBoardUserResolverInterface;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\TaskBoardCrmTaskPort;
-use Nowo\CrmKitBundle\Application\Quote\QuoteService;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorEmailLookupInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmAuditSinkInterface;
@@ -23,6 +24,7 @@ use Nowo\CrmKitBundle\Domain\Port\CrmHostActivitySourceInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmMailSenderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmNotifierInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmPlanLimitsInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmRecordAudienceInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmSecretBoxInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmSignatureProviderInterface;
@@ -34,9 +36,10 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\SecurityUserCrmApiAuthenticator
 use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\ServiceDefinitions;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\CrmKitEvents;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Http\ConflictFallbackListener;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\RateLimiterQuoteLinkThrottle;
 use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistry;
-use Nowo\MailKitBundle\Mailer\MailHeaders;
 use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistryInterface;
+use Nowo\MailKitBundle\Mailer\MailHeaders;
 use Nowo\NotifyKitBundle\Contract\NotifierInterface;
 use Nowo\OutboundUrlGuardBundle\Guard\OutboundUrlGuard;
 use Nowo\ReportKitBundle\Contract\PdfDocumentRendererInterface;
@@ -200,7 +203,9 @@ final class CrmPortsPass implements CompilerPassInterface
      * when its service exists), else none; the brand provider is `quotes.brand_provider` or ReportKit's brand
      * resolver, else the neutral brand; the mail sender is `quotes.mail_sender`, else the templates' sender (0.13.0),
      * else the MailKit bridge on Symfony Mailer, else none; the signature provider is `quotes.signature_provider` or the
-     * kit's own link. Without a renderer or a sender, sending is unavailable (FR-Q1).
+     * kit's own link; the settings (series, evidence retention) are `quotes.settings_provider` or the configuration; the
+     * public page's throttle is `quotes.link_rate_limiter` (a host Symfony rate limiter) or the kit's
+     * own window. Without a renderer or a sender, sending is unavailable (FR-Q1).
      */
     private function quotes(ContainerBuilder $container): void
     {
@@ -227,6 +232,15 @@ final class CrmPortsPass implements CompilerPassInterface
         } elseif (class_exists(MailHeaders::class) && $container->has(MailerInterface::class)) {
             $container->setDefinition(MailKitCrmMailSender::class, (new Definition(MailKitCrmMailSender::class))->setArguments([new Reference(MailerInterface::class)]));
             $container->setAlias(ServiceDefinitions::QUOTE_MAIL_SENDER, MailKitCrmMailSender::class);
+        }
+        $limiter = $container->getParameter($p . 'quotes.link_rate_limiter');
+        if (is_string($limiter) && $limiter !== '') {
+            $container->setDefinition(RateLimiterQuoteLinkThrottle::class, (new Definition(RateLimiterQuoteLinkThrottle::class))->setArguments([new Reference($limiter)]));
+            $container->setAlias(QuoteLinkThrottleInterface::class, RateLimiterQuoteLinkThrottle::class);
+        }
+        $settings = $container->getParameter($p . 'quotes.settings_provider');
+        if (is_string($settings) && $settings !== '') {
+            $container->setAlias(CrmQuoteSettingsProviderInterface::class, $settings)->setPublic(true);
         }
         $signatures = $container->getParameter($p . 'quotes.signature_provider');
         if (is_string($signatures) && $signatures !== '') {

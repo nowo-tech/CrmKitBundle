@@ -13,8 +13,10 @@
         <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
         <field name="tenantId" column="tenant_id" type="string" length="128"/>
         <field name="dealId" column="deal_id" type="string" length="36"/>
-        <field name="number" column="number" type="string" length="32" nullable="true"/>
+        <field name="number" column="number" type="string" length="60" nullable="true"/>
         <field name="revision" column="revision" type="integer"/>
+        <field name="seriesKey" column="series_key" type="string" length="32" nullable="true"/>
+        <field name="seriesLabel" column="series_label" type="string" length="100" nullable="true"/>
         <field name="revisesId" column="revises_id" type="string" length="36" nullable="true"/>
         <field name="status" column="status" type="string" length="16" enum-type="Nowo\CrmKitBundle\Domain\Enum\QuoteStatus"/>
         <field name="title" column="title" type="string" length="200"/>
@@ -29,6 +31,7 @@
         <field name="sentAt" column="sent_at" type="nowo_crm_utc_datetime" nullable="true"/>
         <field name="answeredAt" column="answered_at" type="nowo_crm_utc_datetime" nullable="true"/>
         <field name="documentHash" column="document_hash" type="string" length="64" nullable="true"/>
+        <field name="locale" column="locale" type="string" length="5" nullable="true"/>
         <field name="version" column="version" type="integer" version="true"/>
         <field name="createdAt" column="created_at" type="nowo_crm_utc_datetime"/>
         <field name="updatedAt" column="updated_at" type="nowo_crm_utc_datetime_micro"/>

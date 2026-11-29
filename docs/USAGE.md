@@ -1423,6 +1423,78 @@ $outcome->engagementId;   // the email activity, or null when the mail went out 
   through Symfony Mailer must call `MailHeaders::tag($email, $mail->logTag)`: the contact's export and erasure only
   find tagged rows of MailKit's sent-mail log.
 
+## Quotes (0.16.0)
+
+With `quotes.enabled` (see CONFIGURATION "Quotes"), a deal page shows a **Quotes** section.
+
+### Make, edit, send
+
+1. *New quote* copies the deal's line items as they are now (name, SKU, quantity, unit price, discount, tax rate,
+   period) with each line's net, tax and gross, and the totals; title, validity date and terms are editable while the
+   quote is a draft. *Copy line items again* refreshes the draft from the deal.
+2. *Send* (`quotes_send`) asks for the recipient (default: the deal contact's e-mail), name, subject and message
+   (translated defaults) and the PDF language. The quote gets its number (`Q000001` by default), the PDF is rendered,
+   stored with its SHA-256 and mailed with a personal link. The quote page then offers the PDF sent, *Send again* (a new
+   link; the older one stops) and *Make a new version* (a draft with the same number; sending it replaces the older
+   version, whose link stops).
+3. The customer opens the link without signing in, reads the quote, downloads the PDF and accepts (types their name and
+   ticks the box) or rejects (optional reason). Accepted: the deal moves to its won stage and the deal's other open
+   quotes are replaced. Rejected: the deal moves to lost (`quotes.lost_reason`, the reason as note) when no other sent
+   quote of the deal is open. The answer and its evidence show on the quote page for those who may edit the deal.
+
+### In code
+
+```php
+use Nowo\CrmKitBundle\Application\Quote\QuoteInput;
+use Nowo\CrmKitBundle\Application\Quote\QuoteSendInput;
+use Nowo\CrmKitBundle\Application\Quote\QuoteService;
+use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
+
+$id      = $quotes->create($dealId, new QuoteInput('Annual plan'));
+$outcome = $quotes->send($id, new QuoteSendInput(new EmailAddress('buyer@example.com'), 'Ada', locale: 'es'));
+// $outcome->number, $outcome->documentHash, $outcome->mailed
+```
+
+`QuoteReader::quotes($dealId)`, `quote($id)` (a `QuoteDetail`) and `pdf($id, $locale)` read them.
+
+### Public routes
+
+```yaml
+# config/routes/crm_public.yaml (outside the CRM's access control)
+crm_public:
+    resource: .
+    type: nowo_crm_kit_public
+```
+
+```yaml
+# config/packages/security.yaml
+security:
+    access_control:
+        - { path: ^/quote/, roles: PUBLIC_ACCESS }
+```
+
+### A brand per organisation
+
+```php
+use Nowo\CrmKitBundle\Domain\Port\CrmBrandProviderInterface;
+use Nowo\CrmKitBundle\Domain\Value\CrmBrand;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+
+final class OrganisationBrand implements CrmBrandProviderInterface
+{
+    public function brandOf(TenantRef $tenant): CrmBrand
+    {
+        return new CrmBrand('Acme Ltd', 'data:image/png;base64,…', '#0b5394', '#111111');
+    }
+}
+```
+
+## Knowledge-base suggestions (port, 0.16.0)
+
+`CrmArticleSuggesterInterface::suggest(TenantRef $tenant, string $subject, int $limit)` returns at most `$limit`
+`CrmSuggestedArticle` (title, public URL, plain excerpt) of the tenant's published knowledge base. Point
+`knowledge.article_suggester` at a host service; the default suggests nothing. Block D's ticket replies use it.
+
 ## Product catalogue and line items (0.14.0)
 
 Opt in with `catalog.enabled: true` next to `pipeline.enabled: true` and create the tables (UPGRADING "To 0.14.0").

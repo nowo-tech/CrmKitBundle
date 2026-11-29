@@ -530,6 +530,7 @@ search:
     see_all: 'See all %count%'
 flash:
     conflict:
+        crm_quote_number_taken: "This series gave a number that is already used. Change the series format."
         crm_quote_locked: "This quote was sent and cannot change any more: revise it to make a new version."
         crm_quote_send_unavailable: "Quotes cannot be sent: no PDF renderer or mail sender is installed, or the PDF could not be made. Try again later."
         crm_mail_already_sent: 'This e-mail was sent already. Close the dialog to see it on the contact.'
@@ -544,6 +545,14 @@ flash:
         crm_settings_stale: Someone changed the settings at the same moment. Check them and save again.
         crm_write_conflict: 'Another change of the same data arrived at the same moment. Try again.'
 error:
+    number_format_chars: "Use only A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" and the tokens."
+    number_format_token: "Unknown token: use {YYYY}, {YY}, {MM} or {NUM} / {NUM:n}."
+    number_format_counter: "Use exactly one counter {NUM} or {NUM:n}."
+    number_format_padding: "The counter width n is from 1 to 10."
+    number_format_month: "{MM} needs {YYYY} or {YY}."
+    number_format_too_long: "A number of this format can be longer than 60 characters."
+    quote_series_unknown: "This series does not exist."
+    quote_series_locked: "A numbered quote keeps its series."
     quote_no_lines: "Add line items to the deal before making a quote."
     quote_limit: "A deal holds at most 100 quotes."
     quote_valid_past: "The validity date cannot be in the past."
@@ -1115,6 +1124,7 @@ quote:
         accepted: "Accepted"
         rejected: "Rejected"
     form:
+        series: "Series"
         title: "Title"
         valid_until: "Valid until"
         terms: "Terms"

@@ -69,10 +69,13 @@ interface QuoteStoreInterface
     public function links(TenantRef $tenant, string $quoteId): array;
 
     /**
-     * Takes the next value of the tenant's sequence (`resource`, series `''`, period `''`) under the row's lock, created
-     * at 1 when missing; the value taken.
+     * Takes the next value of the tenant's sequence (`resource`, the series key, the counter's scope as period) under
+     * the row's lock, created at 1 when missing; the value taken.
      */
-    public function nextValue(TenantRef $tenant, string $resource): int;
+    public function nextValue(TenantRef $tenant, string $resource, string $series, string $scope): int;
+
+    /** Whether a quote of the tenant already has this number. */
+    public function numberTaken(TenantRef $tenant, string $number): bool;
 
     /**
      * Counts one answer-link request of a client (a hash of its IP) in the bundle's pseudo-tenant window; false once
@@ -103,6 +106,16 @@ interface QuoteStoreInterface
      * @return list<Quote>
      */
     public function sentTo(TenantRef $tenant, array $emailKeys): array;
+
+    /**
+     * The tenants with an unredacted answer given before `$before` (at most `$limit`).
+     *
+     * @return list<string>
+     */
+    public function tenantsWithAnswersBefore(DateTimeImmutable $before, int $limit): array;
+
+    /** Redacts the tenant's unredacted answers given before `$before`; how many. */
+    public function redactAnswersBefore(TenantRef $tenant, DateTimeImmutable $before, DateTimeImmutable $now): int;
 
     /** Deletes a deal's quotes with their lines, documents, links and answers (the deal is purged); how many rows. */
     public function deleteDealRows(TenantRef $tenant, string $dealId): int;

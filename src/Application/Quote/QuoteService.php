@@ -31,11 +31,13 @@ use Nowo\CrmKitBundle\Domain\Port\CrmMailSenderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmSignatureProviderInterface;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteDocument;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteSendOutcome;
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
 use Nowo\CrmKitBundle\Domain\Value\CrmMailAttachment;
 use Nowo\CrmKitBundle\Domain\Value\CrmOutgoingMail;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\DocumentHash;
 use Nowo\CrmKitBundle\Domain\Value\QuoteNumber;
+use Nowo\CrmKitBundle\Domain\Value\QuoteSeries;
 use Nowo\CrmKitBundle\Domain\Value\QuoteSignatureRequest;
 use Nowo\CrmKitBundle\Domain\Value\RenderedPdf;
 use Psr\Log\LoggerInterface;
@@ -119,7 +121,8 @@ final readonly class QuoteService
             $totals = $this->quotes->copyLines($context, $id, $this->quotes->catalog->lineItems($context->tenant, $deal->getId()));
             $until  = $input->validUntil ?? DateImmutable::of($context->now->add(new DateInterval('P' . $this->quotes->validityDays . 'D')));
             $terms  = $input->terms ?? $this->quotes->defaultTerms;
-            $quote  = new Quote($id, $context->tenant->value, $deal->getId(), null, 1, null, $this->title($input, $deal), $totals['currency'], $until->toDateTime(), $terms === '' ? null : $terms, $totals['net'], $totals['tax'], $totals['gross'], $totals['count'], $context->now);
+            $series = $this->quotes->series($context->tenant, $input->seriesKey);
+            $quote  = new Quote($id, $context->tenant->value, $deal->getId(), null, 1, null, $this->title($input, $deal), $totals['currency'], $until->toDateTime(), $terms === '' ? null : $terms, $totals['net'], $totals['tax'], $totals['gross'], $totals['count'], $context->now, $series->key, $series->label);
             $this->quotes->pipeline->support->store->add($quote); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             $this->settle($effects, $context, $deal, 'crm.quote.created', $id);
 
@@ -130,7 +133,7 @@ final readonly class QuoteService
     /**
      * Changes the texts of a draft at `$expectedVersion`; its new version (the same one when nothing changed).
      *
-     * @throws NotAvailableException|AccessDeniedException|InvalidInputException as {@see self::create()}
+     * @throws AccessDeniedException|InvalidInputException|NotAvailableException as {@see self::create()}
      * @throws ConflictException `crm_record_stale`, `crm_quote_locked` (not a draft)
      */
     public function update(string $id, QuoteInput $input, int $expectedVersion): int
@@ -143,10 +146,17 @@ final readonly class QuoteService
             $title          = $input->title === null ? $quote->getTitle() : trim($input->title);
             $until          = $input->validUntil ?? $quote->getValidUntil();
             $terms          = $input->terms === null ? $quote->getTerms() : ($input->terms === '' ? null : $input->terms);
-            if ($title === $quote->getTitle() && $until->value === $quote->getValidUntil()->value && $terms === $quote->getTerms()) {
+            $series         = $input->seriesKey === null || $input->seriesKey === $quote->getSeriesKey() ? null : $this->quotes->series($context->tenant, $input->seriesKey);
+            if ($series instanceof QuoteSeries && $quote->getNumber() !== null) {
+                throw InvalidInputException::field('series', 'error.quote_series_locked');
+            }
+            if (!$series instanceof QuoteSeries && $title === $quote->getTitle() && $until->value === $quote->getValidUntil()->value && $terms === $quote->getTerms()) {
                 return $quote->getVersion();
             }
             $quote->edit($title, $until, $terms, $context->now);
+            if ($series instanceof QuoteSeries) {
+                $quote->chooseSeries($series->key, $series->label, $context->now);
+            }
             $this->settle($effects, $context, $deal, 'crm.quote.updated', $id);
             $this->quotes->pipeline->support->store->flush();
 
@@ -157,7 +167,7 @@ final readonly class QuoteService
     /**
      * Copies the deal's current line items into a draft again; its new version.
      *
-     * @throws NotAvailableException|AccessDeniedException|ConflictException as {@see self::update()}
+     * @throws AccessDeniedException|ConflictException|NotAvailableException as {@see self::update()}
      * @throws InvalidInputException `_` (`error.quote_no_lines`, `error.total_too_large`)
      */
     public function refreshLines(string $id, int $expectedVersion): int
@@ -180,7 +190,7 @@ final readonly class QuoteService
      * Deletes a draft (`$expectedVersion` optional). A first revision that was numbered by a failed send keeps its
      * number and is never deleted (`crm_quote_locked`), so the series has no gap.
      *
-     * @throws NotAvailableException|AccessDeniedException as {@see self::update()}
+     * @throws AccessDeniedException|NotAvailableException as {@see self::update()}
      * @throws ConflictException `crm_record_stale`, `crm_quote_locked`
      */
     public function delete(string $id, ?int $expectedVersion = null): void
@@ -200,7 +210,7 @@ final readonly class QuoteService
      * Makes a new draft revision of a sent revision (same number, revision + 1, its lines and texts copied); its id. A
      * revision that has an open draft revision already gives that draft.
      *
-     * @throws NotAvailableException|AccessDeniedException as {@see self::create()}
+     * @throws AccessDeniedException|NotAvailableException as {@see self::create()}
      * @throws ConflictException `crm_quote_locked` (not sent, or expired)
      */
     public function revise(string $id): string
@@ -221,7 +231,7 @@ final readonly class QuoteService
                 $revision = $other->getNumber() === $quote->getNumber() ? max($revision, $other->getRevision()) : $revision;
             }
             $newId = $this->quotes->pipeline->support->id();
-            $draft = new Quote($newId, $context->tenant->value, $deal->getId(), $quote->getNumber(), $revision + 1, $quote->getId(), $quote->getTitle(), $quote->getCurrency(), $quote->getValidUntil()->toDateTime(), $quote->getTerms(), $quote->getNetMinor(), $quote->getTaxMinor(), $quote->getGrossMinor(), $quote->getLineCount(), $context->now);
+            $draft = new Quote($newId, $context->tenant->value, $deal->getId(), $quote->getNumber(), $revision + 1, $quote->getId(), $quote->getTitle(), $quote->getCurrency(), $quote->getValidUntil()->toDateTime(), $quote->getTerms(), $quote->getNetMinor(), $quote->getTaxMinor(), $quote->getGrossMinor(), $quote->getLineCount(), $context->now, $quote->getSeriesKey(), $quote->getSeriesLabel());
             $this->quotes->pipeline->support->store->add($draft); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             foreach ($this->quotes->store->lines($context->tenant, $quote->getId()) as $line) {
                 $discount = $line->getDiscount();
@@ -237,9 +247,10 @@ final readonly class QuoteService
      * Sends a draft (or sends a sent revision again with a new link and its stored PDF): numbers it, renders and stores
      * the PDF, makes the link and mails it. A mail failure leaves the revision sent (`mailed` false).
      *
-     * @throws NotAvailableException|AccessDeniedException as {@see self::create()}, `quotes_send` refused
+     * @throws AccessDeniedException|NotAvailableException as {@see self::create()}, `quotes_send` refused
      * @throws InvalidInputException `valid_until` (`error.quote_valid_past`), `subject`, `message`, `to_name`, `locale`
      * @throws ConflictException `crm_quote_locked` (answered, expired, superseded), `crm_quote_send_unavailable`,
+     *                           `crm_quote_number_taken`,
      *                           `crm_record_stale` (the draft changed while its PDF was rendered)
      */
     public function send(string $id, QuoteSendInput $input): QuoteSendOutcome
@@ -267,7 +278,7 @@ final readonly class QuoteService
                 throw InvalidInputException::field('valid_until', 'error.quote_valid_past');
             }
             if ($first && $quote->getNumber() === null) {
-                $quote->assignNumber(QuoteNumber::render($this->quotes->prefix, $this->quotes->digits, $this->quotes->store->nextValue($context->tenant, self::SEQUENCE))->value, $context->now);
+                $quote->assignNumber($this->number($context, $quote, $id), $context->now);
                 $support->store->flush();
             }
 
@@ -285,17 +296,23 @@ final readonly class QuoteService
             }
             $support = $this->quotes->pipeline->support;
             $number  = (string) $quote->getNumber();
+            // Every refreshing read first: a refresh after a change would undo it before the flush.
+            $others = $pdf instanceof RenderedPdf ? $this->quotes->store->quotesOfDeal($context->tenant, $deal->getId()) : [];
+            $links  = [];
+            foreach ([$quote, ...$others] as $any) {
+                $links[$any->getId()] = $any === $quote || ($any->getNumber() === $number && $any->getRevision() < $quote->getRevision()) ? $this->quotes->store->links($context->tenant, $any->getId()) : [];
+            }
             if ($pdf instanceof RenderedPdf) {
                 $support->store->add(new QuoteFile($quote->getId(), $context->tenant->value, $pdf->hash->value, $pdf->bytes, $pdf->size(), $context->now)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-                $quote->send($input->to->value, $pdf->hash->value, $context->now);
-                foreach ($this->quotes->store->quotesOfDeal($context->tenant, $deal->getId()) as $other) {
+                $quote->send($input->to->value, $pdf->hash->value, $input->locale, $context->now);
+                foreach ($others as $other) {
                     // A newer revision sent supersedes the older open ones of the same number (their links stop working).
                     if ($other !== $quote && $other->getNumber() === $number && $other->getRevision() < $quote->getRevision() && $other->close(QuoteStatus::Superseded, $context->now)) {
-                        $this->retire($context, $other->getId());
+                        $this->retire($links[$other->getId()] ?? [], $context);
                     }
                 }
             }
-            $this->retire($context, $quote->getId());
+            $this->retire($links[$quote->getId()], $context);
             $expires = $this->expiry($quote->getValidUntil(), $context->now);
             $support->store->add(new QuoteLink($support->id(), $context->tenant->value, $quote->getId(), hash('sha256', $token), $input->to->value, $expires, $context->now)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             $deal->touch($context->now, $context->actor->value);
@@ -310,6 +327,54 @@ final readonly class QuoteService
         $mailed                             = $this->mail($mailer, $context, $document, $input, $number, $revision, $hash, $bytes, $token);
 
         return new QuoteSendOutcome($id, $number, $hash, $mailed);
+    }
+
+    /**
+     * Redacts the personal fields of a revision's answer (an erasure request the organisation accepted; `manage` and
+     * `edit` on the deal): name typed, e-mail, IP, user agent; the decision, its time, the PDF's hash and the reason
+     * stay. Whether anything changed (false: no answer, or already redacted).
+     *
+     * @throws AccessDeniedException|NotAvailableException
+     */
+    public function redactAnswer(string $id): bool
+    {
+        $context = $this->quotes->pipeline->support->access->base();
+
+        return $this->quotes->pipeline->support->write(function (Effects $effects) use ($context, $id): bool { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            [$deal, $quote] = $this->quotes->load($context, $id, CrmPermission::Edit, true);
+            $this->quotes->pipeline->support->access->require($context, CrmPermission::Manage);
+            $answer = $this->quotes->store->answers($context->tenant, [$quote->getId()])[$quote->getId()] ?? null;
+            if ($answer === null || !$answer->redact($context->now)) {
+                return false;
+            }
+            $this->quotes->pipeline->support->audit($effects, $context, 'crm.quote.answer_redacted', SubjectType::Deal, $deal->getId(), ['quote' => $quote->getId(), 'count' => 1]);
+
+            return true;
+        });
+    }
+
+    /**
+     * The next number of the draft's series (§30.3): its format checked, the counter taken in the scope of the format's
+     * rendering, the number refused when another scope gave it already. Runs under the deal's and the quote's locks.
+     *
+     * @throws InvalidInputException `series` (`error.quote_series_unknown`: the series left the catalogue)
+     * @throws ConflictException `crm_quote_send_unavailable` (an invalid format), `crm_quote_number_taken`
+     */
+    private function number(CrmContext $context, Quote $quote, string $id): string
+    {
+        $series = $this->quotes->series($context->tenant, $quote->getSeriesKey() ?? QuoteSeries::DEFAULT_KEY);
+        if ((new CrmQuoteNumberFormatValidator())->validate($series->format) !== []) {
+            $this->logger?->warning('CRM quote series has an invalid number format.', ['series' => $series->key]);
+
+            throw new ConflictException(ConflictException::QUOTE_SEND_UNAVAILABLE, $id);
+        }
+        $scope  = CrmQuoteNumberFormatValidator::scope($series->format, $context->now);
+        $number = CrmQuoteNumberFormatValidator::render($series->format, $context->now, $this->quotes->store->nextValue($context->tenant, self::SEQUENCE, $series->key, $scope));
+        if ($this->quotes->store->numberTaken($context->tenant, $number)) {
+            throw new ConflictException(ConflictException::QUOTE_NUMBER_TAKEN, $id);
+        }
+
+        return (new QuoteNumber($number))->value;
     }
 
     /**
@@ -360,7 +425,7 @@ final readonly class QuoteService
     /**
      * A draft of the tenant, deal locked first, with `edit` on the deal and `amounts_view`, at `$expectedVersion`.
      *
-     * @throws AccessDeniedException|NotAvailableException|ConflictException
+     * @throws AccessDeniedException|ConflictException|NotAvailableException
      *
      * @return array{0: Deal, 1: Quote}
      */
@@ -379,11 +444,13 @@ final readonly class QuoteService
     }
 
     /**
-     * Retires every live link of a revision.
+     * Retires links (read before any change of the unit).
+     *
+     * @param list<QuoteLink> $links
      */
-    private function retire(CrmContext $context, string $quoteId): void
+    private function retire(array $links, CrmContext $context): void
     {
-        foreach ($this->quotes->store->links($context->tenant, $quoteId) as $link) {
+        foreach ($links as $link) {
             $link->use($context->now);
         }
     }

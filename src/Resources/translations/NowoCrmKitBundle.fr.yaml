@@ -530,6 +530,7 @@ search:
     see_all: 'Voir les %count%'
 flash:
     conflict:
+        crm_quote_number_taken: "Cette série a donné un numéro déjà utilisé. Changez le format de la série."
         crm_quote_locked: "Ce devis a été envoyé et ne peut plus changer : créez-en une nouvelle version."
         crm_quote_send_unavailable: "Les devis ne peuvent pas être envoyés : aucun générateur de PDF ou d'e-mails n'est installé, ou le PDF n'a pas pu être créé. Réessayez plus tard."
         crm_mail_already_sent: 'Cet e-mail a déjà été envoyé. Fermez la fenêtre pour le voir sur le contact.'
@@ -544,6 +545,14 @@ flash:
         crm_settings_stale: Quelqu'un a modifié les paramètres au même moment. Vérifiez-les et enregistrez à nouveau.
         crm_write_conflict: 'Une autre modification des mêmes données est arrivée au même moment. Réessayez.'
 error:
+    number_format_chars: "Utilisez seulement A-Z, a-z, 0-9, « / », « . », « _ », « - » et les marqueurs."
+    number_format_token: "Marqueur inconnu : utilisez {YYYY}, {YY}, {MM} ou {NUM} / {NUM:n}."
+    number_format_counter: "Utilisez exactement un compteur {NUM} ou {NUM:n}."
+    number_format_padding: "La largeur n du compteur va de 1 à 10."
+    number_format_month: "{MM} demande {YYYY} ou {YY}."
+    number_format_too_long: "Un numéro de ce format peut dépasser 60 caractères."
+    quote_series_unknown: "Cette série n'existe pas."
+    quote_series_locked: "Un devis numéroté garde sa série."
     quote_no_lines: "Ajoutez des lignes à l'affaire avant de créer un devis."
     quote_limit: "Une affaire compte au plus 100 devis."
     quote_valid_past: "La date de validité ne peut pas être passée."
@@ -1115,6 +1124,7 @@ quote:
         accepted: "Accepté"
         rejected: "Refusé"
     form:
+        series: "Série"
         title: "Titre"
         valid_until: "Valable jusqu'au"
         terms: "Conditions"

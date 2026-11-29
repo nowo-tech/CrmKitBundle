@@ -38,6 +38,8 @@ final class TranslationCatalogueTest extends TestCase
      */
     private const ALLOWED_IDENTICAL = [
         'de' => [
+            'quote.send.to_name',
+            'quote.status_label',
             'stats.csv.mrr',
             'stats.csv.arr',
             'product.status',
@@ -97,6 +99,7 @@ final class TranslationCatalogueTest extends TestCase
             'type.deal',
         ],
         'es' => [
+            'quote.gross',
             'stats.csv.mrr',
             'stats.csv.arr',
             'product.form.sku',
@@ -112,6 +115,9 @@ final class TranslationCatalogueTest extends TestCase
             'value.no',
         ],
         'fr' => [
+            'quote.revision',
+            'quote.issued',
+            'quote.send.message',
             'import.hubspot.form.catalog',
             'stats.csv.mrr',
             'stats.csv.arr',
@@ -183,6 +189,7 @@ final class TranslationCatalogueTest extends TestCase
             'value.no',
         ],
         'nl' => [
+            'quote.status_label',
             'stats.csv.mrr',
             'stats.csv.arr',
             'product.status',
@@ -241,6 +248,7 @@ final class TranslationCatalogueTest extends TestCase
             'type.deal',
         ],
         'pt' => [
+            'quote.gross',
             'stats.csv.mrr',
             'stats.csv.arr',
             'product.form.sku',

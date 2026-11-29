@@ -530,6 +530,7 @@ search:
     see_all: 'Ver los %count%'
 flash:
     conflict:
+        crm_quote_number_taken: "Esta serie dio un número que ya está en uso. Cambia el formato de la serie."
         crm_quote_locked: "Este presupuesto ya se envió y no puede cambiar: crea una nueva versión."
         crm_quote_send_unavailable: "No se pueden enviar presupuestos: no hay generador de PDF ni remitente de correo, o el PDF no se pudo generar. Inténtalo más tarde."
         crm_mail_already_sent: 'Este correo ya se envió. Cierra el diálogo para verlo en el contacto.'
@@ -544,6 +545,14 @@ flash:
         crm_settings_stale: Alguien ha modificado los ajustes al mismo tiempo. Revísalos y vuelve a guardar.
         crm_write_conflict: 'Otro cambio de los mismos datos llegó al mismo tiempo. Inténtalo de nuevo.'
 error:
+    number_format_chars: "Usa solo A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" y los marcadores."
+    number_format_token: "Marcador desconocido: usa {YYYY}, {YY}, {MM} o {NUM} / {NUM:n}."
+    number_format_counter: "Usa exactamente un contador {NUM} o {NUM:n}."
+    number_format_padding: "El ancho n del contador va de 1 a 10."
+    number_format_month: "{MM} necesita {YYYY} o {YY}."
+    number_format_too_long: "Un número con este formato puede superar los 60 caracteres."
+    quote_series_unknown: "Esta serie no existe."
+    quote_series_locked: "Un presupuesto numerado conserva su serie."
     quote_no_lines: "Añade líneas al negocio antes de crear un presupuesto."
     quote_limit: "Un negocio tiene como máximo 100 presupuestos."
     quote_valid_past: "La fecha de validez no puede estar en el pasado."
@@ -1115,6 +1124,7 @@ quote:
         accepted: "Aceptado"
         rejected: "Rechazado"
     form:
+        series: "Serie"
         title: "Título"
         valid_until: "Válido hasta"
         terms: "Condiciones"

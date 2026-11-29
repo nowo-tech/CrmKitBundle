@@ -92,13 +92,13 @@ final class CrmApiRouteLoader extends Loader
      * @var array<string, array{0: string, 1: string, 2: string, 3: CrmApiOperation}>
      */
     public const QUOTE_ROUTES = [
-        'quotes'              => ['GET', '/deals/{id}/quotes', 'quotes', CrmApiOperation::QuotesList],
-        'quote_create'        => ['POST', '/deals/{id}/quotes', 'quoteCreate', CrmApiOperation::QuoteCreate],
-        'quote_get'           => ['GET', '/quotes/{id}', 'quote', CrmApiOperation::QuoteGet],
-        'quote_update'        => ['PATCH', '/quotes/{id}', 'quoteUpdate', CrmApiOperation::QuoteUpdate],
-        'quote_revise'        => ['POST', '/quotes/{id}/revisions', 'quoteRevise', CrmApiOperation::QuoteRevise],
-        'quote_send'          => ['POST', '/quotes/{id}/send', 'quoteSend', CrmApiOperation::QuoteSend],
-        'quote_delete'        => ['DELETE', '/quotes/{id}', 'quoteDelete', CrmApiOperation::QuoteDelete],
+        'quotes'       => ['GET', '/deals/{id}/quotes', 'quotes', CrmApiOperation::QuotesList],
+        'quote_create' => ['POST', '/deals/{id}/quotes', 'quoteCreate', CrmApiOperation::QuoteCreate],
+        'quote_get'    => ['GET', '/quotes/{id}', 'quote', CrmApiOperation::QuoteGet],
+        'quote_update' => ['PATCH', '/quotes/{id}', 'quoteUpdate', CrmApiOperation::QuoteUpdate],
+        'quote_revise' => ['POST', '/quotes/{id}/revisions', 'quoteRevise', CrmApiOperation::QuoteRevise],
+        'quote_send'   => ['POST', '/quotes/{id}/send', 'quoteSend', CrmApiOperation::QuoteSend],
+        'quote_delete' => ['DELETE', '/quotes/{id}', 'quoteDelete', CrmApiOperation::QuoteDelete],
     ];
 
     /** Route name prefix. */

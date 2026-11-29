@@ -19,6 +19,7 @@ use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteDetail;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteDocument;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteView;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
+use Nowo\CrmKitBundle\Domain\Value\QuoteSeries;
 use Nowo\CrmKitBundle\Domain\Value\RenderedPdf;
 use Throwable;
 
@@ -99,9 +100,21 @@ final readonly class QuoteReader
     }
 
     /**
+     * The tenant's quote series (§30.3; the pages show a picker when there are several).
+     *
+     * @throws NotAvailableException
+     *
+     * @return list<QuoteSeries>
+     */
+    public function series(): array
+    {
+        return $this->quotes->catalogue($this->quotes->pipeline->support->access->base()->tenant);
+    }
+
+    /**
      * The PDF of a revision (`amounts_view` needed): the bytes sent once sent, else a preview in `$locale`.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      * @throws ConflictException `crm_quote_send_unavailable` (no renderer, or it failed)
      */
     public function pdf(string $id, string $locale): RenderedPdf

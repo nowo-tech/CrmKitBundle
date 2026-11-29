@@ -6,19 +6,19 @@ namespace Nowo\CrmKitBundle\Application\Pipeline;
 
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Application\Catalog\Port\CatalogStoreInterface;
-use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
-use Nowo\CrmKitBundle\Domain\Model\Contact;
-use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
-use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
 use Nowo\CrmKitBundle\Application\Engagement\EngagementHousekeeping;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\PlanCounter;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Model\Contact;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\NextAction;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\PartyStage;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\StageChange;
+use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
+use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function array_map;
@@ -112,7 +112,7 @@ final readonly class PipelineHousekeeping
     {
         $contact = $this->crm->record(SubjectType::Contact, $tenant, $contactId);
         $email   = $contact instanceof Contact ? $contact->getEmailKey() : null;
-        $rows    = $email === null ? [] : $quotes->sentTo($tenant, [$email]);
+        $rows    = $quotes->sentTo($tenant, $email === null ? [] : [$email]);
         $answers = $quotes->answers($tenant, array_map(static fn (Quote $q): string => $q->getId(), $rows));
 
         return array_map(static function (Quote $q) use ($answers): array {
@@ -125,7 +125,7 @@ final readonly class PipelineHousekeeping
                 'status'   => $q->getStatus()->value,
                 'sent_to'  => $q->getSentTo(),
                 'sent_at'  => $q->getSentAt()?->format(DATE_ATOM),
-                'answer'   => $answer instanceof QuoteAnswer ? ['decision' => $answer->getDecision()->value, 'typed_name' => $answer->getTypedName(), 'email' => $answer->getEmail(), 'answered_at' => $answer->getAnsweredAt()->format(DATE_ATOM), 'ip' => $answer->getIp(), 'user_agent' => $answer->getUserAgent(), 'document_hash' => $answer->getDocumentHash(), 'reason' => $answer->getReason()] : null,
+                'answer'   => $answer instanceof QuoteAnswer ? ['decision' => $answer->getDecision()->value, 'typed_name' => $answer->getTypedName(), 'email' => $answer->getEmail(), 'answered_at' => $answer->getAnsweredAt()->format(DATE_ATOM), 'ip' => $answer->getIp(), 'user_agent' => $answer->getUserAgent(), 'document_hash' => $answer->getDocumentHash(), 'reason' => $answer->getReason(), 'redacted_at' => $answer->getRedactedAt()?->format(DATE_ATOM)] : null,
             ];
         }, $rows);
     }

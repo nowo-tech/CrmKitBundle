@@ -136,9 +136,9 @@ final class PortsAndHttpTest extends TestCase
         $tokens->setToken(new UsernamePasswordToken($user, 'main', ['ROLE_CRM']));
         self::assertSame('ana', (new SecurityCrmAccessChecker($areas, $resource, $tokens))->currentActor()?->value);
         $map = static fn (SecurityCrmAccessChecker $c): array => array_map(static fn (CrmPermission $p): bool => $c->isGranted($p, $tenant), CrmPermission::cases());
-        // view edit manage amounts campaigns create delete import export erase
-        self::assertSame([true, false, false, true, true, false, false, false, true, false], $map($checker));
-        self::assertSame([true, false, false, true, true, false, false, false, true, false], $map(new SecurityCrmAccessChecker(new class implements CrmKitAccessCheckerInterface {
+        // view edit manage amounts campaigns quotes_send create delete import export erase
+        self::assertSame([true, false, false, true, true, false, false, false, false, true, false], $map($checker));
+        self::assertSame([true, false, false, true, true, false, false, false, false, true, false], $map(new SecurityCrmAccessChecker(new class implements CrmKitAccessCheckerInterface {
             public function canAccess(?object $user): bool
             {
                 return true;

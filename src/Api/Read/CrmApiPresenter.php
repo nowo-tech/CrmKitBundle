@@ -21,10 +21,11 @@ use Nowo\CrmKitBundle\Domain\Read\Pipeline\PartyStageView;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageChangeView;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageStats;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageView;
-use Nowo\CrmKitBundle\Domain\Read\RecordView;
-use Nowo\CrmKitBundle\Domain\Read\TagView;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteAnswerView;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteLineView;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteView;
+use Nowo\CrmKitBundle\Domain\Read\RecordView;
+use Nowo\CrmKitBundle\Domain\Read\TagView;
 use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Domain\Value\Money;
 
@@ -369,6 +370,7 @@ final class CrmApiPresenter
             'id'             => $view->id,
             'deal_id'        => $view->dealId,
             'number'         => $view->number,
+            'series_key'     => $view->seriesKey,
             'revision'       => $view->revision,
             'status'         => $view->status->value,
             'currency'       => $view->currency,
@@ -383,12 +385,12 @@ final class CrmApiPresenter
             'document_hash'  => $view->documentHash,
             'revises_id'     => $view->revisesId,
             'amounts_hidden' => $view->amountsHidden(),
-            'answer'         => $answer === null ? null : ['decision' => $answer->decision->value, 'email' => $answer->email, 'answered_at' => CrmApiTime::format($answer->answeredAt), 'ip' => $answer->ip, 'document_hash' => $answer->documentHash, 'provider' => $answer->provider],
+            'answer'         => $answer instanceof QuoteAnswerView ? ['decision' => $answer->decision->value, 'email' => $answer->email, 'answered_at' => CrmApiTime::format($answer->answeredAt), 'ip' => $answer->ip, 'document_hash' => $answer->documentHash, 'provider' => $answer->provider, 'redacted_at' => CrmApiTime::format($answer->redactedAt)] : null,
             'version'        => $view->version,
             'created_at'     => CrmApiTime::format($view->createdAt),
             'updated_at'     => CrmApiTime::format($view->updatedAt),
         ];
-        $text = ['title' => $view->title, 'terms' => $view->terms, 'answer' => $answer === null ? null : ['typed_name' => $answer->typedName, 'reason' => $answer->reason, 'user_agent' => $answer->userAgent]];
+        $text = ['title' => $view->title, 'terms' => $view->terms, 'series_label' => $view->seriesLabel, 'answer' => $answer instanceof QuoteAnswerView ? ['typed_name' => $answer->typedName, 'reason' => $answer->reason, 'user_agent' => $answer->userAgent] : null];
         if ($lines !== null) {
             $facts['lines'] = array_map(static fn (QuoteLineView $l): array => [
                 'position'         => $l->position,

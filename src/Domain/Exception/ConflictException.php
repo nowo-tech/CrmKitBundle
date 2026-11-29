@@ -50,6 +50,9 @@ final class ConflictException extends RuntimeException implements CrmException
     /** 0.16.0: no document renderer or mail sender is installed, or the PDF could not be rendered. */
     public const QUOTE_SEND_UNAVAILABLE = 'crm_quote_send_unavailable';
 
+    /** 0.16.0: the number the series' format gives was already given by another scope (two formats render alike). */
+    public const QUOTE_NUMBER_TAKEN = 'crm_quote_number_taken';
+
     /**
      * @param string $errorCode one of the constants
      * @param string|null $recordId the record the conflict is about (merged: the survivor)

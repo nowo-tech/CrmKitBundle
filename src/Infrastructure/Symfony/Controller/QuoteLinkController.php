@@ -27,8 +27,9 @@ use function is_string;
  * control, no sign-in, no session): the quote and its lines, the PDF sent, and the accept / reject forms. Every refusal
  * (unknown, expired, used, retired, answered, hidden, gated off) is the same 404 page; too many requests from a client
  * is a 429 with `Retry-After`. Every answer carries `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
- * `X-Robots-Tag: noindex`, a strict Content-Security-Policy (no script, no inline style, forms to itself only) and
- * `X-Frame-Options: DENY`. Stateless.
+ * `X-Robots-Tag: noindex`, `X-Frame-Options: DENY` and, unless `quotes.public_csp` is false (the host's own header
+ * then), a strict Content-Security-Policy (no script, no inline style, forms to itself only). The texts use the locale
+ * the quote was sent in, else the browser's preference. Stateless.
  */
 final readonly class QuoteLinkController
 {
@@ -44,9 +45,18 @@ final readonly class QuoteLinkController
 
     /**
      * Wires the collaborators.
+     *
+     * @param string $csrfTokenId `quotes.answer_csrf_token_id` (a stateless token id of the host)
+     * @param bool $csp `quotes.public_csp`: send the kit's Content-Security-Policy (false: the host's only)
      */
-    public function __construct(private QuoteAnswers $answers, private Environment $twig, private FormFactoryInterface $forms, private TranslatorInterface $translator)
-    {
+    public function __construct(
+        private QuoteAnswers $answers,
+        private Environment $twig,
+        private FormFactoryInterface $forms,
+        private TranslatorInterface $translator,
+        private string $csrfTokenId = 'submit',
+        private bool $csp = true,
+    ) {
     }
 
     /**
@@ -58,8 +68,8 @@ final readonly class QuoteLinkController
         $ip     = $request->getClientIp() ?? '';
         try {
             [$document, $brand] = $this->answers->open($token, $ip, $locale);
-            $accept             = $this->forms->createNamed('crm_quote_accept', QuoteAnswerType::class, null, ['decision' => 'accept']);
-            $reject             = $this->forms->createNamed('crm_quote_reject', QuoteAnswerType::class, null, ['decision' => 'reject']);
+            $accept             = $this->forms->createNamed('crm_quote_accept', QuoteAnswerType::class, null, ['decision' => 'accept', 'csrf_token_id' => $this->csrfTokenId]);
+            $reject             = $this->forms->createNamed('crm_quote_reject', QuoteAnswerType::class, null, ['decision' => 'reject', 'csrf_token_id' => $this->csrfTokenId]);
             $status             = Response::HTTP_OK;
             if ($request->isMethod('POST')) {
                 foreach ([[QuoteDecision::Accepted, $accept], [QuoteDecision::Rejected, $reject]] as [$decision, $form]) {
@@ -68,13 +78,13 @@ final readonly class QuoteLinkController
                         continue;
                     }
                     $status = Response::HTTP_UNPROCESSABLE_ENTITY;
-                    if ($form->isValid() && $this->record($form, $token, $decision, $ip, (string) $request->headers->get('User-Agent', ''), $locale)) {
-                        return $this->page('@NowoCrmKit/quote/public_done.html.twig', ['decision' => $decision->value, 'brand' => $brand, 'document' => $document, 'locale' => $locale], Response::HTTP_OK);
+                    if ($form->isValid() && $this->record($form, $token, $decision, $ip, (string) $request->headers->get('User-Agent', ''), $document->locale)) {
+                        return $this->page('@NowoCrmKit/quote/public_done.html.twig', ['decision' => $decision->value, 'brand' => $brand, 'document' => $document, 'locale' => $document->locale], Response::HTTP_OK);
                     }
                 }
             }
 
-            return $this->page('@NowoCrmKit/quote/public.html.twig', ['document' => $document, 'brand' => $brand, 'accept' => $accept->createView(), 'reject' => $reject->createView(), 'token' => $token, 'locale' => $locale], $status);
+            return $this->page('@NowoCrmKit/quote/public.html.twig', ['document' => $document, 'brand' => $brand, 'accept' => $accept->createView(), 'reject' => $reject->createView(), 'token' => $token, 'locale' => $document->locale], $status);
         } catch (NotAvailableException) {
             return $this->gone($locale);
         } catch (RateLimitedException $e) {
@@ -95,6 +105,9 @@ final readonly class QuoteLinkController
                 if ($name !== 'Content-Security-Policy') {
                     $response->headers->set($name, $value);
                 }
+            }
+            if (!$this->csp) {
+                $response->headers->remove('Content-Security-Policy');
             }
 
             return $response;
@@ -156,7 +169,12 @@ final readonly class QuoteLinkController
      */
     private function page(string $template, array $context, int $status): Response
     {
-        return new Response($this->twig->render($template, $context), $status, self::HEADERS + ['Content-Type' => 'text/html; charset=UTF-8']);
+        $headers = self::HEADERS + ['Content-Type' => 'text/html; charset=UTF-8'];
+        if (!$this->csp) {
+            unset($headers['Content-Security-Policy']);
+        }
+
+        return new Response($this->twig->render($template, $context), $status, $headers);
     }
 
     /**

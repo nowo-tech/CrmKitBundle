@@ -124,6 +124,7 @@ final class TestKernel extends Kernel
     {
         $routes->import('.', 'nowo_crm_kit_ui');
         $routes->import('.', 'nowo_crm_kit_api');
+        $routes->import('.', 'nowo_crm_kit_public');
     }
 
     public static function baseDir(): string
@@ -164,7 +165,7 @@ final class TestKernel extends Kernel
         $container->extension('twig', ['strict_variables' => true, 'paths' => [dirname(__DIR__, 2) . '/Fixtures/templates' => 'CrmTest']]);
         if ($this->full) {
             $container->extension('framework', [
-                'csrf_protection' => true,
+                'csrf_protection' => ['stateless_token_ids' => ['submit']],
                 'form'            => ['enabled' => true],
                 'session'         => ['storage_factory_id' => 'session.storage.factory.mock_file'],
                 'assets'          => ['enabled' => true],

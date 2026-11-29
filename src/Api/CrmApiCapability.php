@@ -54,7 +54,7 @@ enum CrmApiCapability: string
 
     /**
      * The capability a permission needs from the grant, or null when no API grant covers it (imports, exports,
-     * erasure, campaigns: never exposed).
+     * erasure, campaigns: never exposed). **(0.16.0)** `quotes_send` needs `write_amounts`.
      */
     public static function forPermission(CrmPermission $permission): ?self
     {
@@ -65,7 +65,9 @@ enum CrmApiCapability: string
             CrmPermission::Edit        => self::Edit,
             CrmPermission::Delete      => self::Trash,
             CrmPermission::Manage      => self::ManageReach,
-            default                    => null,
+            // 0.16.0: sending a quote needs the grant's edit level and amounts tick (and the person's quotes_send).
+            CrmPermission::QuotesSend => self::WriteAmounts,
+            default                   => null,
         };
     }
 }

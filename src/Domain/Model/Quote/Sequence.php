@@ -6,7 +6,8 @@ namespace Nowo\CrmKitBundle\Domain\Model\Quote;
 
 /**
  * A numbering sequence (0.16.0, table `crm_sequence`; the key of the QN-1..10 numbering design: tenant, resource,
- * series, period). `next_value` is the next number to give; it is moved only by SQL under the row's lock in the unit
+ * series, period; 0.16.0 §30.2: the period is the counter's scope, the rendered number format with `#` for the
+ * counter). `next_value` is the next number to give; it is moved only by SQL under the row's lock in the unit
  * that stores the numbered document, so a rolled-back unit leaves no gap. Mapped for the schema only.
  */
 class Sequence
@@ -41,7 +42,7 @@ class Sequence
         return $this->seriesKey;
     }
 
-    /** The period (`''`: never reset). */
+    /** The counter's scope (`Q#`, `P-2026-#`). */
     public function getPeriodKey(): string
     {
         return $this->periodKey;

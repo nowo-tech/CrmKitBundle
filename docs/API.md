@@ -100,6 +100,10 @@ Reads answer a tombstone instead. The services check again inside the write unit
 | `product.create` / `product.update` (0.14.0) | `crm_product_create` / `crm_product_update` | create / edit + manage_reach + write_amounts | additive | — / required |
 | `line_items.list` (0.14.0) | `crm_line_item_list` | read (+ amounts) | read | — |
 | `line_item.add` / `line_item.update` / `line_item.remove` (0.14.0) | `crm_line_item_add` / `crm_line_item_update` / `crm_line_item_remove` | edit + write_amounts | additive | — / required / optional |
+| `quotes.list` / `quote.get` (0.16.0) | `crm_quote_list` / `crm_quote_get` | read (+ amounts) | read | — |
+| `quote.create` / `quote.update` / `quote.revise` (0.16.0) | `crm_quote_create` / `crm_quote_update` / `crm_quote_revise` | edit + write_amounts | additive | — / required / — |
+| `quote.send` (0.16.0) | `crm_quote_send` | edit + write_amounts + the person's `quotes_send` | additive | — |
+| `quote.delete` (0.16.0) | `crm_quote_delete` | trash + write_amounts (destructive tick) | destructive | optional |
 
 `CrmApiOperations::available($operation)` tells whether an operation can work on this install. The deal operations
 need `pipeline.enabled`; the catalogue operations (0.14.0, `catalog: true` in the contract) need `catalog.enabled`.
@@ -111,6 +115,13 @@ writes need `edit` on the deal; all of them the amounts tick and `amounts_view`.
 and sums (`line_items`) and moves the deal's version; the line's own `version` is the base of `line_item.update` /
 `line_item.remove`. The routes are `/products`, `/products/{id}`, `/deals/{id}/line-items` and
 `/deals/{id}/line-items/{itemId}`.
+
+**Quotes** (0.16.0, `quotes.enabled`): `GET|POST /deals/{id}/quotes`, `GET|PATCH|DELETE /quotes/{id}` (`PATCH` needs
+`If-Match`; drafts only, `CRM_011` otherwise), `POST /quotes/{id}/revisions` (a new draft revision of a sent one) and
+`POST /quotes/{id}/send` (`to`, `to_name`, `subject`, `message`, `locale`; the answer carries `number`,
+`document_hash` and `mailed`; `CRM_012` when sending is unavailable). Totals, prices and discounts show only with the
+amounts tick; the recipient and the answer evidence only to a person who may edit the deal. Untrusted text (title,
+terms, line names, the name typed, the reason, the user agent) is under `text`.
 
 **Creates check for duplicates first (design §6.5).** The check runs inside the write unit, after the plan counter row
 is locked, and its read is a locking one. The first rule that matches decides:

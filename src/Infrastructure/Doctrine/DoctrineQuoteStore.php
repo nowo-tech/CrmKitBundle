@@ -26,6 +26,7 @@ use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLink;
 use Nowo\CrmKitBundle\Domain\Model\Quote\Sequence;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcDateTimeImmutableType;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcMicroDateTimeImmutableType;
 
 use function array_map;
@@ -192,26 +193,36 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function nextValue(TenantRef $tenant, string $resource): int
+    public function nextValue(TenantRef $tenant, string $resource, string $series, string $scope): int
     {
         $db    = $this->db();
         $table = $this->table(Sequence::class);
-        $sql   = 'SELECT next_value FROM ' . $table . " WHERE tenant_id = ? AND resource = ? AND series_key = '' AND period_key = ''" . ($db->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE');
-        $value = $db->fetchOne($sql, [$tenant->value, $resource]);
+        $sql   = 'SELECT next_value FROM ' . $table . ' WHERE tenant_id = ? AND resource = ? AND series_key = ? AND period_key = ?' . ($db->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE');
+        $value = $db->fetchOne($sql, [$tenant->value, $resource, $series, $scope]);
         if (!is_numeric($value)) {
             $platform = $db->getDatabasePlatform();
             $insert   = match (true) {
-                $platform instanceof AbstractMySQLPlatform => 'INSERT IGNORE INTO ' . $table . " (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, '', '', 1)",
-                $platform instanceof PostgreSQLPlatform    => 'INSERT INTO ' . $table . " (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, '', '', 1) ON CONFLICT DO NOTHING",
-                default                                    => 'INSERT OR IGNORE INTO ' . $table . " (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, '', '', 1)",
+                $platform instanceof AbstractMySQLPlatform => 'INSERT IGNORE INTO ' . $table . ' (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, ?, ?, 1)',
+                $platform instanceof PostgreSQLPlatform    => 'INSERT INTO ' . $table . ' (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, ?, ?, 1) ON CONFLICT DO NOTHING',
+                default                                    => 'INSERT OR IGNORE INTO ' . $table . ' (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, ?, ?, 1)',
             };
-            $db->executeStatement($insert, [$tenant->value, $resource]);
-            $value = $db->fetchOne($sql, [$tenant->value, $resource]);
+            $db->executeStatement($insert, [$tenant->value, $resource, $series, $scope]);
+            $value = $db->fetchOne($sql, [$tenant->value, $resource, $series, $scope]);
         }
         $next = is_numeric($value) ? (int) $value : 1;
-        $db->executeStatement('UPDATE ' . $table . " SET next_value = ? WHERE tenant_id = ? AND resource = ? AND series_key = '' AND period_key = ''", [$next + 1, $tenant->value, $resource], [0 => ParameterType::INTEGER]);
+        $db->executeStatement('UPDATE ' . $table . ' SET next_value = ? WHERE tenant_id = ? AND resource = ? AND series_key = ? AND period_key = ?', [$next + 1, $tenant->value, $resource, $series, $scope], [0 => ParameterType::INTEGER]);
 
         return $next;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function numberTaken(TenantRef $tenant, string $number): bool
+    {
+        $found = $this->db()->fetchOne('SELECT tenant_id FROM ' . $this->table(Quote::class) . ' WHERE tenant_id = ? AND number = ?', [$tenant->value, $number]);
+
+        return $found === $tenant->value;
     }
 
     /**
@@ -266,6 +277,39 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function tenantsWithAnswersBefore(DateTimeImmutable $before, int $limit): array
+    {
+        $db   = $this->db();
+        $rows = $db->fetchFirstColumn(
+            $db->getDatabasePlatform()->modifyLimitQuery('SELECT DISTINCT tenant_id FROM ' . $this->table(QuoteAnswer::class) . ' WHERE redacted_at IS NULL AND answered_at < ? ORDER BY tenant_id', $limit),
+            [$before],
+            [0 => UtcMicroDateTimeImmutableType::NAME],
+        );
+        $kept = [];
+        foreach ($rows as $row) {
+            if (is_string($row)) {
+                $kept[] = $row;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function redactAnswersBefore(TenantRef $tenant, DateTimeImmutable $before, DateTimeImmutable $now): int
+    {
+        return (int) $this->db()->executeStatement(
+            'UPDATE ' . $this->table(QuoteAnswer::class) . ' SET typed_name = NULL, email = NULL, ip = NULL, user_agent = NULL, redacted_at = ? WHERE tenant_id = ? AND redacted_at IS NULL AND answered_at < ?',
+            [$now, $tenant->value, $before],
+            [0 => UtcDateTimeImmutableType::NAME, 2 => UtcMicroDateTimeImmutableType::NAME],
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function sentTo(TenantRef $tenant, array $emailKeys): array
     {
         if ($emailKeys === []) {
@@ -302,9 +346,7 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
      */
     public function deleteDraft(TenantRef $tenant, Quote $quote): void
     {
-        if ($quote->getTenantId() !== $tenant->value || $quote->getStatus() !== QuoteStatus::Draft) {
-            return;
-        }
+        // The caller loaded the draft of the tenant under its deal's lock.
         $this->deleteLines($tenant, $quote->getId());
         $this->em()->remove($quote); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
     }

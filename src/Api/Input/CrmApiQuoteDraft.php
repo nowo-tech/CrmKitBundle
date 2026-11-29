@@ -8,14 +8,15 @@ use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 
 /**
  * The texts of a quote draft for `quote.create` (all optional: the deal's title, today + `quotes.validity_days`, the
- * default terms) and `quote.update` (absent = unchanged; `terms: ""` clears) (0.16.0).
+ * default terms, the default series) and `quote.update` (absent = unchanged; `terms: ""` clears) (0.16.0); `series_key`
+ * one of the tenant's series (§30.3).
  */
 final readonly class CrmApiQuoteDraft implements CrmApiInput
 {
     /**
      * Wires the draft.
      */
-    public function __construct(public ?string $title = null, public ?DateImmutable $validUntil = null, public ?string $terms = null)
+    public function __construct(public ?string $title = null, public ?DateImmutable $validUntil = null, public ?string $terms = null, public ?string $seriesKey = null)
     {
     }
 
@@ -26,10 +27,10 @@ final readonly class CrmApiQuoteDraft implements CrmApiInput
      */
     public static function fromArray(array $data): self
     {
-        CrmApiFields::only($data, ['title', 'valid_until', 'terms']);
+        CrmApiFields::only($data, ['title', 'valid_until', 'terms', 'series_key']);
         $terms = CrmApiFields::has($data, 'terms') ? (CrmApiFields::text($data, 'terms', 10000) ?? '') : null;
 
-        return new self(CrmApiFields::text($data, 'title', 400), CrmApiDealFields::date($data, 'valid_until'), $terms);
+        return new self(CrmApiFields::text($data, 'title', 400), CrmApiDealFields::date($data, 'valid_until'), $terms, CrmApiFields::text($data, 'series_key', 64));
     }
 
     /**
@@ -37,6 +38,6 @@ final readonly class CrmApiQuoteDraft implements CrmApiInput
      */
     public function canonical(): array
     {
-        return ['title' => $this->title, 'valid_until' => $this->validUntil?->value, 'terms' => $this->terms];
+        return ['title' => $this->title, 'valid_until' => $this->validUntil?->value, 'terms' => $this->terms, 'series_key' => $this->seriesKey];
     }
 }

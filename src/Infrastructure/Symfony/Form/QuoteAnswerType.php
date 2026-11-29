@@ -17,8 +17,9 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
  * The customer's answer on the public quote page (0.16.0): accept (name typed and the explicit tick) or reject (name
- * typed and an optional reason). No CSRF token and no session: the link's 256-bit token in the URL is the request's
- * secret (a third-party page cannot know it), and the page stays cookie-free.
+ * typed and an optional reason). The CSRF token uses the id `quotes.answer_csrf_token_id` (default `submit`), which the
+ * host lists in `framework.csrf_protection.stateless_token_ids`: the same-origin check of Symfony's stateless token
+ * manager, no session (the page stays cookie-free).
  *
  * @extends AbstractType<mixed>
  */
@@ -45,13 +46,14 @@ final class QuoteAnswerType extends AbstractType
     }
 
     /**
-     * Array data, no CSRF (see the class), decision `accept` or `reject`.
+     * Array data, the stateless CSRF token id (see the class), decision `accept` or `reject`.
      */
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
             'data_class'         => null,
-            'csrf_protection'    => false,
+            'csrf_protection'    => true,
+            'csrf_token_id'      => 'submit',
             'decision'           => 'accept',
             'allow_extra_fields' => false,
             'translation_domain' => TranslationDomain::NAME,

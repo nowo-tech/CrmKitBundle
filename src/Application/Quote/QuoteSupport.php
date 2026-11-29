@@ -21,17 +21,21 @@ use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
 use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLine;
+use Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteAnswerView;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteDocument;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteLineView;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteView;
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
 use Nowo\CrmKitBundle\Domain\Service\LineItemMath;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
+use Nowo\CrmKitBundle\Domain\Value\QuoteSeries;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function array_map;
+use function array_values;
 
 /**
  * What the quote services share (0.16.0): the funnels' support (deals load with their access rules), the catalogue
@@ -44,8 +48,7 @@ final readonly class QuoteSupport
     /**
      * @param int $validityDays `quotes.validity_days` (default validity of a new quote)
      * @param string|null $defaultTerms `quotes.default_terms`
-     * @param string $prefix `quotes.numbering.prefix`
-     * @param int $digits `quotes.numbering.digits`
+     * @param string $numberFormat `quotes.number_format` (the kit's default series)
      * @param int $linkTtlDays `quotes.link_ttl_days`
      * @param string|null $lostReason `quotes.lost_reason` (a `pipeline.lost_reasons` key)
      */
@@ -53,13 +56,47 @@ final readonly class QuoteSupport
         public PipelineSupport $pipeline,
         public CatalogStoreInterface $catalog,
         public QuoteStoreInterface $store,
+        public CrmQuoteSettingsProviderInterface $settings,
         public int $validityDays = 30,
         public ?string $defaultTerms = null,
-        public string $prefix = 'Q',
-        public int $digits = 6,
+        public string $numberFormat = CrmQuoteNumberFormatValidator::DEFAULT,
         public int $linkTtlDays = 30,
         public ?string $lostReason = 'price',
     ) {
+    }
+
+    /**
+     * The tenant's quote series (the provider's, a repeated key kept once; none: the kit's default series).
+     *
+     * @return list<QuoteSeries>
+     */
+    public function catalogue(TenantRef $tenant): array
+    {
+        $kept = [];
+        foreach ($this->settings->seriesFor($tenant) as $series) {
+            $kept[$series->key] ??= $series;
+        }
+
+        return $kept === [] ? [new QuoteSeries(QuoteSeries::DEFAULT_KEY, 'Quotes', $this->numberFormat)] : array_values($kept);
+    }
+
+    /**
+     * The series of `$key` in the tenant's catalogue (null: the default series).
+     *
+     * @throws InvalidInputException `series` (`error.quote_series_unknown`)
+     */
+    public function series(TenantRef $tenant, ?string $key): QuoteSeries
+    {
+        $catalogue = $this->catalogue($tenant);
+        $wanted    = $key ?? $this->settings->defaultSeriesKey($tenant);
+        foreach ($catalogue as $series) {
+            if ($series->key === $wanted) {
+                return $series;
+            }
+        }
+
+        // No key, or an unknown default: the first series; an unknown key asked for: refused.
+        return $key === null ? $catalogue[0] : throw InvalidInputException::field('series', 'error.quote_series_unknown');
     }
 
     /**
@@ -67,7 +104,7 @@ final readonly class QuoteSupport
      */
     public function as(CrmCallerInterface $caller): self
     {
-        return new self($this->pipeline->as($caller), $this->catalog, $this->store, $this->validityDays, $this->defaultTerms, $this->prefix, $this->digits, $this->linkTtlDays, $this->lostReason);
+        return new self($this->pipeline->as($caller), $this->catalog, $this->store, $this->settings, $this->validityDays, $this->defaultTerms, $this->numberFormat, $this->linkTtlDays, $this->lostReason);
     }
 
     /**
@@ -191,6 +228,8 @@ final readonly class QuoteSupport
             $quote->getCreatedAt(),
             $quote->getUpdatedAt(),
             $evidence && $answer instanceof QuoteAnswer ? self::answerView($answer) : null,
+            $quote->getSeriesKey(),
+            $quote->getSeriesLabel(),
         );
     }
 
@@ -243,7 +282,7 @@ final readonly class QuoteSupport
      */
     public static function answerView(QuoteAnswer $answer): QuoteAnswerView
     {
-        return new QuoteAnswerView($answer->getDecision(), $answer->getTypedName(), $answer->getEmail(), $answer->getAnsweredAt(), $answer->getIp(), $answer->getUserAgent(), $answer->getDocumentHash(), $answer->getReason(), $answer->getProvider());
+        return new QuoteAnswerView($answer->getDecision(), $answer->getTypedName(), $answer->getEmail(), $answer->getAnsweredAt(), $answer->getIp(), $answer->getUserAgent(), $answer->getDocumentHash(), $answer->getReason(), $answer->getProvider(), $answer->getRedactedAt());
     }
 
     /**

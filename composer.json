@@ -96,6 +96,7 @@
         "symfony/mime": "^7.4 || ^8.0",
         "symfony/phpunit-bridge": "^7.4 || ^8.0",
         "symfony/process": "^7.4 || ^8.0",
+        "symfony/rate-limiter": "^7.4 || ^8.0",
         "symfony/security-bundle": "^7.4 || ^8.0",
         "symfony/yaml": "^7.4 || ^8.0"
     },
@@ -108,7 +109,8 @@
         "nowo-tech/doctrine-encrypt-bundle": "Seal the HubSpot credential with DoctrineEncrypt (secrets.box: DoctrineEncryptCrmSecretBox)",
         "nowo-tech/outbound-url-guard-bundle": "Pin api.hubapi.com to its resolved public address (import.hubspot.outbound_url_guard)",
         "symfony/security-bundle": "Default role-map access checker and actor directory",
-        "symfony/flex": "Automatic recipe installation (declares the private entity manager)"
+        "symfony/flex": "Automatic recipe installation (declares the private entity manager)",
+        "symfony/rate-limiter": "Throttle the public quote page with a host rate limiter on a shared cache pool (quotes.link_rate_limiter, 0.16.0)"
     },
     "autoload": {
         "psr-4": {

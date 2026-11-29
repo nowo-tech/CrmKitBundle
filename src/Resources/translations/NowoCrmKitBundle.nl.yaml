@@ -530,6 +530,7 @@ search:
     see_all: 'Alle %count% tonen'
 flash:
     conflict:
+        crm_quote_number_taken: "Deze reeks gaf een nummer dat al gebruikt is. Wijzig het formaat van de reeks."
         crm_quote_locked: "Deze offerte is verzonden en kan niet meer veranderen: maak een nieuwe versie."
         crm_quote_send_unavailable: "Offertes kunnen niet worden verzonden: er is geen PDF-renderer of e-mailverzender geïnstalleerd, of de PDF kon niet worden gemaakt. Probeer het later opnieuw."
         crm_mail_already_sent: 'Deze e-mail is al verzonden. Sluit het venster om hem bij het contact te zien.'
@@ -544,6 +545,14 @@ flash:
         crm_settings_stale: Iemand heeft de instellingen op hetzelfde moment gewijzigd. Controleer ze en sla opnieuw op.
         crm_write_conflict: 'Een andere wijziging van dezelfde gegevens kwam op hetzelfde moment binnen. Probeer het opnieuw.'
 error:
+    number_format_chars: "Gebruik alleen A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" en de plaatshouders."
+    number_format_token: "Onbekende plaatshouder: gebruik {YYYY}, {YY}, {MM} of {NUM} / {NUM:n}."
+    number_format_counter: "Gebruik precies één teller {NUM} of {NUM:n}."
+    number_format_padding: "De tellerbreedte n ligt tussen 1 en 10."
+    number_format_month: "{MM} vereist {YYYY} of {YY}."
+    number_format_too_long: "Een nummer in dit formaat kan langer zijn dan 60 tekens."
+    quote_series_unknown: "Deze reeks bestaat niet."
+    quote_series_locked: "Een genummerde offerte houdt haar reeks."
     quote_no_lines: "Voeg regels toe aan de deal voordat u een offerte maakt."
     quote_limit: "Een deal heeft hoogstens 100 offertes."
     quote_valid_past: "De geldigheidsdatum mag niet in het verleden liggen."
@@ -1115,6 +1124,7 @@ quote:
         accepted: "Geaccepteerd"
         rejected: "Afgewezen"
     form:
+        series: "Reeks"
         title: "Titel"
         valid_until: "Geldig tot"
         terms: "Voorwaarden"

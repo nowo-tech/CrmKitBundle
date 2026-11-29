@@ -27,6 +27,8 @@ class Quote
 
     private ?string $documentHash = null;
 
+    private ?string $locale = null;
+
     private int $version = 1;
 
     private DateTimeImmutable $updatedAt;
@@ -51,6 +53,8 @@ class Quote
         private int|string $grossMinor,
         private int $lineCount,
         private DateTimeImmutable $createdAt,
+        private ?string $seriesKey = null,
+        private ?string $seriesLabel = null,
     ) {
         $this->updatedAt = $createdAt;
     }
@@ -169,6 +173,40 @@ class Quote
         return $this->documentHash;
     }
 
+    /** The key of its number series (0.16.0 §30.3), or null. */
+    public function getSeriesKey(): ?string
+    {
+        return $this->seriesKey;
+    }
+
+    /** The series' label as it was when chosen, or null. */
+    public function getSeriesLabel(): ?string
+    {
+        return $this->seriesLabel;
+    }
+
+    /**
+     * Chooses the number series of a draft without a number.
+     *
+     * @throws LogicException not a draft, or numbered already
+     */
+    public function chooseSeries(string $key, string $label, DateTimeImmutable $now): void
+    {
+        $this->draft();
+        if ($this->number !== null) {
+            throw new LogicException('A numbered quote keeps its series.');
+        }
+        $this->seriesKey   = $key;
+        $this->seriesLabel = $label;
+        $this->updatedAt   = $now;
+    }
+
+    /** The locale it was sent in, or null. */
+    public function getLocale(): ?string
+    {
+        return $this->locale;
+    }
+
     /** The optimistic version. */
     public function getVersion(): int
     {
@@ -241,11 +279,11 @@ class Quote
     }
 
     /**
-     * Sends the numbered draft: the recipient and the hash of the PDF sent.
+     * Sends the numbered draft: the recipient, the hash of the PDF sent and the locale of its texts.
      *
      * @throws LogicException not a draft
      */
-    public function send(string $sentTo, string $documentHash, DateTimeImmutable $now): void
+    public function send(string $sentTo, string $documentHash, string $locale, DateTimeImmutable $now): void
     {
         $this->draft();
         if ($this->number === null) {
@@ -255,6 +293,7 @@ class Quote
         $this->sentTo       = $sentTo;
         $this->sentAt       = $now;
         $this->documentHash = $documentHash;
+        $this->locale       = $locale;
         $this->updatedAt    = $now;
     }
 

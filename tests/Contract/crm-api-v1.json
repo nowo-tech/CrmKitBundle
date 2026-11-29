@@ -1006,6 +1006,215 @@
                 "CRM_001"
             ],
             "since": "0.14.0"
+        },
+        {
+            "operation": "quotes.list",
+            "tool": "crm_quote_list",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.16.0"
+        },
+        {
+            "operation": "quote.get",
+            "tool": "crm_quote_get",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.16.0"
+        },
+        {
+            "operation": "quote.create",
+            "tool": "crm_quote_create",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002"
+            ],
+            "since": "0.16.0"
+        },
+        {
+            "operation": "quote.update",
+            "tool": "crm_quote_update",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "required",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "VERSION_001",
+                "CRM_011"
+            ],
+            "since": "0.16.0"
+        },
+        {
+            "operation": "quote.revise",
+            "tool": "crm_quote_revise",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_011"
+            ],
+            "since": "0.16.0"
+        },
+        {
+            "operation": "quote.send",
+            "tool": "crm_quote_send",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_011",
+                "CRM_012",
+                "CRM_013"
+            ],
+            "since": "0.16.0"
+        },
+        {
+            "operation": "quote.delete",
+            "tool": "crm_quote_delete",
+            "capability": "trash",
+            "kind": "destructive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "optional",
+            "ticks": [
+                "amounts",
+                "destructive"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "CRM_011"
+            ],
+            "since": "0.16.0"
         }
     ]
 }

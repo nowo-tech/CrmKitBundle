@@ -6,7 +6,9 @@ namespace Nowo\CrmKitBundle\Application\Quote;
 
 use Nowo\CrmKitBundle\Application\Access\JobCaller;
 use Nowo\CrmKitBundle\Application\CrmContext;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteLinkThrottleInterface;
 use Nowo\CrmKitBundle\Application\RecordValidator;
+use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Application\Shared\TransactionRunnerInterface;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
@@ -17,8 +19,6 @@ use Nowo\CrmKitBundle\Domain\Enum\QuoteStatus;
 use Nowo\CrmKitBundle\Domain\Enum\StageKind;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Event\QuoteAnswered;
-use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
-use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Exception\RateLimitedException;
@@ -54,8 +54,8 @@ use const FILTER_VALIDATE_IP;
 
 /**
  * The customer's side of a sent quote (0.16.0, FR-033 / FR-034; public, no sign-in): open the quote by its link, get
- * the PDF sent and answer once. Every request first counts in a per-client window (`quotes.link_rate_limit` per 15
- * minutes; 429). The link is found by the SHA-256 of its token (a 256-bit secret, unique); from then on every query
+ * the PDF sent and answer once. Every request first counts in the client's window ({@see QuoteLinkThrottleInterface}:
+ * the kit's own or the host's rate limiter; 429). The link is found by the SHA-256 of its token (a 256-bit secret, unique); from then on every query
  * names the link's tenant and re-checks it. Unknown, expired, used, retired, superseded, answered, hidden, trashed
  * and gated-off all give the same {@see NotAvailableException}. The answer runs as the system actor `quote_link` in one
  * unit: the deal `FOR UPDATE`, then the revision, then the link; it writes the immutable answer, uses the link, moves
@@ -70,9 +70,6 @@ final readonly class QuoteAnswers
     /** The system actor of answers. */
     public const ACTOR = 'quote_link';
 
-    /** Seconds of a rate-limit window. */
-    public const WINDOW = 900;
-
     /** Longest rejection reason. */
     public const MAX_REASON = 500;
 
@@ -80,14 +77,14 @@ final readonly class QuoteAnswers
     public const MAX_USER_AGENT = 512;
 
     /**
-     * @param int $rateLimit requests per client and window (`quotes.link_rate_limit`)
+     * Wires the collaborators.
      */
     public function __construct(
         private QuoteSupport $quotes,
         private TransactionRunnerInterface $runner,
         private CrmBrandProviderInterface $brands,
         private ClockInterface $clock,
-        private int $rateLimit = 30,
+        private QuoteLinkThrottleInterface $throttle,
     ) {
     }
 
@@ -105,7 +102,8 @@ final readonly class QuoteAnswers
         $document                   = $support->pipeline->support->read(function () use ($support, $context, $hash, $locale): QuoteDocument { // @igor-ignore - the runner calls this closure at once and keeps nothing
             [$deal, $quote] = $this->live($support, $context, $hash, false);
 
-            return $support->document($context->tenant, $deal, $quote, in_array($locale, QuoteSendInput::LOCALES, true) ? $locale : 'en', $context->now);
+            // The locale the quote was sent in, else the browser's preference among the seven, else English.
+            return $support->document($context->tenant, $deal, $quote, $quote->getLocale() ?? (in_array($locale, QuoteSendInput::LOCALES, true) ? $locale : 'en'), $context->now);
         });
 
         return [$document, $this->brands->brandOf($context->tenant)];
@@ -162,23 +160,26 @@ final readonly class QuoteAnswers
         try {
             return $support->pipeline->support->write(function (Effects $effects) use ($support, $context, $hash, $decision, $typedName, $reason, $ip, $agent): bool { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 [$deal, $quote, $link] = $this->live($support, $context, $hash, true);
-                $store                 = $support->pipeline->support->store;
+                // Every refreshing read first: a refresh after a change would undo it before the flush.
+                $today  = DateImmutable::of($context->now);
+                $others = [];
+                $links  = [$quote->getId() => $support->store->links($context->tenant, $quote->getId())];
+                foreach ($support->store->quotesOfDeal($context->tenant, $deal->getId()) as $other) {
+                    if ($other->getId() !== $quote->getId()) {
+                        $others[]               = $other;
+                        $links[$other->getId()] = $decision === QuoteDecision::Accepted && $other->getStatus()->isOpen() ? $support->store->links($context->tenant, $other->getId()) : [];
+                    }
+                }
+                $store = $support->pipeline->support->store;
                 $store->add(new QuoteAnswer($support->pipeline->support->id(), $context->tenant->value, $quote->getId(), $decision, $typedName, $link->getEmail(), $context->now, $ip, $agent, (string) $quote->getDocumentHash(), $decision === QuoteDecision::Rejected ? $reason : null, self::PROVIDER)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-                foreach ($support->store->links($context->tenant, $quote->getId()) as $any) {
+                foreach ($links[$quote->getId()] as $any) {
                     $any->use($context->now);
                 }
                 $quote->answer($decision->status(), $context->now);
-                $today  = DateImmutable::of($context->now);
-                $others = [];
-                foreach ($support->store->quotesOfDeal($context->tenant, $deal->getId()) as $other) {
-                    if ($other !== $quote) {
-                        $others[] = $other;
-                    }
-                }
                 if ($decision === QuoteDecision::Accepted) {
                     foreach ($others as $other) {
                         if ($other->close(QuoteStatus::Superseded, $context->now)) {
-                            foreach ($support->store->links($context->tenant, $other->getId()) as $any) {
+                            foreach ($links[$other->getId()] as $any) {
                                 $any->use($context->now);
                             }
                         }
@@ -196,7 +197,7 @@ final readonly class QuoteAnswers
 
                 return $closed;
             });
-        } catch (ConflictException) {
+        } catch (DuplicateRowException) {
             // A racing answer stored first (the unique quote id): the link is used now.
             throw new NotAvailableException();
         }
@@ -213,9 +214,9 @@ final readonly class QuoteAnswers
     {
         $now    = $this->clock->now();
         $client = substr(hash('sha256', $ip), 0, 24);
-        $taken  = $this->runner->write(fn (): bool => $this->quotes->store->takeLinkAttempt($client, $now, $this->rateLimit, self::WINDOW)); // @igor-ignore - the runner calls this closure at once and keeps nothing
-        if ($taken !== true) {
-            throw new RateLimitedException(self::WINDOW);
+        $wait   = $this->throttle->take($client, $now);
+        if ($wait !== null) {
+            throw new RateLimitedException($wait);
         }
         if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $token) !== 1) {
             throw new NotAvailableException();
@@ -244,11 +245,8 @@ final readonly class QuoteAnswers
         if (!$link instanceof QuoteLink || $link->getTenantId() !== $context->tenant->value || !$link->isLive($context->now)) {
             throw new NotAvailableException();
         }
-        try {
-            [$deal, $quote] = $support->load($context, $link->getQuoteId(), CrmPermission::Edit, $lock);
-        } catch (AccessDeniedException) {
-            throw new NotAvailableException();
-        }
+        // The system actor holds every permission of its tenant: a missing, trashed or foreign deal is the only refusal.
+        [$deal, $quote] = $support->load($context, $link->getQuoteId(), CrmPermission::Edit, $lock);
         // Lock order of every quote write: deal, revision, then its links (a send retires links under the deal's lock).
         $link     = $lock ? $support->store->linkByHash($hash, true) : $link;
         $answered = $support->store->answers($context->tenant, [$quote->getId()]) !== [];

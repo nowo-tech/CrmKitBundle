@@ -2,7 +2,7 @@
 
 **Feature branch**: `feat/0.16.0-quotes`
 **Created**: 2026-11-29
-**Status**: Contract (draft PR), build in progress
+**Status**: Built (draft PR), pre-tag audit pending
 **Source**: Beacon spec 254 "CRM HubSpot parity", block C part 2, task T021 (FR-032 – FR-034), owner answers of
 2026-11-23 (answer 2: own acceptance link, immutable record, a provider later; Q-254-10: full IP and user agent as
 contract evidence; Q-254-12: an accepted quote wins the deal and supersedes the deal's other quotes in the same write
@@ -66,15 +66,13 @@ supersedes the older revisions.
 ### US-Q7 - Through the API and MCP (P1)
 
 `quotes.list`, `quote.get`, `quote.create`, `quote.update`, `quote.revise`, `quote.send`, `quote.delete` under
-`/crm/v1` and as MCP tools; `quote.send` needs the new `send_quotes` capability (grant level edit + amounts tick and the
-person's `quotes_send`).
+`/crm/v1` and as MCP tools; `quote.send` needs the grant's edit level and amounts tick and the person's `quotes_send`.
 
 ## Requirements
 
 - **FR-Q1** `quotes.enabled` (default false) needs `catalog.enabled`; off: no table mapped, no service, route, operation
   or menu entry. Sending also needs a document renderer (ReportKit's or `quotes.document_renderer`) and a mail sender
-  (MailKit's or `quotes.mail_sender`); without them the send action is not offered and `quote.send` answers
-  `QUOTE_SEND_UNAVAILABLE`.
+  (MailKit's or `quotes.mail_sender`); without them the send action is not offered and `quote.send` answers `CRM_012`.
 - **FR-Q2** Tables: `crm_quote`, `crm_quote_line`, `crm_quote_document`, `crm_quote_link`, `crm_quote_answer`,
   `crm_sequence` (contract §30). Amounts in integer minor units (`bigint`); every write refuses a line or total beyond
   `MinorMoney::MAX`; reads never throw on stored values.
@@ -95,7 +93,8 @@ person's `quotes_send`).
   end (UTC) of the validity date, at most `quotes.link_ttl_days` after the send; single use; the same 404 for every
   refusal; rate limit per IP (`quotes.link_rate_limit` per 15 minutes; 429 with `Retry-After`); `Cache-Control:
   no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`, a strict `Content-Security-Policy` without inline
-  script or style; CSRF token on the answer form; no personal data echoed beyond the quote itself.
+  script or style; no session and no CSRF token (the link's token is the request's secret); no personal data echoed
+  beyond the quote itself.
 - **FR-Q8** Answer record (`crm_quote_answer`): one per revision (unique `quote_id`), insert only, no update path;
   typed name 1–200, the e-mail of the link, answered at (microseconds), full IP (≤ 45), user agent (≤ 512, truncated),
   the document hash, the reason (≤ 500), the provider key. Kept with the quote (deleted only with the deal's purge).

@@ -264,9 +264,11 @@ final class ApiModelTest extends TestCase
     {
         self::assertFalse((new CrmApiOperations(false))->available(CrmApiOperation::DealCreate));
         self::assertTrue((new CrmApiOperations(true))->available(CrmApiOperation::DealCreate));
-        self::assertCount(count(CrmApiOperation::cases()) - 16, (new CrmApiOperations())->all());
-        self::assertCount(count(CrmApiOperation::cases()) - 8, (new CrmApiOperations(true))->all());
-        self::assertCount(count(CrmApiOperation::cases()), (new CrmApiOperations(true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 23, (new CrmApiOperations())->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 15, (new CrmApiOperations(true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 7, (new CrmApiOperations(true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()), (new CrmApiOperations(true, true, true))->all());
+        self::assertFalse((new CrmApiOperations(true, false, true))->available(CrmApiOperation::QuoteGet), 'the quotes need the catalogue');
         self::assertFalse((new CrmApiOperations(false, true))->available(CrmApiOperation::ProductGet), 'the catalogue needs the funnels');
         self::assertTrue(CrmApiOperation::LineItemAdd->catalog());
         self::assertFalse(CrmApiOperation::DealGet->catalog());

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Controller;
 
+use DateTimeImmutable;
 use InvalidArgumentException;
 use Nowo\CrmKitBundle\Application\Pipeline\DealReader;
 use Nowo\CrmKitBundle\Application\Quote\QuoteInput;
@@ -17,6 +18,7 @@ use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteAnswerView;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteDetail;
 use Nowo\CrmKitBundle\Domain\Service\CrmReaderInterface;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
@@ -38,6 +40,7 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function count;
 use function in_array;
 use function is_numeric;
 use function is_string;
@@ -77,7 +80,7 @@ final readonly class QuoteController
             $this->ui->require(CrmPermission::AmountsView);
             $deal = $this->deals->deal($id);
             $this->ui->requireSubject(CrmPermission::Edit, SubjectRef::of(SubjectType::Deal, $deal->id, $deal->ownerId));
-            $form   = $this->ui->form(QuoteType::class, ['title' => $deal->title], [], 'crm_quote');
+            $form   = $this->ui->form(QuoteType::class, ['title' => $deal->title], ['series' => $this->seriesChoices()], 'crm_quote');
             $status = $this->submit($request, $form, function () use ($request, $form, $id): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 $quote = $this->quotes->create($id, $this->input($form));
                 $this->ui->flash($request, 'success', 'quote.created');
@@ -100,6 +103,7 @@ final readonly class QuoteController
             $details = [
                 new DetailItem(UiSupport::label('quote.status_label'), $this->ui->trans('quote.status.' . $quote->status->value)),
                 new DetailItem(UiSupport::label('quote.number'), QuoteDealBlock::label($quote)),
+                new DetailItem(UiSupport::label('quote.form.series'), $quote->seriesLabel ?? $quote->seriesKey ?? '—'),
                 new DetailItem(UiSupport::label('quote.form.valid_until'), $quote->validUntil->value),
             ];
             if (!$quote->amountsHidden()) {
@@ -107,22 +111,22 @@ final readonly class QuoteController
                 $details[] = new DetailItem(UiSupport::label('quote.tax'), (string) QuoteDealBlock::money($quote->tax));
                 $details[] = new DetailItem(UiSupport::label('quote.gross'), (string) QuoteDealBlock::money($quote->gross));
             }
-            if ($quote->sentTo !== null && $quote->sentAt !== null) {
+            if ($quote->sentTo !== null && $quote->sentAt instanceof DateTimeImmutable) {
                 $details[] = new DetailItem(UiSupport::label('quote.sent'), $quote->sentAt->format('Y-m-d H:i') . ' · ' . $quote->sentTo);
             }
-            if ($quote->answer !== null) {
+            if ($quote->answer instanceof QuoteAnswerView) {
                 $a         = $quote->answer;
                 $details[] = new DetailItem(UiSupport::label('quote.answer_label'), $this->ui->trans('quote.decision.' . $a->decision->value) . ' · ' . $a->answeredAt->format('Y-m-d H:i:s') . ' UTC');
-                $details[] = new DetailItem(UiSupport::label('quote.evidence'), $this->ui->trans('quote.evidence_text', ['%name%' => $a->typedName, '%email%' => $a->email, '%ip%' => $a->ip, '%agent%' => $a->userAgent, '%hash%' => $a->documentHash]));
+                $details[] = new DetailItem(UiSupport::label('quote.evidence'), $this->ui->trans('quote.evidence_text', ['%name%' => $a->typedName ?? '—', '%email%' => $a->email ?? '—', '%ip%' => $a->ip ?? '—', '%agent%' => $a->userAgent ?? '—', '%hash%' => $a->documentHash]));
                 if ($a->reason !== null) {
                     $details[] = new DetailItem(UiSupport::label('quote.answer.reason'), $a->reason);
                 }
             }
             $actions = $this->actions($detail);
             $status  = match ($quote->status) {
-                QuoteStatus::Accepted                                           => new PageStatus(UiSupport::label('quote.status.accepted'), 'success'),
+                QuoteStatus::Accepted                                                => new PageStatus(UiSupport::label('quote.status.accepted'), 'success'),
                 QuoteStatus::Rejected, QuoteStatus::Expired, QuoteStatus::Superseded => new PageStatus(UiSupport::label('quote.status.' . $quote->status->value), 'warning'),
-                default                                                         => null,
+                default                                                              => null,
             };
 
             return $this->ui->render('@NowoCrmKit/quote/show.html.twig', [
@@ -140,8 +144,8 @@ final readonly class QuoteController
     public function edit(Request $request, string $id): Response
     {
         return $this->ui->guard(function () use ($request, $id): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $quote = $this->editable($id)->quote;
-            $form  = $this->ui->form(QuoteType::class, ['title' => $quote->title, 'valid_until' => $quote->validUntil->value, 'terms' => $quote->terms, 'version' => (string) $quote->version], ['versioned' => true], 'crm_quote');
+            $quote  = $this->editable($id)->quote;
+            $form   = $this->ui->form(QuoteType::class, ['title' => $quote->title, 'valid_until' => $quote->validUntil->value, 'terms' => $quote->terms, 'series' => $quote->seriesKey, 'version' => (string) $quote->version], ['versioned' => true, 'series' => $quote->number === null ? $this->seriesChoices() : []], 'crm_quote');
             $status = $this->submit($request, $form, function () use ($request, $form, $id): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 $value = $form->get('version')->getData();
                 $this->quotes->update($id, $this->input($form, true), is_numeric($value) ? (int) $value : -1);
@@ -351,6 +355,25 @@ final readonly class QuoteController
     }
 
     /**
+     * The series picker's choices (label => key), empty when the organisation has one series.
+     *
+     * @return array<string, string>
+     */
+    private function seriesChoices(): array
+    {
+        $series = $this->reader->series();
+        if (count($series) < 2) {
+            return [];
+        }
+        $choices = [];
+        foreach ($series as $one) {
+            $choices[$one->label . ' (' . $one->key . ')'] = $one->key;
+        }
+
+        return $choices;
+    }
+
+    /**
      * The default recipient: the e-mail of the deal's contact the actor may view, else none.
      */
     private function recipient(QuoteDetail $detail): ?string
@@ -362,11 +385,8 @@ final readonly class QuoteController
         if ($deal->contactId === null || $deal->contactHidden) {
             return null;
         }
-        try {
-            return $this->records->record(SubjectType::Contact, $deal->contactId)->values['email'] ?? null;
-        } catch (NotAvailableException|AccessDeniedException) {
-            return null;
-        }
+
+        return $this->records->record(SubjectType::Contact, $deal->contactId)->values['email'] ?? null;
     }
 
     /**
@@ -411,15 +431,12 @@ final readonly class QuoteController
      */
     private function input(FormInterface $form, bool $editing = false): QuoteInput
     {
+        // The date field gives `Y-m-d` or nothing (a malformed date is a form error before this).
         $until = $this->text($form, 'valid_until');
-        try {
-            $date = $until === null ? null : new DateImmutable($until);
-        } catch (InvalidArgumentException) {
-            throw InvalidInputException::field('valid_until', 'error.invalid');
-        }
+        $date  = $until === null ? null : new DateImmutable($until);
         $terms = $form->get('terms')->getData();
 
-        return new QuoteInput($this->text($form, 'title'), $date, is_string($terms) ? trim($terms) : ($editing ? '' : null));
+        return new QuoteInput($this->text($form, 'title'), $date, is_string($terms) ? trim($terms) : ($editing ? '' : null), $this->text($form, 'series'));
     }
 
     /**

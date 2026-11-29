@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection;
 
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
 use Nowo\CrmKitBundle\Domain\Value\AffiliationPurpose;
 use Nowo\CrmKitBundle\Domain\Value\CallOutcomeKey;
 use Nowo\CrmKitBundle\Domain\Value\ConsentPurpose;
 use Nowo\CrmKitBundle\Domain\Value\LostReasonKey;
-use Nowo\CrmKitBundle\Domain\Value\QuoteNumber;
 use Nowo\CrmKitBundle\Domain\Value\RoleKey;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\UiOptions;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
@@ -446,12 +446,18 @@ final class ConfigurationTree
         $quotes->scalarNode('default_terms')->defaultNull()->info('Terms of a new quote (at most 5000 characters); null = none.')
             ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || mb_strlen($v) > 5000))->thenInvalid('quotes.default_terms is a text of at most 5000 characters or null.')->end()
         ->end();
-        $quotes->arrayNode('numbering')->addDefaultsIfNotSet()->info('Quote numbers: prefix + the tenant\'s next value, zero-padded; given at the first send, gapless, never reset.')->children()
-            ->scalarNode('prefix')->defaultValue('Q')->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match(QuoteNumber::PREFIX_PATTERN, $v) !== 1)->thenInvalid('quotes.numbering.prefix is 0-16 characters of A-Z, 0-9, "-" or "/"; got %s.')->end()->end()
-            ->integerNode('digits')->defaultValue(6)->min(1)->max(12)->end()
-        ->end()->end();
+        $quotes->scalarNode('number_format')->defaultValue(CrmQuoteNumberFormatValidator::DEFAULT)->info('Number format of the kit\'s default series (tokens {YYYY}, {YY}, {MM}, {NUM} / {NUM:n}; literals A-Z a-z 0-9 / . _ -); a host settings provider gives a catalogue of series per organisation.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || (new CrmQuoteNumberFormatValidator())->validate($v) !== [])->thenInvalid('quotes.number_format: exactly one {NUM} or {NUM:n} (n 1-10), {MM} only with {YYYY} or {YY}, literals A-Z a-z 0-9 / . _ -, at most 60 characters rendered; got %s.')->end()
+        ->end();
+        $quotes->scalarNode('settings_provider')->defaultNull()->info('Service id of a host CrmQuoteSettingsProviderInterface (series catalogue and evidence retention per organisation); null = the configuration.')->end();
         $quotes->integerNode('link_ttl_days')->defaultValue(30)->min(1)->max(180)->info('A link stops at the end of the validity date, at most this many days after the send.')->end();
-        $quotes->integerNode('link_rate_limit')->defaultValue(30)->min(1)->max(1000)->info('Requests of the public quote page per client (IP) and 15 minutes; beyond: 429 with Retry-After.')->end();
+        $quotes->integerNode('link_rate_limit')->defaultValue(30)->min(1)->max(1000)->info('Requests of the public quote page per client (IP) and 15 minutes in the kit\'s own window; beyond: 429 with Retry-After.')->end();
+        $quotes->scalarNode('link_rate_limiter')->defaultNull()->info('Service id of a host Symfony RateLimiterFactoryInterface for the public page (e.g. limiter.quote_link on a shared cache pool); null = the kit\'s own window (link_rate_limit).')->end();
+        $quotes->booleanNode('public_csp')->defaultTrue()->info('Send the kit\'s strict Content-Security-Policy on the public pages; false = none (the host\'s header only).')->end();
+        $quotes->scalarNode('answer_csrf_token_id')->defaultValue('submit')->info('CSRF token id of the public answer forms: list it in framework.csrf_protection.stateless_token_ids (no session).')
+            ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('/\A[a-z][a-z0-9_.-]{0,63}\z/D', $v) !== 1)->thenInvalid('quotes.answer_csrf_token_id is 1-64 characters of a-z, 0-9, "_", "." or "-", starting with a letter; got %s.')->end()
+        ->end();
+        $quotes->integerNode('answer_evidence_retention_days')->defaultValue(1825)->min(1)->max(36500)->info('Days after which the purge redacts the personal fields of a quote answer (name typed, e-mail, IP, user agent; decision, time, PDF hash and PDF stay); default five years; null = keep; a settings provider may give one per organisation.')->end();
         $quotes->scalarNode('lost_reason')->defaultValue('price')->info('Lost reason (a pipeline.lost_reasons key) of a deal whose quote is rejected; null = the first configured.')->end();
         $quotes->scalarNode('public_path')->defaultValue('/quote')->info('Path of the public answer page (the host imports the nowo_crm_kit_public routes outside the CRM\'s access control).')
             ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('#\A(/[a-z0-9-]+)+\z#D', $v) !== 1)->thenInvalid('quotes.public_path is a path of lowercase segments, e.g. /quote; got %s.')->end()

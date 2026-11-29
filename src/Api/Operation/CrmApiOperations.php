@@ -31,7 +31,7 @@ final readonly class CrmApiOperations
      */
     public function available(CrmApiOperation $operation): bool
     {
-        return ($this->pipeline || !$operation->pipeline()) && ($this->catalog || !$operation->catalog()) && ($this->quotes || !$operation->quotes());
+        return ($this->pipeline || !$operation->pipeline()) && ($this->catalog || !$operation->catalog()) && (($this->quotes && $this->catalog) || !$operation->quotes());
     }
 
     /**

@@ -133,8 +133,8 @@ enum CrmApiOperation: string
             self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd,
             self::TagAdd, self::TagRemove, self::NextActionSet, self::DealUpdate, self::DealMoveStage, self::ProductUpdate, self::LineItemAdd, self::LineItemUpdate,
             self::LineItemRemove, self::QuoteCreate, self::QuoteUpdate, self::QuoteRevise, self::QuoteSend => CrmApiCapability::Edit,
-            self::RecordTrash, self::DealTrash, self::QuoteDelete                                         => CrmApiCapability::Trash,
-            default                            => CrmApiCapability::Read,
+            self::RecordTrash, self::DealTrash, self::QuoteDelete                                          => CrmApiCapability::Trash,
+            default                                                                                        => CrmApiCapability::Read,
         };
     }
 
@@ -150,10 +150,10 @@ enum CrmApiOperation: string
             self::CompanyGet, self::ContactGet, self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate,
             self::ProductSearch, self::ProductGet, self::ProductCreate, self::ProductUpdate, self::LineItemsList, self::LineItemAdd, self::LineItemUpdate, self::LineItemRemove,
             self::QuotesList, self::QuoteGet, self::QuoteCreate, self::QuoteUpdate, self::QuoteRevise, self::QuoteSend => ['amounts'],
-            self::QuoteDelete => ['amounts', 'destructive'],
-            self::ConsentsGet                                                                                                                                                   => ['consents'],
-            self::RecordTrash, self::DealTrash                                                                                                                                  => ['destructive'],
-            default                                                                                                                                                             => [],
+            self::QuoteDelete                                                                                          => ['amounts', 'destructive'],
+            self::ConsentsGet                                                                                          => ['consents'],
+            self::RecordTrash, self::DealTrash                                                                         => ['destructive'],
+            default                                                                                                    => [],
         };
     }
 
@@ -193,7 +193,7 @@ enum CrmApiOperation: string
         return match ($this) {
             self::CompanyUpdate, self::ContactUpdate, self::DealUpdate, self::ProductUpdate, self::LineItemUpdate, self::QuoteUpdate => self::VERSION_REQUIRED,
             self::RecordTrash, self::DealTrash, self::DealMoveStage, self::LineItemRemove, self::QuoteDelete                         => self::VERSION_OPTIONAL,
-            default                                                                                               => self::VERSION_NONE,
+            default                                                                                                                  => self::VERSION_NONE,
         };
     }
 
@@ -265,14 +265,14 @@ enum CrmApiOperation: string
         }
 
         return [...$codes, ...match ($this) {
-            self::CompanyCreate => [CrmApiCode::LIMIT, CrmApiCode::TRASHED, CrmApiCode::MERGED],
-            self::ContactCreate => [CrmApiCode::LIMIT, CrmApiCode::TRASHED, CrmApiCode::HIDDEN_DUPLICATE, CrmApiCode::MERGED],
-            self::DealCreate    => [CrmApiCode::LIMIT, CrmApiCode::STAGE],
-            self::DealMoveStage => [CrmApiCode::LOST_REASON, CrmApiCode::STAGE],
-            self::DealUpdate    => [CrmApiCode::STAGE],
-            self::NextActionSet => [CrmApiCode::MERGED, CrmApiCode::TASK_UNAVAILABLE, CrmApiCode::TASK_REFUSED],
+            self::CompanyCreate                                     => [CrmApiCode::LIMIT, CrmApiCode::TRASHED, CrmApiCode::MERGED],
+            self::ContactCreate                                     => [CrmApiCode::LIMIT, CrmApiCode::TRASHED, CrmApiCode::HIDDEN_DUPLICATE, CrmApiCode::MERGED],
+            self::DealCreate                                        => [CrmApiCode::LIMIT, CrmApiCode::STAGE],
+            self::DealMoveStage                                     => [CrmApiCode::LOST_REASON, CrmApiCode::STAGE],
+            self::DealUpdate                                        => [CrmApiCode::STAGE],
+            self::NextActionSet                                     => [CrmApiCode::MERGED, CrmApiCode::TASK_UNAVAILABLE, CrmApiCode::TASK_REFUSED],
             self::QuoteUpdate, self::QuoteRevise, self::QuoteDelete => [CrmApiCode::QUOTE_LOCKED],
-            self::QuoteSend     => [CrmApiCode::QUOTE_LOCKED, CrmApiCode::QUOTE_SEND_UNAVAILABLE],
+            self::QuoteSend                                         => [CrmApiCode::QUOTE_LOCKED, CrmApiCode::QUOTE_SEND_UNAVAILABLE, CrmApiCode::QUOTE_NUMBER_TAKEN],
             self::CompanyGet, self::ContactGet, self::Timeline, self::NotesList, self::ConsentsGet, self::LinksList, self::AffiliationsList,
             self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd, self::TagAdd, self::TagRemove, self::RecordTrash => [CrmApiCode::MERGED],
             default                                                                                                                                                  => [],

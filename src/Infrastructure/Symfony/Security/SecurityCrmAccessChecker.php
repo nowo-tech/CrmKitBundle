@@ -126,8 +126,8 @@ final readonly class SecurityCrmAccessChecker implements CrmBatchAccessCheckerIn
             CrmPermission::AmountsView   => $a->canAccess($user) && $a->canViewAmounts($user),
             CrmPermission::CampaignsSend => $a->canAccess($user) && $a->canSendCampaigns($user),
             // 0.16.0: an area checker without the quote interface grants sending to whoever edits and sees amounts.
-            CrmPermission::QuotesSend    => $a->canAccess($user) && ($a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user) : $a->canEdit($user) && $a->canViewAmounts($user)),
-            CrmPermission::Manage        => $a->canAccess($user) && $a->canManageSettings($user),
+            CrmPermission::QuotesSend => $a->canAccess($user) && ($a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user) : $a->canEdit($user) && $a->canViewAmounts($user)),
+            CrmPermission::Manage     => $a->canAccess($user) && $a->canManageSettings($user),
         };
     }
 

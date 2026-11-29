@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
  * One quote revision as a reader sees it (0.16.0). `status` is the effective status (a sent revision whose validity
  * date has passed reads as expired before the sweep writes it). The totals are null without `amounts_view`; `answer`
  * is null unless answered and the reader may edit the deal; `sentTo` is null unless the reader may edit the deal.
+ * `seriesKey` / `seriesLabel` (0.16.0 §30.3): the number series and its label snapshot.
  */
 final readonly class QuoteView
 {
@@ -42,6 +43,8 @@ final readonly class QuoteView
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
         public ?QuoteAnswerView $answer = null,
+        public ?string $seriesKey = null,
+        public ?string $seriesLabel = null,
     ) {
     }
 

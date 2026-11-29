@@ -14,7 +14,7 @@ use function rtrim;
 /**
  * The CRM's public routes (0.16.0, loader type `nowo_crm_kit_public`): the customer's quote answer page and its PDF,
  * only with `quotes.enabled`. The host imports them **outside** the CRM's access control (no sign-in); they carry no
- * `_nowo_crm_kit` attribute, so the CRM's area listener leaves them alone.
+ * `_nowo_crm_kit` attribute, so the CRM's area listener leaves them alone, and are `_stateless` (no session).
  */
 final class PublicRouteLoader extends Loader
 {
@@ -43,8 +43,8 @@ final class PublicRouteLoader extends Loader
         }
         $base = rtrim($this->path, '/');
         $c    = QuoteLinkController::class . '::';
-        $routes->add('nowo_crm_kit_quote_answer', new Route($base . '/{token}', ['_controller' => $c . 'answer'], ['token' => self::TOKEN], [], '', [], ['GET', 'POST']));
-        $routes->add('nowo_crm_kit_quote_answer_pdf', new Route($base . '/{token}/pdf', ['_controller' => $c . 'pdf'], ['token' => self::TOKEN], [], '', [], ['GET']));
+        $routes->add('nowo_crm_kit_quote_answer', new Route($base . '/{token}', ['_controller' => $c . 'answer', '_stateless' => true], ['token' => self::TOKEN], [], '', [], ['GET', 'POST']));
+        $routes->add('nowo_crm_kit_quote_answer_pdf', new Route($base . '/{token}/pdf', ['_controller' => $c . 'pdf', '_stateless' => true], ['token' => self::TOKEN], [], '', [], ['GET']));
 
         return $routes;
     }

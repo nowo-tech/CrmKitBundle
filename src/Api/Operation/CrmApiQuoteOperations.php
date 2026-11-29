@@ -99,7 +99,7 @@ final readonly class CrmApiQuoteOperations
             static fn (mixed $id): array => ['quote' => is_string($id) ? $id : ''], // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
             function (CrmApiCall $bound) use ($call, $dealId, $draft): CrmApiWritten { // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
                 $this->editDeal($bound, $dealId->value);
-                $id = CrmApiErrors::run(fn (): string => $this->service()->as($bound->caller)->create($dealId->value, new QuoteInput($draft->title, $draft->validUntil, $draft->terms)));
+                $id = CrmApiErrors::run(fn (): string => $this->service()->as($bound->caller)->create($dealId->value, new QuoteInput($draft->title, $draft->validUntil, $draft->terms, $draft->seriesKey)));
 
                 return new CrmApiWritten($this->item($call, $id), false, true, 201);
             },
@@ -124,7 +124,7 @@ final readonly class CrmApiQuoteOperations
             static fn (): array => ['quote' => $id->value], // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
             function (CrmApiCall $bound) use ($call, $id, $base, $changes): CrmApiWritten { // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
                 $this->editQuote($bound, $id->value);
-                $version = CrmApiErrors::run(fn (): int => $this->service()->as($bound->caller)->update($id->value, new QuoteInput($changes->title, $changes->validUntil, $changes->terms), $base->value), $this->stale($call, $id->value));
+                $version = CrmApiErrors::run(fn (): int => $this->service()->as($bound->caller)->update($id->value, new QuoteInput($changes->title, $changes->validUntil, $changes->terms, $changes->seriesKey), $base->value), $this->stale($call, $id->value));
 
                 return new CrmApiWritten($this->item($call, $id->value), false, $version !== $base->value);
             },
@@ -215,9 +215,6 @@ final readonly class CrmApiQuoteOperations
     private function item(CrmApiCall $call, string $id, ?bool $mailed = null): CrmApiItem
     {
         $reader = $this->reader();
-        if (!RecordId::isValid($id)) {
-            throw CrmApiRefusal::notFound();
-        }
         $detail = CrmApiErrors::run(static fn (): QuoteDetail => $reader->as($call->caller)->quote($id));
         if ($call->can(CrmApiCapability::ReadAmounts)) {
             return CrmApiPresenter::quote($detail->quote, $detail->lines, $mailed);
@@ -231,7 +228,7 @@ final readonly class CrmApiQuoteOperations
      */
     private static function hidden(QuoteView $v): QuoteView
     {
-        return new QuoteView($v->id, $v->dealId, $v->number, $v->revision, $v->status, $v->title, $v->currency, $v->validUntil, $v->terms, null, null, null, $v->lineCount, $v->sentTo, $v->sentAt, $v->answeredAt, $v->documentHash, $v->revisesId, $v->version, $v->createdAt, $v->updatedAt, $v->answer);
+        return new QuoteView($v->id, $v->dealId, $v->number, $v->revision, $v->status, $v->title, $v->currency, $v->validUntil, $v->terms, null, null, null, $v->lineCount, $v->sentTo, $v->sentAt, $v->answeredAt, $v->documentHash, $v->revisesId, $v->version, $v->createdAt, $v->updatedAt, $v->answer, $v->seriesKey, $v->seriesLabel);
     }
 
     /**

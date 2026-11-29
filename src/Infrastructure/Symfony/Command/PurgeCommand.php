@@ -60,8 +60,9 @@ final class PurgeCommand extends Command
             $output->writeln(sprintf('expired idempotency keys: %d', ApiPurgeIdempotencyCommand::purge($this->idempotency, $this->clock)));
         }
         if ($this->quotes instanceof QuoteHousekeeping && $input->getOption('dry-run') !== true) {
-            // 0.16.0: sent quotes past their validity date become expired; the public link's rate windows are forgotten.
-            $output->writeln(sprintf('expired quotes: %d', $this->quotes->sweep($only)));
+            // 0.16.0: sent quotes past their validity date become expired, the public link's rate windows are forgotten, the
+            // answers past `quotes.answer_evidence_retention_days` are redacted.
+            $output->writeln(sprintf('expired quotes: %d, redacted quote answers: %d', $this->quotes->sweep($only), $this->quotes->redact($only)));
         }
         // 0.11.0: the logged activities past the timeline's retention, only when some were deleted (the line is unchanged otherwise).
         $output->writeln(sprintf('records: %d, merge tombstones: %d, timeline entries: %d, import rows: %d, merge traces: %d, deals: %d', $counts['records'], $counts['tombstones'], $counts['activities'], $counts['import_rows'], $counts['merges'], $counts['deals']) . ($counts['engagements'] > 0 ? sprintf(', logged activities: %d', $counts['engagements']) : ''));

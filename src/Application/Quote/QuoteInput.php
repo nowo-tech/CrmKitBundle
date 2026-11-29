@@ -9,7 +9,8 @@ use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 /**
  * The texts of a quote draft (0.16.0): title (1–200; null on create = the deal's title, on update = unchanged),
  * validity date (null on create = today + `quotes.validity_days`, on update = unchanged) and terms (≤ 5000; null =
- * the default on create / unchanged on update, `''` clears).
+ * the default on create / unchanged on update, `''` clears); **(§30.3)** the series key (null = the default series on
+ * create / unchanged on update; only a draft without a number changes it).
  */
 final readonly class QuoteInput
 {
@@ -26,6 +27,7 @@ final readonly class QuoteInput
         public ?string $title = null,
         public ?DateImmutable $validUntil = null,
         public ?string $terms = null,
+        public ?string $seriesKey = null,
     ) {
     }
 }

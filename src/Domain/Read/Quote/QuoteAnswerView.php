@@ -20,14 +20,15 @@ final readonly class QuoteAnswerView
      */
     public function __construct(
         public QuoteDecision $decision,
-        public string $typedName,
-        public string $email,
+        public ?string $typedName,
+        public ?string $email,
         public DateTimeImmutable $answeredAt,
-        public string $ip,
-        public string $userAgent,
+        public ?string $ip,
+        public ?string $userAgent,
         public string $documentHash,
         public ?string $reason,
         public string $provider,
+        public ?DateTimeImmutable $redactedAt = null,
     ) {
     }
 }

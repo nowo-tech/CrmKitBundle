@@ -135,17 +135,17 @@ final class KernelBootTest extends KernelTestCase
     {
         // Nothing configured, or an area checker without the explicit-actor check: the application access checker
         // (fail-closed unless it implements it). A pass run without the 0.15.1 parameter keeps the default too.
-        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias([]));
-        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias(['security.access_checker' => 'app.areas'], ['app.areas' => AllowAllCrmKitAccessChecker::class]));
-        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias(['security.access_checker' => 'app.missing']));
-        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias(['security.actor_access_checker' => null]));
+        self::assertSame(CrmAccessCheckerInterface::class, $this->actorAlias([]));
+        self::assertSame(CrmAccessCheckerInterface::class, $this->actorAlias(['security.access_checker' => 'app.areas'], ['app.areas' => AllowAllCrmKitAccessChecker::class]));
+        self::assertSame(CrmAccessCheckerInterface::class, $this->actorAlias(['security.access_checker' => 'app.missing']));
+        self::assertSame(CrmAccessCheckerInterface::class, $this->actorAlias(['security.actor_access_checker' => null]));
         // An area checker that implements it is used for job writes too; the explicit key wins.
-        self::assertSame('app.areas', self::actorAlias(['security.access_checker' => 'app.areas'], ['app.areas' => TestJobAreas::class]));
-        self::assertSame('app.jobs', self::actorAlias(['security.access_checker' => 'app.areas', 'security.actor_access_checker' => 'app.jobs'], ['app.areas' => TestJobAreas::class, 'app.jobs' => TestPorts::class]));
-        self::assertSame('app.later', self::actorAlias(['security.actor_access_checker' => 'app.later']), 'a service not (yet) defined: the container build reports it');
+        self::assertSame('app.areas', $this->actorAlias(['security.access_checker' => 'app.areas'], ['app.areas' => TestJobAreas::class]));
+        self::assertSame('app.jobs', $this->actorAlias(['security.access_checker' => 'app.areas', 'security.actor_access_checker' => 'app.jobs'], ['app.areas' => TestJobAreas::class, 'app.jobs' => TestPorts::class]));
+        self::assertSame('app.later', $this->actorAlias(['security.actor_access_checker' => 'app.later']), 'a service not (yet) defined: the container build reports it');
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessage('nowo_crm_kit.security.actor_access_checker: the service "app.areas"');
-        self::actorAlias(['security.actor_access_checker' => 'app.areas'], ['app.areas' => AllowAllCrmKitAccessChecker::class]);
+        $this->actorAlias(['security.actor_access_checker' => 'app.areas'], ['app.areas' => AllowAllCrmKitAccessChecker::class]);
     }
 
     public function testTheExplicitActorCheckerResolvesParameterClasses(): void
@@ -199,7 +199,7 @@ final class KernelBootTest extends KernelTestCase
      * @param array<string, string|null> $security
      * @param array<string, class-string> $services
      */
-    private static function actorAlias(array $security, array $services = []): string
+    private function actorAlias(array $security, array $services = []): string
     {
         $builder = new ContainerBuilder();
         foreach ($security + ['ui.enabled' => false, 'security.allow_unauthenticated' => false, 'security.access_checker' => null] as $key => $value) {

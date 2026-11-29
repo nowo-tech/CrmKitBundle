@@ -28,8 +28,8 @@ use function is_array;
 use function is_numeric;
 use function is_string;
 use function str_starts_with;
-use function strlen;
 use function strcmp;
+use function strlen;
 use function substr;
 use function usort;
 
@@ -224,7 +224,7 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
         if ($lock && is_array($rows)) {
             usort($rows, static fn (mixed $a, mixed $b): int => $a instanceof EngagementSubject && $b instanceof EngagementSubject ? strcmp($a->getId(), $b->getId()) : 0);
         }
-        $out  = [];
+        $out = [];
         foreach ($this->exact($rows, EngagementSubject::class, $tenant) as $row) {
             if (in_array($row->getEngagementId(), $engagementIds, true)) {
                 $out[$row->getEngagementId()][] = $row;

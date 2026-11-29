@@ -25,12 +25,15 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
  *
  * - the tenant must pass the feature gate; every query names it and every row is re-checked with `===`;
  * - a person actor needs `edit` on the record through {@see CrmActorAccessCheckerInterface}
- *   (the configured access checker must implement it; otherwise the write is refused); a system actor is not checked;
+ *   (0.16.1: `security.actor_access_checker`, else `security.access_checker` or the application access checker when
+ *   it implements it; otherwise the write is refused); a system actor is not checked;
  * - the primary record is locked, the activity is associated with a contact's companies and open deals as
  *   {@see EngagementServiceInterface::log()} does, a timeline entry and the audit entry `crm.activity.logged` name the
  *   actor (a system actor as `system:<key>` with the audit origin `job` / key / label);
  * - with `$sourceKey`, the same key on the same primary record returns the activity already logged (nothing written,
- *   its visibility kept);
+ *   its visibility kept); 0.16.1: a company that an activity with the same key, author and visibility already shows
+ *   on (primary, or fanned out from another of its contacts) gets no second fan-out row: one message logged on two
+ *   contacts of one company shows once there (both contact activities stay; the companies are locked first);
  * - `EngagementInput::$visibility` ({@see ActivityVisibility}): a non-`shared` value needs a person actor (the author
  *   who alone sees the details);
  * - a unique-key race on the source key (normally serialised by the record lock) is a lock conflict that committed

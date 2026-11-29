@@ -37,6 +37,7 @@ use Nowo\CrmKitBundle\Application\CrmExporter;
 use Nowo\CrmKitBundle\Application\CrmPersonalData;
 use Nowo\CrmKitBundle\Application\CrmReader;
 use Nowo\CrmKitBundle\Application\Engagement\ActivityFeed;
+use Nowo\CrmKitBundle\Application\Engagement\CompanySourceTwins;
 use Nowo\CrmKitBundle\Application\Engagement\EngagementHousekeeping;
 use Nowo\CrmKitBundle\Application\Engagement\EngagementService;
 use Nowo\CrmKitBundle\Application\Engagement\MentionNotifier;
@@ -401,6 +402,10 @@ final class ServiceDefinitions
         $s->set($p . 'default.actor_directory', SecurityActorDirectory::class)->args([service('security.token_storage')->nullOnInvalid(), service(CrmActorResolverInterface::class)]);
         $s->set($p . 'default.audit_sink', PsrLogAuditSink::class)->args([$logger]);
         $s->set(IdGeneratorInterface::class, SymfonyUuidGenerator::class);
+        // 0.16.1: the explicit-actor checker of job writes as a person (security.actor_access_checker, or a
+        // security.access_checker implementing CrmActorAccessCheckerInterface: CrmKitWebUiSecurityPass); by default
+        // the application's port, which refuses them unless it implements CrmActorAccessCheckerInterface.
+        $s->alias($p . 'actor_access_checker', CrmAccessCheckerInterface::class);
         foreach ([
             CrmTenantResolverInterface::class => 'tenant_resolver',
             CrmAccessCheckerInterface::class  => 'access_checker',
@@ -448,7 +453,8 @@ final class ServiceDefinitions
         if ($activities) {
             $s->set(DoctrineEngagementStore::class)->args([service(DoctrineTransactionRunner::class)]);
             $s->alias(EngagementStoreInterface::class, DoctrineEngagementStore::class);
-            $s->set(EngagementHousekeeping::class)->args([service(EngagementStoreInterface::class), service(CrmStoreInterface::class)]);
+            $s->set(CompanySourceTwins::class)->args([service(EngagementStoreInterface::class), service(CrmStoreInterface::class), service(IdGeneratorInterface::class)]);
+            $s->set(EngagementHousekeeping::class)->args([service(EngagementStoreInterface::class), service(CrmStoreInterface::class), service(CompanySourceTwins::class)]);
         }
         $hubspot   = self::hubspotOn($config);
         $messenger = self::messengerOn($config);
@@ -743,7 +749,7 @@ final class ServiceDefinitions
         $s->alias(CrmNotifierInterface::class, $p . 'default.notifier');
         $s->set($p . 'default.audience', ScopedRecordAudience::class)->args([param($p . 'security.resource_scoping')]);
         $s->alias(CrmRecordAudienceInterface::class, $p . 'default.audience');
-        $s->set(EngagementService::class)->args([service(WriteSupport::class), service(EngagementStoreInterface::class), service(CrmActorDirectoryInterface::class), param($p . 'activities.call_outcomes'), $pipeline ? service(PipelineStoreInterface::class) : null, service(CrmAccessCheckerInterface::class)]);
+        $s->set(EngagementService::class)->args([service(WriteSupport::class), service(EngagementStoreInterface::class), service(CrmActorDirectoryInterface::class), param($p . 'activities.call_outcomes'), $pipeline ? service(PipelineStoreInterface::class) : null, service($p . 'actor_access_checker'), service(CompanySourceTwins::class)]);
         $s->alias(EngagementServiceInterface::class, EngagementService::class)->public();
         // 0.15.0: server-side jobs log activities as an explicit person or system actor (never wired to HTTP input).
         $s->alias(EngagementJobLoggerInterface::class, EngagementService::class)->public();

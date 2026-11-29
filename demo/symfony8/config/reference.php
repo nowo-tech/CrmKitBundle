@@ -1837,6 +1837,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     security?: array{ // REQ-UI-002: who may use the CRM. Each *_roles list grants its area to any of its roles; an empty list (access, manage, amounts, campaigns only) means any authenticated user.
  *         access_roles?: list<scalar|Param|null>,
  *         access_checker?: scalar|Param|null, // Service id of a host CrmKitAccessCheckerInterface; null = ConfigurableCrmKitAccessChecker (these role lists). // Default: null
+ *         actor_access_checker?: scalar|Param|null, // Service id of a host CrmActorAccessCheckerInterface: what server-side job writes as a person (EngagementJobLoggerInterface::logAs with ActivityActor::person) ask (0.16.1). null = access_checker when that service implements CrmActorAccessCheckerInterface, else the application access checker (refusing every job write as a person unless it implements it). // Default: null
  *         actor_resolver?: scalar|Param|null, // Service id of a host CrmActorResolverInterface (the stable actor id of a signed-in person, e.g. a user UUID, and names per page); null = IdentifierActorResolver (getUserIdentifier()). // Default: null
  *         allow_unauthenticated?: bool|Param, // DEV/DEMO only: the pages without SecurityBundle or without signing in (one shared actor "anonymous"; resource_scoping is then off). Refused when kernel.environment is prod. // Default: false
  *         manage_roles?: list<scalar|Param|null>,

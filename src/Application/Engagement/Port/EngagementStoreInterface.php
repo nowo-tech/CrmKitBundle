@@ -26,9 +26,20 @@ interface EngagementStoreInterface
     public function engagement(TenantRef $tenant, string $id): ?Engagement;
 
     /**
-     * The activity a job logged on a primary record under an idempotency key (0.15.0), or null.
+     * The activity a job logged on a primary record under an idempotency key (0.15.0), or null; `$lock` reads it for
+     * update through the unique key `crm_engagement_source` (0.16.1, audit ZET-v-M1: exact equality, so only that
+     * key is locked).
      */
-    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement;
+    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey, bool $lock = false): ?Engagement;
+
+    /**
+     * The activities with this source key (exact) that show on a record through their subject rows, primary or fanned
+     * out (0.16.1): what the company fan-out of a job write is checked against. Locked for update (inside a write
+     * unit): a locking read sees the rows other writers committed after the unit's first read (audit ZET-M1).
+     *
+     * @return list<Engagement>
+     */
+    public function bySourceShownOn(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): array;
 
     /**
      * One page of the job-written activities of the tenant whose source key matches exactly (0.15.0), optionally of one
@@ -67,13 +78,13 @@ interface EngagementStoreInterface
     public function ofPrimary(TenantRef $tenant, SubjectType $type, string $id): array;
 
     /**
-     * The subject rows of activities, by activity id.
+     * The subject rows of activities, by activity id; `$lock` reads them for update (the latest committed rows).
      *
      * @param list<string> $engagementIds
      *
      * @return array<string, list<EngagementSubject>>
      */
-    public function subjectsOf(TenantRef $tenant, array $engagementIds): array;
+    public function subjectsOf(TenantRef $tenant, array $engagementIds, bool $lock = false): array;
 
     /**
      * The subject rows that point at a record.

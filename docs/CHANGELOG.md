@@ -36,6 +36,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Job writes as a person could not be allowed by configuration** (`EngagementJobLoggerInterface::logAs()` with
+  `ActivityActor::person()`): the explicit-actor check (`CrmActorAccessCheckerInterface::isGrantedTo()`) was always
+  asked of the kit's own session checker, which does not implement it, so every such write was refused unless the host
+  decorated `nowo_crm_kit.default.access_checker`. New key `security.actor_access_checker` (service id of a
+  `CrmActorAccessCheckerInterface`; the container build fails when the service does not implement it, and a service
+  built by a factory or defined as a child is checked through its parent's class or the factory's declared return
+  type, else the build asks for `class:` on its definition, audit ZET-I2); without it, a
+  `security.access_checker` service that implements `CrmActorAccessCheckerInterface` is used for job writes too; else
+  the application access checker as before. Still deny by default: nothing implementing the interface refuses every
+  job write as a person. A host decorating `nowo_crm_kit.default.access_checker` keeps working.
+- **One message logged on two contacts of one company showed twice on the company.** `logAs()` with a source key no
+  longer adds a company fan-out row when an activity with the same source key, the same author and the same visibility
+  already shows on that company (as its primary record, or fanned out from another of its contacts). Both contact
+  activities stay; another author or visibility keeps its own row, so what each viewer sees is unchanged; different
+  keys still show separately; `removeBySource()` removes them all. When the one activity the company shows the message
+  through is deleted, has its visibility changed by its author, or goes with its contact (purge, erasure), a surviving
+  twin (same key, author and former visibility, logged on a contact still in the company) shows on the company instead,
+  in the same write unit under the company lock (audit ZET-L1); an activity re-scoped into a visibility a twin already
+  shows with leaves the company (its contact keeps it). The twin is looked up from the company's affiliations and
+  locked by exact key on the unique `crm_engagement_source` index, never by a tenant-wide scan; a purge batch locks
+  its companies once in id order and writes its removals before a hand-off; the removal paths re-read the subject rows
+  with a locking read (audit ZET-v). With resource scoping, which viewers see the company row follows the twin's
+  contact (USAGE). The companies are locked (`FOR UPDATE`, by id)
+  before the check, and the check is a locking read (`PESSIMISTIC_WRITE`, audit ZET-M1), so it sees a twin another
+  writer committed while this one waited on the company lock, also on MySQL / MariaDB at their default REPEATABLE
+  READ: two concurrent writes for two contacts of one company check and write one after the other (a lock conflict
+  answers 409 `CONFLICT_001` with Retry-After at an HTTP edge, as before). Pages (`log()`) are unchanged. A
+  two-connection race test covers it on MySQL, MariaDB and PostgreSQL (`docs/CONCURRENCY.md`, "Job writes").
+
 ## [0.16.0] - 2026-11-29
 
 Planned as **0.16.0**: Beacon spec 254 block C part 2 (quotes, FR-032 – FR-034; owner answer 2, Q-254-10, Q-254-12)

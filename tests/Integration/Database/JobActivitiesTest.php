@@ -11,6 +11,7 @@ use Nowo\CrmKitBundle\Application\ActorPersonalData;
 use Nowo\CrmKitBundle\Application\Pipeline\DealInput;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
+use Nowo\CrmKitBundle\Application\RecordPurger;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
@@ -39,10 +40,12 @@ use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Domain\Value\TimelineFilter;
 use Nowo\CrmKitBundle\Domain\Value\TimelineWindow;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\AllowAllCrmKitAccessChecker;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Throwable;
 
 use function array_filter;
+use function array_keys;
 use function array_replace_recursive;
 use function array_values;
 use function json_encode;
@@ -363,6 +366,248 @@ final class JobActivitiesTest extends CrmTestCase
         $page               = $this->client->request('GET', '/crm/contacts/' . $ada);
         self::assertStringContainsString('Secret subject', $page->text());
         self::assertSame(200, $this->httpStatus('GET', '/crm/activities/' . $private . '/edit'));
+    }
+
+    public function testJobWritesAsAPersonAreRefusedWithoutAnExplicitActorChecker(): void
+    {
+        $this->bootWithoutTestPorts([]);
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $bob = ActivityActor::person(new ActorRef('bob'));
+        $this->expectThrows(AccessDeniedException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi')));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'), 'fail-closed: the session checker has no explicit-actor check');
+        $this->jobs()->logAs($this->tenant(), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $ada, $this->email('Hi'));
+        self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'), 'a system actor is not checked');
+    }
+
+    public function testSecurityActorAccessCheckerDecidesJobWritesAsAPerson(): void
+    {
+        $this->bootWithoutTestPorts(['actor_access_checker' => 'test.ports']);
+        $this->assertTheExplicitActorCheckIsAsked();
+    }
+
+    public function testAnAreaCheckerWithTheExplicitActorCheckDecidesJobWritesToo(): void
+    {
+        $this->bootWithoutTestPorts(['access_checker' => 'test.job_areas']);
+        $this->assertTheExplicitActorCheckIsAsked();
+    }
+
+    public function testOneMessageOnTwoContactsOfACompanyShowsOnceOnTheCompany(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada    = $this->contact();
+        $bea    = $this->contact('Bea', 'Other');
+        $cara   = $this->contact('Cara', 'Third');
+        $acme   = $this->company('Acme');
+        $globex = $this->company('Globex');
+        $this->records()->affiliate($ada, $acme, null, true);
+        $this->records()->affiliate($bea, $acme, null, true);
+        $this->records()->affiliate($cara, $acme, null, true);
+        $this->records()->affiliate($bea, $globex, null, false);
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $linker = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key    = new ActivitySourceKey('mbx:co:1');
+        $first  = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Offer'), $key);
+        $second = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Offer'), $key);
+        self::assertNotSame($first, $second, 'both contact activities stay');
+        self::assertCount(1, $this->views(SubjectType::Contact, $ada));
+        self::assertCount(1, $this->views(SubjectType::Contact, $bea));
+        self::assertSame([$first], array_keys($this->views(SubjectType::Company, $acme)), 'the company shows the message once');
+        self::assertSame([$second], array_keys($this->views(SubjectType::Company, $globex)), 'a company the first contact is not in still gets it');
+        self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]));
+
+        // Another key: its own row; another author or visibility under the same key: its own row too.
+        $other   = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Invoice'), new ActivitySourceKey('mbx:co:2'));
+        $private = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('bob')), SubjectType::Contact, $cara, $this->email('Offer', ActivityVisibility::OwnerOnly), $key);
+        $views   = $this->views(SubjectType::Company, $acme);
+        self::assertCount(3, $views);
+        self::assertArrayHasKey($other, $views);
+        self::assertArrayHasKey($private, $views);
+
+        // An activity logged on the company itself under the key: a contact's fan-out adds no second row.
+        $own = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Company, $acme, $this->email('Order'), new ActivitySourceKey('mbx:co:3'));
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Order'), new ActivitySourceKey('mbx:co:3'));
+        self::assertCount(4, $this->views(SubjectType::Company, $acme));
+        self::assertArrayHasKey($own, $this->views(SubjectType::Company, $acme));
+
+        // Without a key nothing is deduplicated (the pages and keyless jobs fan out as before).
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Call me'));
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Call me'));
+        self::assertCount(6, $this->views(SubjectType::Company, $acme));
+
+        self::assertSame(3, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::keys([$key])));
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement WHERE source_key = 'mbx:co:1'"));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id IN (?, ?, ?)', [$first, $second, $private]));
+        self::assertArrayNotHasKey($first, $this->views(SubjectType::Company, $acme));
+        self::assertArrayNotHasKey($second, $this->views(SubjectType::Company, $globex));
+    }
+
+    public function testTheCompanyKeepsTheMessageWhenTheActivityItShowsThroughIsDeleted(): void
+    {
+        $this->boot();
+        $this->admin();
+        [$ada, $bea, $cara, $acme] = $this->companyOfThree();
+        $linker                    = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key                       = new ActivitySourceKey('mbx:keep:1');
+        $first                     = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Offer'), $key);
+        $second                    = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Offer'), $key);
+        $third                     = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $cara, $this->email('Offer'), $key);
+        self::assertSame([$first], array_keys($this->views(SubjectType::Company, $acme)));
+
+        // Audit ZET-L1: deleting the activity the company shows the message through hands the company row to a twin.
+        $this->engagements()->delete($first);
+        self::assertSame([$second], array_keys($this->views(SubjectType::Company, $acme)), 'a surviving twin shows on the company');
+        self::assertSame(1, $this->companyRows($acme));
+        // A twin without a company row goes without changing the company; a twin whose contact left the company is
+        // never shown there.
+        $this->engagements()->delete($third);
+        self::assertSame([$second], array_keys($this->views(SubjectType::Company, $acme)));
+        $this->engagements()->delete($second);
+        self::assertSame(0, $this->companyRows($acme), 'the last activity of the key took its company row with it');
+        $shown = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Offer'), new ActivitySourceKey('mbx:keep:2'));
+        $this->connection()->executeStatement('DELETE FROM nowo_crm_affiliation WHERE contact_id = ?', [$ada]);
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Offer'), new ActivitySourceKey('mbx:keep:2'));
+        $this->engagements()->delete($shown);
+        self::assertSame(0, $this->companyRows($acme), 'a twin whose contact left the company is not shown there');
+
+        // A company row written before 0.16.1 (both rows show): deleting one leaves the other, nothing is added.
+        $one = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Old'), new ActivitySourceKey('mbx:keep:3'));
+        $two = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $cara, $this->email('Old'), new ActivitySourceKey('mbx:keep:3'));
+        $this->connection()->insert('nowo_crm_engagement_subject', ['id' => '01900000-0000-7000-8000-00000000f001', 'tenant_id' => 'acme', 'engagement_id' => $two, 'subject_type' => 'company', 'subject_id' => $acme, 'is_primary' => 0]);
+        $this->engagements()->delete($one);
+        self::assertSame([$two], array_keys($this->views(SubjectType::Company, $acme)));
+        self::assertSame(1, $this->companyRows($acme));
+
+        // An activity logged on the company itself: a contact twin takes over when it goes.
+        $own  = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Company, $acme, $this->email('Order'), new ActivitySourceKey('mbx:keep:4'));
+        $twin = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $cara, $this->email('Order'), new ActivitySourceKey('mbx:keep:4'));
+        $this->engagements()->delete($own);
+        self::assertArrayHasKey($twin, $this->views(SubjectType::Company, $acme));
+        self::assertSame(2, $this->companyRows($acme));
+
+        // A keyed activity of a contact in no company, and one without a key: nothing to hand over.
+        $alone = $this->contact('Dora', 'Alone');
+        $this->engagements()->delete($this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $alone, $this->email('Hi'), new ActivitySourceKey('mbx:keep:5')));
+        $this->engagements()->delete($this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $cara, $this->email('Hi')));
+        self::assertSame(2, $this->companyRows($acme));
+    }
+
+    public function testTheCompanyKeepsTheMessageWhenTheActivityItShowsThroughIsReScoped(): void
+    {
+        $this->boot();
+        $this->admin();
+        [$ada, $bea, , $acme] = $this->companyOfThree();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $bob    = ActivityActor::person(new ActorRef('bob'));
+        $key    = new ActivitySourceKey('mbx:scope:1');
+        $first  = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Offer'), $key);
+        $second = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $bea, $this->email('Offer'), $key);
+        self::assertSame([$first], array_keys($this->views(SubjectType::Company, $acme)));
+
+        // Audit ZET-L1: the author makes the shown activity private: the shared twin shows on the company for everyone.
+        $this->ctx()->actor = 'bob';
+        $this->engagements()->edit($first, $this->email('Offer', ActivityVisibility::OwnerOnly), 1);
+        $this->admin();
+        $views = $this->views(SubjectType::Company, $acme);
+        self::assertCount(2, $views);
+        self::assertFalse($views[$second]->redacted, 'everyone still sees the shared message on the company');
+        self::assertTrue($views[$first]->redacted, 'the private one is its author\'s');
+        self::assertSame(2, $this->companyRows($acme), 'the private one keeps its own row (its author sees it)');
+
+        // Shared again: one shared row already shows there, so this one leaves the company (its contact keeps it).
+        $this->ctx()->actor = 'bob';
+        $this->engagements()->edit($first, $this->email('Offer', ActivityVisibility::Shared), 2);
+        self::assertSame([$second], array_keys($this->views(SubjectType::Company, $acme)));
+        self::assertSame(1, $this->companyRows($acme));
+        self::assertCount(1, $this->views(SubjectType::Contact, $ada));
+        $this->admin();
+    }
+
+    public function testTheCompanyKeepsTheMessageWhenTheContactItShowsThroughIsErased(): void
+    {
+        $this->boot();
+        $this->admin();
+        [$ada, $bea, , $acme] = $this->companyOfThree();
+        $linker               = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key                  = new ActivitySourceKey('mbx:erase:1');
+        $first                = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Offer'), $key);
+        $second               = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Offer'), $key);
+        self::assertSame([$first], array_keys($this->views(SubjectType::Company, $acme)));
+
+        // Audit ZET-L1: erasing (or purging) the first contact deletes its activity; the twin shows on the company.
+        $this->service(CrmPersonalDataInterface::class)->erase($ada);
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id = ?', [$first]));
+        self::assertSame([$second], array_keys($this->views(SubjectType::Company, $acme)));
+        self::assertSame(1, $this->companyRows($acme));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$first]), 'no row of the erased activity is left');
+    }
+
+    public function testAPurgeBatchHandsTheCompanyRowToASurvivingTwin(): void
+    {
+        $this->boot();
+        $this->admin();
+        [$ada, $bea, $cara, $acme] = $this->companyOfThree();
+        $linker                    = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key                       = new ActivitySourceKey('mbx:purge:1');
+        $holder                    = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Offer'), $key);
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Offer'), $key);
+        $survivor = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $cara, $this->email('Offer'), $key);
+        self::assertSame([$holder], array_keys($this->views(SubjectType::Company, $acme)));
+        // Audit ZET-v-L1: Ada (a twin) and Bea (the holder) are purged in one batch, Ada first: the row goes to Cara's.
+        foreach ([$ada, $bea] as $contact) {
+            $this->records()->trash(SubjectType::Contact, $contact, $this->int('SELECT version FROM nowo_crm_contact WHERE id = ?', [$contact]));
+        }
+        $this->connection()->executeStatement("UPDATE nowo_crm_contact SET trashed_at = '2020-01-01 00:00:00' WHERE id IN (?, ?)", [$ada, $bea]);
+        $counts = $this->service(RecordPurger::class)->purge($this->tenant());
+        self::assertSame(2, $counts['records'] ?? null);
+        self::assertSame([$survivor], $this->connection()->fetchFirstColumn("SELECT engagement_id FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]), 'the surviving twin, never a purged one');
+        self::assertSame([$survivor], array_keys($this->views(SubjectType::Company, $acme)));
+    }
+
+    /**
+     * Three contacts of one company.
+     *
+     * @return array{string, string, string, string}
+     */
+    private function companyOfThree(): array
+    {
+        $ada  = $this->contact();
+        $bea  = $this->contact('Bea', 'Other');
+        $cara = $this->contact('Cara', 'Third');
+        $acme = $this->company('Acme');
+        foreach ([$ada, $bea, $cara] as $contact) {
+            $this->records()->affiliate($contact, $acme, null, true);
+        }
+
+        return [$ada, $bea, $cara, $acme];
+    }
+
+    private function companyRows(string $company): int
+    {
+        return $this->int("SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$company]);
+    }
+
+    private function assertTheExplicitActorCheckIsAsked(): void
+    {
+        $ada = $this->contact();
+        $bob = ActivityActor::person(new ActorRef('bob'));
+        $this->ctx()->grant('acme', 'bob', 'view');
+        $this->expectThrows(AccessDeniedException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi')));
+        $this->ctx()->grant('acme', 'bob', 'edit');
+        $id = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi'));
+        self::assertSame('bob', $this->text('SELECT author_id FROM nowo_crm_engagement WHERE id = ?', [$id]));
+    }
+
+    /**
+     * The bundle's own session checker as the application access checker (no test port): anonymous demo sessions with
+     * every area open, so records can be created; `$security` adds keys of `security`.
+     *
+     * @param array<string, string> $security
+     */
+    private function bootWithoutTestPorts(array $security): void
+    {
+        $this->boot(['access_checker' => null, 'security' => $security + ['allow_unauthenticated' => true, 'access_checker' => AllowAllCrmKitAccessChecker::class]]);
     }
 
     private function tenant(): TenantRef

@@ -54,6 +54,11 @@ final class RaceInjector
     {
         $object = $args->getObject();
         $short  = (new ReflectionClass($object))->getShortName();
+        if (isset($this->context->onPersist[$short])) {
+            $hook = $this->context->onPersist[$short];
+            unset($this->context->onPersist[$short]);
+            $hook();
+        }
         if ($object instanceof NextAction && ($this->context->races['NextActionLock'] ?? 0) > 0) {
             --$this->context->races['NextActionLock'];
 
@@ -96,6 +101,19 @@ final class RaceInjector
             'created_at'   => '2026-11-18 10:00:00',
             'updated_at'   => '2026-11-18 10:00:00',
         ]);
+    }
+
+    /**
+     * @param LifecycleEventArgs<EntityManagerInterface> $args
+     */
+    public function postLoad(LifecycleEventArgs $args): void
+    {
+        $short = (new ReflectionClass($args->getObject()))->getShortName();
+        if (isset($this->context->onLoad[$short])) {
+            $hook = $this->context->onLoad[$short];
+            unset($this->context->onLoad[$short]);
+            $hook();
+        }
     }
 
     /**

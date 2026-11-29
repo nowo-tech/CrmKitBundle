@@ -28,8 +28,10 @@ use function is_array;
 use function is_numeric;
 use function is_string;
 use function str_starts_with;
+use function strcmp;
 use function strlen;
 use function substr;
+use function usort;
 
 /**
  * {@see EngagementStoreInterface} on the bundle's entity manager (0.11.0). Every query names the tenant and every
@@ -68,11 +70,14 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement
+    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey, bool $lock = false): ?Engagement
     {
         $query = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
             ->where('e.tenantId = :tenant')->andWhere('e.subjectType = :type')->andWhere('e.subjectId = :subject')->andWhere('e.sourceKey = :source')
             ->setParameter('tenant', $tenant->value)->setParameter('type', $type->value)->setParameter('subject', $subjectId)->setParameter('source', $sourceKey)->getQuery();
+        if ($lock) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
         foreach ($this->exact($query->getResult(), Engagement::class, $tenant) as $row) {
             if ($row->getSubjectType() === $type && $row->getSubjectId() === $subjectId && $row->getSourceKey() === $sourceKey) {
                 return $row;
@@ -80,6 +85,29 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
         }
 
         return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bySourceShownOn(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
+            ->innerJoin(EngagementSubject::class, 's', 'WITH', 's.engagementId = e.id AND s.tenantId = :tenant')
+            ->where('e.tenantId = :tenant')->andWhere('s.subjectType = :type')->andWhere('s.subjectId = :subject')->andWhere('e.sourceKey = :source')
+            ->setParameter('tenant', $tenant->value)->setParameter('type', $type->value)->setParameter('subject', $subjectId)->setParameter('source', $sourceKey)
+            // Audit ZET-M1: a locking read, so MySQL / MariaDB at REPEATABLE READ answer with the latest committed rows
+            // (a twin another writer committed while this unit waited on the company lock), not with the unit's
+            // snapshot. PostgreSQL locks the joined rows too; SQLite leaves the clause out (one writer).
+            ->orderBy('e.id', 'ASC')->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult();
+        $out = [];
+        foreach ($this->exact($rows, Engagement::class, $tenant) as $row) {
+            if ($row->getSourceKey() === $sourceKey) {
+                $out[] = $row;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -182,15 +210,20 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function subjectsOf(TenantRef $tenant, array $engagementIds): array
+    public function subjectsOf(TenantRef $tenant, array $engagementIds, bool $lock = false): array
     {
         if ($engagementIds === []) {
             return [];
         }
-        $rows = $this->em()->createQueryBuilder()->select('s')->from(EngagementSubject::class, 's')
+        $qb = $this->em()->createQueryBuilder()->select('s')->from(EngagementSubject::class, 's')
             ->where('s.tenantId = :tenant')->andWhere('s.engagementId IN (:ids)')
-            ->setParameter('tenant', $tenant->value)->setParameter('ids', $engagementIds, ArrayParameterType::STRING)
-            ->orderBy('s.id')->getQuery()->getResult();
+            ->setParameter('tenant', $tenant->value)->setParameter('ids', $engagementIds, ArrayParameterType::STRING);
+        // Audit ZET-v: the locking read has no ORDER BY, so MySQL / MariaDB read the `engagement_id` range of the
+        // unique key (an ORDER BY id may make them scan and lock the whole primary key); the rows are sorted below.
+        $rows = $lock ? $qb->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult() : $qb->orderBy('s.id')->getQuery()->getResult();
+        if ($lock && is_array($rows)) {
+            usort($rows, static fn (mixed $a, mixed $b): int => $a instanceof EngagementSubject && $b instanceof EngagementSubject ? strcmp($a->getId(), $b->getId()) : 0);
+        }
         $out = [];
         foreach ($this->exact($rows, EngagementSubject::class, $tenant) as $row) {
             if (in_array($row->getEngagementId(), $engagementIds, true)) {

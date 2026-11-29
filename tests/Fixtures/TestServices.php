@@ -78,6 +78,7 @@ final class TestServices
         $s->set('test.areas', TestAreas::class)->args([service('test.context')])->public()
             ->tag('kernel.event_listener', ['event' => 'nowo_crm_kit.record_access_check', 'method' => 'onRecord'])
             ->tag('kernel.event_listener', ['event' => 'nowo_crm_kit.record_visibility', 'method' => 'onVisibility']);
+        $s->set('test.job_areas', TestJobAreas::class)->args([service('test.context')])->public();
         $s->set('test.task_port', TestTaskPort::class)->public();
         $s->set('test.activities', TestActivitySources::class)->public();
         $s->set('test.queries', QueryLog::class)->public();
@@ -90,6 +91,6 @@ final class TestServices
             $s->set('test.search_kit_counter', self::SEARCH_KIT_COUNTER)->public();
             $s->set('test.search_kit_middleware', self::SEARCH_KIT_MIDDLEWARE)->args([service('test.search_kit_counter')])->tag('doctrine.middleware');
         }
-        $s->set('test.race', RaceInjector::class)->args([service('test.context')])->tag('doctrine.event_listener', ['event' => 'prePersist'])->tag('doctrine.event_listener', ['event' => 'preUpdate'])->tag('doctrine.event_listener', ['event' => 'preRemove']);
+        $s->set('test.race', RaceInjector::class)->args([service('test.context')])->tag('doctrine.event_listener', ['event' => 'prePersist'])->tag('doctrine.event_listener', ['event' => 'preUpdate'])->tag('doctrine.event_listener', ['event' => 'preRemove'])->tag('doctrine.event_listener', ['event' => 'postLoad']);
     }
 }

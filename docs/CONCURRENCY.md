@@ -12,6 +12,9 @@
 - [HubSpot import (0.10.0)](#hubspot-import-0100)
 - [HubSpot activities import (0.12.0)](#hubspot-activities-import-0120)
 - [Write e-mail (0.13.0)](#write-e-mail-0130)
+- [Quotes (0.16.0)](#quotes-0160)
+- [Catalogue (0.14.0)](#catalogue-0140)
+- [Job writes (0.15.0, 0.16.1)](#job-writes-0150-0161)
 - [Isolation and locks](#isolation-and-locks)
 - [Tests](#tests)
 
@@ -304,9 +307,48 @@ concurrent first classification of the same id ends as a stale-row conflict, 409
 - Deadlocks are replayed by the write unit (transaction-doctrine); lock waits answer 409 with `CONFLICT_001` and
   `Retry-After` through the API (rule 6); the host's entity manager is never cleared, reset or closed.
 
+## Job writes (0.15.0, 0.16.1)
+
+`EngagementJobLoggerInterface::logAs()` (server-side jobs, a person or a system actor) is one write unit:
+
+1. **Primary lock.** The primary record (contact or company) `FOR UPDATE`, then the source-key check: the same key on
+   the same primary record returns the activity already logged. The unique key on `(tenant, subject, source key)` is
+   the backstop against a racing writer (`DuplicateRowException` → 409 `CONFLICT_001` with `Retry-After`; a retry
+   returns that activity).
+2. **Company lock (0.16.1).** With a source key, the companies of the contact's fan-out are locked `FOR UPDATE` in id
+   order (contacts before companies, the house order).
+3. **Locking twin read (0.16.1, audit ZET-M1).** Under the company lock the kit asks which activities with the same
+   key show on each company (`bySourceShownOn()`), as a locking read (`PESSIMISTIC_WRITE`). A plain read would answer
+   from the unit's snapshot on MySQL / MariaDB at REPEATABLE READ (taken by the source-key check in step 1, before the
+   company lock), so a twin another writer committed while this unit waited would be missed and the company would show
+   the message twice. A company where a twin with the same author and visibility shows gets no second row.
+
+4. **Handing over (0.16.1, audit ZET-L1).** `delete()`, a visibility change in `edit()` and the purge or erasure of a
+   contact (`EngagementHousekeeping::forgetRecord()`) of a keyed activity run in the unit of that write, after the
+   primary record's lock: the companies the activity shows on or may show on (its company rows, its contact's
+   affiliations) are locked `FOR UPDATE` in id order, its company rows are read again with a locking read, and a
+   surviving twin is given the company row. The twin is found from the company's side (audit ZET-v-M1): the
+   company's affiliations are read for update (the `crm_affiliation_company` range of that company), then each of
+   its contacts' activity under the key is read for update through the unique key `crm_engagement_source` with exact
+   equality, in contact-id order. Nothing scans the tenant by source key (there is no `(tenant_id, source_key)` index
+   before a later minor), so writes of other keys and other companies never wait on a hand-off. A purge batch locks
+   the companies of all its contacts' keyed activities once, in id order, before any per-record work (ZET-v-L2), and
+   writes its removals before a hand-off (ZET-v-L1). The removal paths (`delete()`, `removeBySource()`, purge,
+   erasure) re-read the subject rows with a locking read (ZET-v-L3), so a company row another unit has just handed to
+   the activity goes with it. Activities without a source key skip all of it.
+
+Two jobs that log one message on two contacts of one company therefore check and write one after the other: the
+second waits on the company lock, then sees the first one's row. A lock wait answers 409 `CONFLICT_001` with
+`Retry-After` at an HTTP edge; a deadlock is replayed by the write unit. `updateVisibility()` and `removeBySource()` lock
+the matched activities `FOR UPDATE` in id order, in batches of 200 (one unit each). No HTTP, mail or file I/O runs
+under these locks.
+
 ## Isolation and locks
 
-The bundle assumes READ COMMITTED (REQ-DB-003) and short lock waits. Row locks are taken in a fixed order (two records
+The bundle does not set an isolation level: MySQL and MariaDB run at their default REPEATABLE READ, PostgreSQL at READ
+COMMITTED (REQ-RUNTIME-003). Every check that must see what another writer committed (a twin, a version, a counter, a
+claim) is a locking read (`FOR UPDATE`) or an atomic statement, never a plain read of the unit's snapshot, and lock
+waits are short. Row locks are taken in a fixed order (two records
 by id; a parent record before its children; contacts before companies, each kind by id: affiliate, the company's
 primary contact, a merge of contacts (the two contacts, then their companies) and an import chunk (all its contacts,
 then all its companies) follow it; a survivor before its tombstones; the import
@@ -338,6 +380,16 @@ transaction or entity survives the call (FrankenPHP worker mode, kernel reset fa
   one company (the second waits, gives up, then wins; never two primary contacts), an import chunk that waits on a
   locked company before it settles any row (nothing stored, then the whole chunk), and a second purge that answers
   "Another purge is running" while a batch holds the claim row.
+- `tests/Integration/Database/ActivitiesRaceTest.php` (0.16.1, audit ZET-M1): a job on the second connection commits
+  the same message for another contact of the company after the first unit's first read and before its company lock;
+  the company shows the message once (fails without the locking twin read on MySQL / MariaDB).
+- `tests/Integration/Database/JobActivitiesTest.php` (0.16.1, audit ZET-L1): deleting, re-scoping and erasing the
+  contact of the activity a company shows a keyed message through hands the company row to a surviving twin; a purge
+  batch that removes a twin before the holder hands it to the survivor.
+- `tests/Integration/Database/ActivitiesRaceTest.php` (0.16.1, audit ZET-v): during a hand-off, a job write for another
+  key on a contact of another company in the tenant commits from the second connection without waiting (fails with a
+  lock wait on MySQL / MariaDB with a tenant-wide key scan); a unit deleting the twin, whose snapshot predates a
+  hand-off the second connection commits, also removes the company row it was just given (no dangling row).
 - `tests/Integration/Database/HostKindsAndWorkerTest.php`: on the single-entity-manager host a stale edit leaves the
   host's manager open and its entity managed; a write inside a host transaction is refused.
 - `tests/Integration/Database/GdprTest.php`: erasure blanks the merge tombstones in the database rows (not only the

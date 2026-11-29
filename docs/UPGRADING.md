@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.16.1](#to-0161)
 - [To 0.16.0](#to-0160)
   - [Quotes (0.16.0, opt-in)](#quotes-0160-opt-in)
 - [To 0.15.0](#to-0150)
@@ -33,6 +34,30 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.16.1
+
+From **0.16.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+No BC break, no schema change.
+
+- **Job writes as a person**: if you decorated `nowo_crm_kit.default.access_checker` only to add
+  `CrmActorAccessCheckerInterface::isGrantedTo()`, you may instead set `security.actor_access_checker` to your service
+  id (or let your `security.access_checker` service implement `CrmActorAccessCheckerInterface`). The decoration keeps
+  working. A service set in `security.actor_access_checker` that does not implement the interface now fails the
+  container build.
+- **Both a decorator and an area checker** (audit ZET-I1): when your `security.access_checker` service also implements
+  `CrmActorAccessCheckerInterface`, it now decides job writes as a person, and it wins over a decorator of
+  `nowo_crm_kit.default.access_checker` that implements the interface too (that decorator is no longer asked for job
+  writes). Set `security.actor_access_checker` to the service you want to decide them before you drop either one.
+- **Company fan-out of job writes**: `logAs()` with a source key adds no second row on a company where an activity
+  with the same key, author and visibility already shows. When that activity is deleted, re-scoped or goes with its
+  contact, a twin on another contact of the company shows there instead. Rows written before 0.16.1 stay as they are;
+  a host that wants to collapse them removes the affected keys with `removeBySource()` and logs them again.
 
 ## To 0.16.0
 

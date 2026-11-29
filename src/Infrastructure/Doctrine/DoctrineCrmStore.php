@@ -376,12 +376,13 @@ final readonly class DoctrineCrmStore implements CrmStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function affiliations(TenantRef $tenant, SubjectType $side, string $id): array
+    public function affiliations(TenantRef $tenant, SubjectType $side, string $id, bool $lock = false): array
     {
-        $rows = $this->em()->createQueryBuilder()->select('a')->from(Affiliation::class, 'a')
+        $query = $this->em()->createQueryBuilder()->select('a')->from(Affiliation::class, 'a')
             ->where('a.tenantId = :tenant')->andWhere($side === SubjectType::Contact ? 'a.contactId = :id' : 'a.companyId = :id')
             ->setParameter('tenant', $tenant->value)->setParameter('id', $id)
-            ->orderBy($side === SubjectType::Contact ? 'a.primary' : 'a.primaryContact', 'DESC')->addOrderBy('a.createdAt')->addOrderBy('a.id')->getQuery()->getResult();
+            ->orderBy($side === SubjectType::Contact ? 'a.primary' : 'a.primaryContact', 'DESC')->addOrderBy('a.createdAt')->addOrderBy('a.id')->getQuery();
+        $rows = ($lock ? $query->setLockMode(LockMode::PESSIMISTIC_WRITE) : $query)->getResult();
 
         return array_values(array_filter($this->exact($rows, Affiliation::class, $tenant), static fn (Affiliation $a): bool => ($side === SubjectType::Contact ? $a->getContactId() : $a->getCompanyId()) === $id));
     }

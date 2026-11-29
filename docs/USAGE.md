@@ -37,6 +37,8 @@
 - [The API (0.3.0)](#the-api-030)
 - [Activities (0.11.0)](#activities-0110)
   - [Logging and the feed](#logging-and-the-feed)
+  - [Activities written by jobs (0.15.0)](#activities-written-by-jobs-0150)
+  - [Private activities (0.15.0)](#private-activities-0150)
   - [Pinned notes and @mentions](#pinned-notes-and-mentions)
   - [Host activity source](#host-activity-source)
 - [E-mail templates and Write e-mail (0.13.0)](#e-mail-templates-and-write-e-mail-0130)
@@ -659,7 +661,10 @@ pass the ids it holds to `CrmBatchLookupInterface::existing()` and drop those th
 `CrmPersonalDataInterface` stays safe for GDPR pages) lists every CRM reference to a host person **in every tenant**
 (tenant ⇒ kind such as `company.owner`, `note.author`, `activity.actor` ⇒ row keys); `anonymiseActor($actorId)`
 replaces each with `anonymised` in batches of 200 rows, one transaction each, and returns how many it replaced (0
-when run again). Records, notes and everyone else's data stay. After the commits it dispatches `ActorAnonymised`
+when run again). **(0.15.0)** With `pipeline.enabled` the kinds include `deal.owner`, `deal.created_by`,
+`deal.updated_by`, `stage_change.actor` and `next_action.created_by`; with `import.hubspot.enabled`
+`hubspot_connection.created_by` / `updated_by`. System actor ids (`system:<key>`) are not persons: both calls refuse
+them, and rows a system actor wrote are never exported or replaced. Records, notes and everyone else's data stay. After the commits it dispatches `ActorAnonymised`
 (`CrmKitEvents::ACTOR_ANONYMISED`: tenant and count, never the id) and audits `crm.actor.anonymised` per tenant.
 
 > **System API.** No tenant, no actor and no permission check: call it only from trusted server-side code (an
@@ -1196,6 +1201,79 @@ $next = $page->next;   // the cursor of the next page, or null
   `crm.activity.edited`, `crm.activity.deleted`; events `EngagementLogged`, `EngagementChanged`, `EngagementDeleted`
   (after the commit; `CrmKitEvents::ENGAGEMENT_*`).
 
+### Activities written by jobs (0.15.0)
+
+Server-side code without a session (a console command, a Messenger handler) logs calls and e-mails through
+`EngagementJobLoggerInterface` (public service). Its tenant, actor and source key are **trusted input**: build them in
+your code, never from a request.
+
+```php
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
+use Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface;
+use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceKey;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
+
+$linker = new SystemActor('mail_linker', 'Mail linker');
+$id = $jobs->logAs(
+    new TenantRef($tenantId),
+    ActivityActor::person(new ActorRef($ownerId), via: $linker),     // or ActivityActor::system($linker)
+    SubjectType::Contact, $contactId,
+    new EngagementInput(ActivityKind::Email, $receivedAt, $subject, $excerpt, ActivityDirection::In, visibility: ActivityVisibility::OwnerOnly),
+    // 85 characters: a short namespace, 16 hex of the mailbox hash, 64 hex of SHA-256 (at most 128 in all).
+    new ActivitySourceKey('mbx:' . substr(hash('sha256', $mailboxId), 0, 16) . ':' . hash('sha256', $internetMessageId)),
+);
+$mailbox = ActivitySourceMatch::prefix('mbx:' . substr(hash('sha256', $mailboxId), 0, 16) . ':');   // ends with ':'
+$jobs->updateVisibility(new TenantRef($tenantId), $mailbox, ActivityVisibility::SubjectShared, $linker, author: new ActorRef($ownerId));
+$jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new ActivitySourceKey($key)]), $linker, author: new ActorRef($ownerId));
+```
+
+- **Person actor**: needs `edit` on the record, asked through `CrmActorAccessCheckerInterface::isGrantedTo($actor, …)`
+  of the configured access checker (implement it next to `isGranted()`; without it every job write as a person is
+  refused with `AccessDeniedException`). The activity's author is the person; with `via` the timeline reads "… via
+  Mail linker" and the audit origin is `job` / `mail_linker` / `Mail linker`.
+- **System actor**: no permission check (like the batch lookups); stored as `system:<key>` with its label, shown as
+  "Mail linker (automatic)" and never as a person or a link. Such an activity is someone else's for everybody: changing
+  or deleting it from the pages needs `manage`. A system actor cannot log a non-`shared` activity.
+- The tenant passes the feature gate; the record must be in it (404 otherwise); merged / trashed records answer 409.
+  Calls and e-mails only (`kind` error for a meeting).
+- **Idempotency**: with a source key, the same key on the same primary record returns the activity already logged
+  (nothing written, its visibility kept). One message may land on several records with the same key.
+- **Source keys**: 1–128 characters of `[A-Za-z0-9._:-]`. Recommended: `<namespace>:<source hash, 16–32 hex>:<item
+  hash, 64 hex>` (SHA-256), so one source (a mailbox) is addressed by its `<namespace>:<source hash>:` prefix.
+- **Idempotency race**: should two writers store the same key on the same record at once (the record lock normally
+  serialises them), the second gets `ConcurrencyConflict` (nothing committed; 409 `CONFLICT_001` with Retry-After at
+  an HTTP edge); retrying returns the activity.
+- **Bulk calls**: a prefix ending with `:` (at least 4 characters; one whole segment, so `mbx:12:` never matches
+  `mbx:123:…`) or 1–500 keys, in one tenant and, with `author:`, of that person only (pass the mailbox owner for a
+  per-mailbox call: two mailboxes never share rows), compared exactly. In batches of 200 rows read (one write unit
+  each; a lock conflict is replayed, then reported, the committed batches stay); they return how many rows changed.
+  `removeBySource()` deletes for good (with the association rows and an `activity_deleted` timeline entry on the
+  primary record). `updateVisibility()` changes only rows whose author is a person: a missing, anonymised or system
+  author is skipped and counted (`skipped` in the audit), so a private row is never re-shared. Audit `crm.activity.removed` / `crm.activity.visibility_changed` per batch, with counts only.
+
+### Private activities (0.15.0)
+
+`EngagementInput::$visibility` (calls and e-mails; meetings are always shared) is one of:
+
+| Value | The author person | Everyone else who may view the record |
+|---|---|---|
+| `shared` (default) | everything | everything |
+| `subject_shared` | everything | the title (subject); never the body / excerpt or a link |
+| `owner_only` | everything | a neutral row "E-mail received (private)" (`activity_log.private.<kind>_<direction>`) |
+
+- The rule is the same on every read the bundle has: the activity feed (`EngagementView::$redacted`), the record
+  timeline (which never carries titles), SearchKit's activity group (an `owner_only` title matches only for its author;
+  bodies are never searched), the edit dialog and `edit()` (403 for anyone but the author on a non-`shared` row; only
+  the author may change the visibility), a contact's GDPR export (hidden fields are null). Neutral rows still count in
+  counts and filters. Events and audit entries carry ids and kinds, never titles or bodies.
+- Override the neutral texts with your own translations of `activity_log.private.email_in`, `email_out`, `call_in`,
+  `call_out` (domain `NowoCrmKitBundle`).
+- An activity whose author was anonymised (or a system actor) reveals to nobody: it stays neutral for everyone.
+  Anonymising the author (`anonymiseActor()`) also empties the title, body and place of their non-`shared` activities:
+  the neutral rows and their counts stay.
+
 ### Pinned notes and @mentions
 
 `PinnedNotesInterface::pin($noteId, true, $version)` pins a note (`edit` on the record); with `activities.max_pinned`
@@ -1397,6 +1475,15 @@ a typed amount (`error.amount_from_items`) while the deal has lines. Removing th
 The Products tab (`/crm/products`), the "Line items" section of a deal page (add / edit dialogs, remove) and the
 "Deal amounts" section of a deal funnel's page. Every form is its own page loaded on demand into one UiKit remote dialog
 (`crm-catalog-dialog`).
+
+- **(0.15.0)** The products list has numbered pages with the total, the `q` filter (name or SKU) and "Rows per page"
+  (`ui.list_per_page`), like the other lists; `?archived=1` lists the archived ones too.
+- **(0.15.0)** The line form's product field searches as you type (UiKit combobox, opt-in runtime `combobox`, loaded on
+  the deal page) on `nowo_crm_kit_product_search` (`GET /crm/products/search?q=<text>[&limit=<n>]`): active products of
+  the tenant whose name or SKU contains the text, at least 2 characters, at most 20, answered as the combobox's
+  `{"groups": [...]}` JSON with `view` and `amounts_view` (prices are in the answer), never cached. Without JavaScript
+  the field is a text input: a product id, an exact name or SKU, or text matching exactly one active product picks it;
+  anything else is the error `line_item.product_unknown`. Empty means a free line.
 
 ### Through the API and MCP
 

@@ -4,15 +4,26 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Tests\Integration\Database\SearchKit;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Nowo\CrmKitBundle\Application\Pipeline\DealInput;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
 use Nowo\CrmKitBundle\Bridge\SearchKit\CrmDealSearchDefinition;
+use Nowo\CrmKitBundle\Bridge\SearchKit\CrmEngagementSearchDefinition;
 use Nowo\CrmKitBundle\Bridge\SearchKit\CrmRecordSearchDefinition;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Service\EngagementInput;
+use Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface;
 use Nowo\CrmKitBundle\Domain\Service\RecordInput;
+use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
+use Nowo\CrmKitBundle\Domain\Value\ActorRef;
 use Nowo\CrmKitBundle\Domain\Value\Money;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Tests\Integration\Database\CrmTestCase;
 use Nowo\SearchKitBundle\Model\SearchGroup;
 use Nowo\SearchKitBundle\Model\SearchItem;
@@ -132,6 +143,37 @@ final class SearchKitGroupsTest extends CrmTestCase
         self::assertStringContainsString('AND co.ownerId IS NULL', $deals->getDQL(), 'without a context only ownerless companies');
         $this->signIn('leo');
         self::assertSame(['Scoped free', 'Scoped theirs'], $this->titles($this->provider($this->definition('company'))->search($this->query('scoped', null, 'leo'))));
+    }
+
+    /**
+     * 0.15.0 (D-20261129-13): an owner-only activity is found by its title only by its author person; a subject-shared
+     * one by its title for everyone (never by its body, which is never searched); counts follow.
+     */
+    public function testPrivateActivitiesNeverMatchForOthers(): void
+    {
+        $this->boot(['activities' => ['enabled' => true]]);
+        $this->admin();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $ada  = $this->contact();
+        $jobs = $this->service(EngagementJobLoggerInterface::class);
+        $bob  = ActivityActor::person(new ActorRef('bob'));
+        $at   = new DateTimeImmutable('2026-11-18 09:00', new DateTimeZone('UTC'));
+        $jobs->logAs(new TenantRef('acme'), $bob, SubjectType::Contact, $ada, new EngagementInput(ActivityKind::Email, $at, 'Zanzibar secret', 'Body kumquat', ActivityDirection::In, visibility: ActivityVisibility::OwnerOnly));
+        $jobs->logAs(new TenantRef('acme'), $bob, SubjectType::Contact, $ada, new EngagementInput(ActivityKind::Email, $at, 'Zanzibar shared', 'Body kumquat', ActivityDirection::In, visibility: ActivityVisibility::SubjectShared));
+        $definition = $this->kernel->getContainer()->get('nowo_crm_kit.search.activity');
+        self::assertInstanceOf(CrmEngagementSearchDefinition::class, $definition);
+
+        $group = $this->provider($definition)->search($this->query('zanzibar'));
+        self::assertSame(['Zanzibar shared'], $this->titles($group), 'the manager: the subject-shared title only');
+        self::assertSame(1, $group?->total);
+        self::assertNull($this->provider($definition)->search($this->query('secret')), 'no hit, no count');
+        self::assertNull($this->provider($definition)->search($this->query('kumquat')), 'the body is never searched');
+        $this->ctx()->actor = 'bob';
+        $group              = $this->provider($definition)->search($this->query('zanzibar', null, 'bob'));
+        self::assertSame(2, $group?->total, 'the author finds both');
+        $this->ctx()->grants = [];
+        self::assertStringNotContainsString('r.authorId = :crm_actor', $definition->baseQuery('acme', $this->query('zanzibar'))->getDQL(), 'without a context: no owner-only row at all');
+        self::assertStringContainsString('r.visibility <> :crm_owner_only', $definition->baseQuery('acme', $this->query('zanzibar'))->getDQL());
     }
 
     public function testDeals(): void

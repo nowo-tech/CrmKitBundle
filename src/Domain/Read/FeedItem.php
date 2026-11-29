@@ -16,6 +16,7 @@ final readonly class FeedItem
     /**
      * @param string $id the note, activity or host item id (the keyset tie-breaker; host items are prefixed `host:`)
      * @param string|null $text a note's text with its mentions shown as names (plain text)
+     * @param bool $systemActor (0.15.0) the actor is a system actor: `actorName` is its label
      */
     public function __construct(
         public FeedKind $kind,
@@ -27,6 +28,7 @@ final readonly class FeedItem
         public ?EngagementView $engagement = null,
         public ?HostActivityItem $host = null,
         public ?string $text = null,
+        public bool $systemActor = false,
     ) {
     }
 }

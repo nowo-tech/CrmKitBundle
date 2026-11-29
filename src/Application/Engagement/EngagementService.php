@@ -7,15 +7,18 @@ namespace Nowo\CrmKitBundle\Application\Engagement;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use Nowo\CrmKitBundle\Application\Access\JobCaller;
 use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\NoteService;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\RecordValidator;
+use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Application\WriteSupport;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
 use Nowo\CrmKitBundle\Domain\Enum\RecordStatus;
@@ -23,6 +26,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Event\EngagementChanged;
 use Nowo\CrmKitBundle\Domain\Event\EngagementDeleted;
 use Nowo\CrmKitBundle\Domain\Event\EngagementLogged;
+use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
@@ -31,10 +35,15 @@ use Nowo\CrmKitBundle\Domain\Model\CrmRecord;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementAttendee;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementSubject;
+use Nowo\CrmKitBundle\Domain\Port\CrmAccessCheckerInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Service\EngagementInput;
+use Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface;
 use Nowo\CrmKitBundle\Domain\Service\EngagementServiceInterface;
+use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
 use Nowo\CrmKitBundle\Domain\Value\ActivityDuration;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceKey;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
 use Nowo\CrmKitBundle\Domain\Value\ActorProfile;
 use Nowo\CrmKitBundle\Domain\Value\ActorRef;
 use Nowo\CrmKitBundle\Domain\Value\EmailExcerpt;
@@ -43,6 +52,10 @@ use Nowo\CrmKitBundle\Domain\Value\MeetingPlace;
 use Nowo\CrmKitBundle\Domain\Value\MeetingSlot;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+use Nowo\TransactionContract\ConcurrencyConflict;
+use Nowo\TransactionContract\TransientFailureKind;
 
 use function array_map;
 use function array_values;
@@ -59,7 +72,7 @@ use function trim;
  * deals, a company's with its open deals (the subject rows; the associations are not changed by later edits).
  * Stateless.
  */
-final readonly class EngagementService implements EngagementServiceInterface
+final readonly class EngagementService implements EngagementServiceInterface, EngagementJobLoggerInterface
 {
     /** Longest title. */
     public const MAX_TITLE = 200;
@@ -76,6 +89,7 @@ final readonly class EngagementService implements EngagementServiceInterface
         private CrmActorDirectoryInterface $directory,
         private array $callOutcomes = [],
         private ?PipelineStoreInterface $pipeline = null,
+        private ?CrmAccessCheckerInterface $checker = null,
     ) {
     }
 
@@ -88,26 +102,96 @@ final readonly class EngagementService implements EngagementServiceInterface
         if (!$type->isRecord() || !$input->kind->isLoggable()) {
             throw new NotAvailableException();
         }
-        $values = $this->validate($input);
 
-        return $this->support->write(function (Effects $effects) use ($context, $type, $subjectId, $input, $values): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $record     = $this->support->load($context, $type, $subjectId, CrmPermission::Edit, lock: true);
-            $attendees  = $this->attendees($context, $input);
-            $id         = $this->support->id();
-            $engagement = new Engagement($id, $context->tenant->value, $input->kind, $type, $subjectId, $values['at'], $context->actor->value, $context->now);
-            $this->describe($engagement, $values, $context->now, true);
-            $store = $this->support->store;
-            $store->add($engagement); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            foreach ($this->subjects($context, $record) as [$subjectType, $subject, $primary]) {
-                $store->add(new EngagementSubject($this->support->id(), $context->tenant->value, $id, $subjectType, $subject, $primary)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            }
-            $this->addAttendees($context, $id, $attendees);
-            $this->support->activity($context, $type, $subjectId, $input->kind, ['engagement' => $id]);
-            $effects->event(new EngagementLogged($context->tenant, $context->actor, $context->now, $type, $subjectId, $id, $input->kind));
-            $this->support->audit($effects, $context, 'crm.activity.logged', $type, $subjectId, ['activity' => $id, 'kind' => $input->kind->value]);
+        return $this->write($this->support, $context, $type, $subjectId, $input, null, null);
+    }
 
-            return $id;
-        });
+    /**
+     * Logs a call or an e-mail as an explicit actor (0.15.0, server-side jobs only).
+     */
+    public function logAs(TenantRef $tenant, ActivityActor $actor, SubjectType $type, string $subjectId, EngagementInput $input, ?ActivitySourceKey $sourceKey = null): string
+    {
+        $support = $this->support->as(new JobCaller($tenant, $actor, $this->checker));
+        $context = $support->access->job();
+        if (!$type->isRecord() || !$input->kind->isLoggable()) {
+            throw new NotAvailableException();
+        }
+        if ($input->kind === ActivityKind::Meeting) {
+            throw InvalidInputException::field('kind', 'activity_error.kind');
+        }
+        if ($actor->isSystem() && ($input->visibility ?? ActivityVisibility::Shared) !== ActivityVisibility::Shared) {
+            throw InvalidInputException::field('visibility', 'activity_error.visibility');
+        }
+
+        return $this->write($support, $context, $type, $subjectId, $input, $actor->isSystem() ? $actor->system?->label : null, $sourceKey);
+    }
+
+    /**
+     * Sets the visibility of the job-written activities a source match addresses (0.15.0), in bounded batches.
+     */
+    public function updateVisibility(TenantRef $tenant, ActivitySourceMatch $match, ActivityVisibility $visibility, ?SystemActor $by = null, ?ActorRef $author = null): int
+    {
+        [$support, $context] = $this->bulk($tenant, $by);
+        $count               = 0;
+        $after               = null;
+        do {
+            [$changed, $after] = $support->write(function (Effects $effects) use ($support, $context, $match, $visibility, $after, $author): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+                $page    = $this->engagements->bySourceMatch($context->tenant, $match, $after, self::BATCH, $author?->value);
+                $changed = 0;
+                $skipped = 0;
+                foreach ($page['rows'] as $row) {
+                    if ($row->getVisibility() === $visibility) {
+                        continue;
+                    }
+                    // Audit ZEN-L1: only a row whose author is a person changes, whatever the target: an anonymised or
+                    // missing author is nobody, so the row is never re-shared (invariant (a)).
+                    if (!$this->hasPerson($row->getAuthorId())) {
+                        ++$skipped;
+
+                        continue;
+                    }
+                    $row->changeVisibility($visibility, $context->now);
+                    ++$changed;
+                }
+                if ($changed > 0 || $skipped > 0) {
+                    $support->audit($effects, $context, 'crm.activity.visibility_changed', null, null, ['count' => $changed, 'skipped' => $skipped, 'visibility' => $visibility->value]);
+                }
+
+                return [$changed, $page['next']];
+            });
+            $count += $changed;
+        } while ($after !== null);
+
+        return $count;
+    }
+
+    /**
+     * Deletes the job-written activities a source match addresses (0.15.0), in bounded batches.
+     */
+    public function removeBySource(TenantRef $tenant, ActivitySourceMatch $match, ?SystemActor $by = null, ?ActorRef $author = null): int
+    {
+        [$support, $context] = $this->bulk($tenant, $by);
+        $count               = 0;
+        $after               = null;
+        do {
+            // Each batch deletes what it kept and continues after the last row it read (audit ZEN-I1).
+            [$removed, $after] = $support->write(function (Effects $effects) use ($support, $context, $match, $after, $author): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+                $page = $this->engagements->bySourceMatch($context->tenant, $match, $after, self::BATCH, $author?->value);
+                $rows = $page['rows'];
+                $this->removeRows($context, array_map(static fn (Engagement $e): string => $e->getId(), $rows), $rows);
+                foreach ($rows as $row) {
+                    $support->activity($context, $row->getSubjectType(), $row->getSubjectId(), ActivityKind::ActivityDeleted, ['engagement' => $row->getId(), 'kind' => $row->getKind()->value]);
+                }
+                if ($rows !== []) {
+                    $support->audit($effects, $context, 'crm.activity.removed', null, null, ['count' => count($rows)]);
+                }
+
+                return [count($rows), $page['next']];
+            });
+            $count += $removed;
+        } while ($after !== null);
+
+        return $count;
     }
 
     /**
@@ -124,6 +208,18 @@ final readonly class EngagementService implements EngagementServiceInterface
             }
             if ($engagement->getKind() !== $input->kind) {
                 throw InvalidInputException::field('kind', 'activity_error.kind');
+            }
+            // 0.15.0: only the author person sees, edits or re-scopes a private activity (an anonymised or system
+            // author is nobody's: such a row is never editable again).
+            $own = ActivityVisibility::OwnerOnly->reveals($engagement->getAuthorId(), $context->actor->value);
+            if (!$own && $engagement->getVisibility() !== ActivityVisibility::Shared) {
+                throw new AccessDeniedException();
+            }
+            if ($input->visibility instanceof ActivityVisibility && $input->visibility !== $engagement->getVisibility()) {
+                if (!$own) {
+                    throw InvalidInputException::field('visibility', 'activity_error.visibility');
+                }
+                $engagement->changeVisibility($input->visibility);
             }
             $attendees = $this->attendees($context, $input);
             $this->describe($engagement, $values, $context->now, false);
@@ -157,20 +253,116 @@ final readonly class EngagementService implements EngagementServiceInterface
         $context = $this->support->access->base();
         $this->support->write(function (Effects $effects) use ($context, $id): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $engagement = $this->changeable($context, $id);
-            $store      = $this->support->store;
-            foreach ($this->engagements->subjectsOf($context->tenant, [$id])[$id] ?? [] as $row) {
-                $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            }
-            foreach ($this->engagements->attendeesOf($context->tenant, [$id])[$id] ?? [] as $row) {
-                $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            }
-            $store->remove($engagement); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            $this->removeRows($context, [$id], [$engagement]);
             $type    = $engagement->getSubjectType();
             $subject = $engagement->getSubjectId();
             $this->support->activity($context, $type, $subject, ActivityKind::ActivityDeleted, ['engagement' => $id, 'kind' => $engagement->getKind()->value]);
             $effects->event(new EngagementDeleted($context->tenant, $context->actor, $context->now, $type, $subject, $id, $engagement->getKind()));
             $this->support->audit($effects, $context, 'crm.activity.deleted', $type, $subject, ['activity' => $id, 'kind' => $engagement->getKind()->value]);
         });
+    }
+
+    /**
+     * The write of a new activity (the pages' and the jobs'): locks the primary record, checks `edit`, returns the
+     * activity already logged under the source key, else writes the activity, its subject rows, its attendees, the
+     * timeline entry and the audit entry.
+     */
+    private function write(WriteSupport $support, CrmContext $context, SubjectType $type, string $subjectId, EngagementInput $input, ?string $authorLabel, ?ActivitySourceKey $sourceKey): string
+    {
+        $values     = $this->validate($input);
+        $visibility = $input->visibility ?? ActivityVisibility::Shared;
+
+        try {
+            return $this->writeUnit($support, $context, $type, $subjectId, $input, $values, $visibility, $authorLabel, $sourceKey);
+        } catch (DuplicateRowException $e) {
+            // Audit ZEN-I3: another writer stored the same source key on the record first (the record lock normally
+            // serialises them): a lock conflict that committed nothing, 409 CONFLICT_001 with Retry-After; a retry
+            // returns that activity.
+            throw new ConcurrencyConflict(1, TransientFailureKind::Retryable, null, $e);
+        }
+    }
+
+    /**
+     * The write unit of a new activity.
+     *
+     * @param array{at: DateTimeImmutable, title: ?string, body: ?string, direction: ?ActivityDirection, outcome: ?string, duration: ?int, ends: ?DateTimeImmutable, zone: ?string, place: ?string, cancelled: bool} $values
+     */
+    private function writeUnit(WriteSupport $support, CrmContext $context, SubjectType $type, string $subjectId, EngagementInput $input, array $values, ActivityVisibility $visibility, ?string $authorLabel, ?ActivitySourceKey $sourceKey): string
+    {
+        return $support->write(function (Effects $effects) use ($support, $context, $type, $subjectId, $input, $values, $visibility, $authorLabel, $sourceKey): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $record = $support->load($context, $type, $subjectId, CrmPermission::Edit, lock: true);
+            if ($sourceKey instanceof ActivitySourceKey) {
+                // Under the primary record's lock: two jobs with the same key on the same record write once.
+                $existing = $this->engagements->bySource($context->tenant, $type, $record->getId(), $sourceKey->value);
+                if ($existing instanceof Engagement) {
+                    return $existing->getId();
+                }
+            }
+            $attendees  = $this->attendees($context, $input);
+            $id         = $support->id();
+            $engagement = new Engagement($id, $context->tenant->value, $input->kind, $type, $subjectId, $values['at'], $context->actor->value, $context->now);
+            $this->describe($engagement, $values, $context->now, true);
+            $engagement->markJob($authorLabel, $sourceKey?->value);
+            $engagement->changeVisibility($visibility);
+            $store = $support->store;
+            $store->add($engagement); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            foreach ($this->subjects($context, $record) as [$subjectType, $subject, $primary]) {
+                $store->add(new EngagementSubject($support->id(), $context->tenant->value, $id, $subjectType, $subject, $primary)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            }
+            $this->addAttendees($context, $id, $attendees);
+            $support->activity($context, $type, $subjectId, $input->kind, ['engagement' => $id]);
+            $effects->event(new EngagementLogged($context->tenant, $context->actor, $context->now, $type, $subjectId, $id, $input->kind));
+            $support->audit($effects, $context, 'crm.activity.logged', $type, $subjectId, ['activity' => $id, 'kind' => $input->kind->value]);
+
+            return $id;
+        });
+    }
+
+    /**
+     * The bound support and context of a bulk call: a job caller for the system actor (default `crm` / "CRM").
+     *
+     * @return array{WriteSupport, CrmContext}
+     */
+    private function bulk(TenantRef $tenant, ?SystemActor $by): array
+    {
+        $support = $this->support->as(new JobCaller($tenant, ActivityActor::system($by ?? new SystemActor('crm', 'CRM')), $this->checker));
+
+        return [$support, $support->access->job()];
+    }
+
+    /**
+     * Removes activities with their subject and attendee rows.
+     *
+     * @param list<string> $ids
+     * @param list<Engagement> $rows
+     */
+    private function removeRows(CrmContext $context, array $ids, array $rows): void
+    {
+        if ($ids === []) {
+            return;
+        }
+        $store = $this->support->store;
+        foreach ($this->engagements->subjectsOf($context->tenant, $ids) as $list) {
+            foreach ($list as $row) {
+                $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            }
+        }
+        foreach ($this->engagements->attendeesOf($context->tenant, $ids) as $list) {
+            foreach ($list as $row) {
+                $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            }
+        }
+        foreach ($rows as $row) {
+            $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        }
+    }
+
+    /**
+     * Whether an author id is a person (not a system actor, not anonymised, not missing).
+     */
+    private function hasPerson(?string $authorId): bool
+    {
+        return $authorId !== null && !ActorRef::isReserved($authorId);
     }
 
     /**
@@ -412,6 +604,9 @@ final readonly class EngagementService implements EngagementServiceInterface
                 }
             }
             $values['cancelled'] = $input->cancelled;
+        }
+        if ($kind === ActivityKind::Meeting && $input->visibility instanceof ActivityVisibility && $input->visibility !== ActivityVisibility::Shared) {
+            $errors['visibility'] = 'activity_error.visibility';
         }
         if ($errors !== []) {
             throw new InvalidInputException($errors);

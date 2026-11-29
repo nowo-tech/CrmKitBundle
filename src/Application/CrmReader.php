@@ -35,6 +35,7 @@ use Nowo\CrmKitBundle\Domain\Value\Panel;
 use Nowo\CrmKitBundle\Domain\Value\PanelContext;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\TransactionContract\TransientStorageFailure;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -164,7 +165,8 @@ final readonly class CrmReader implements CrmReaderInterface
             $names   = $this->views->actorNames($context->tenant, array_map(static fn (Activity $a): ?string => $a->getActorId(), $entries));
 
             return array_map(static function (Activity $a) use ($record, $labels, $names): ActivityView { // @igor-ignore - the runner calls this closure at once and keeps nothing
-                $actor = $a->getActorId();
+                $actor  = $a->getActorId();
+                $params = $a->getParams();
 
                 return new ActivityView(
                     $a->getId(),
@@ -172,9 +174,11 @@ final readonly class CrmReader implements CrmReaderInterface
                     $a->getSubjectId(),
                     $a->getSubjectId() === $record->getId() ? null : ($labels[$a->getSubjectId()] ?? null),
                     $a->getKind(),
-                    $actor === null ? null : ($names[$actor] ?? null),
-                    $a->getParams(),
+                    // 0.15.0: a system actor is shown by the label its write carried.
+                    ActivityView::actorLabel($actor, $params, $names),
+                    $params,
                     $a->getOccurredAt(),
+                    SystemActor::isSystemId($actor),
                 );
             }, $entries);
         });

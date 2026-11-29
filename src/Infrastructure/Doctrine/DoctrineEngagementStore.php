@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Doctrine;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
@@ -14,15 +15,20 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementAttendee;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementSubject;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcDateTimeImmutableType;
 
 use function array_map;
+use function count;
+use function end;
 use function hash;
 use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
+use function str_starts_with;
+use function strlen;
 use function substr;
 
 /**
@@ -57,6 +63,56 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
         }
 
         return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement
+    {
+        $query = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
+            ->where('e.tenantId = :tenant')->andWhere('e.subjectType = :type')->andWhere('e.subjectId = :subject')->andWhere('e.sourceKey = :source')
+            ->setParameter('tenant', $tenant->value)->setParameter('type', $type->value)->setParameter('subject', $subjectId)->setParameter('source', $sourceKey)->getQuery();
+        foreach ($this->exact($query->getResult(), Engagement::class, $tenant) as $row) {
+            if ($row->getSubjectType() === $type && $row->getSubjectId() === $subjectId && $row->getSourceKey() === $sourceKey) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit, ?string $author = null): array
+    {
+        $qb = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
+            ->where('e.tenantId = :tenant')->setParameter('tenant', $tenant->value);
+        if ($match->prefix !== null) {
+            // An exact comparison of the key's beginning (LIKE ignores case on SQLite): binary on MySQL / MariaDB.
+            $qb->andWhere('SUBSTRING(e.sourceKey, 1, :length) = :prefix')->setParameter('length', strlen($match->prefix))->setParameter('prefix', $match->prefix);
+        } else {
+            $qb->andWhere('e.sourceKey IN (:keys)')->setParameter('keys', $match->keys, ArrayParameterType::STRING);
+        }
+        if ($author !== null) {
+            $qb->andWhere('e.authorId = :author')->setParameter('author', $author);
+        }
+        if ($after !== null) {
+            $qb->andWhere('e.id > :after')->setParameter('after', $after);
+        }
+        $read = $qb->orderBy('e.id', 'ASC')->setMaxResults($limit)->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult();
+        $read = is_array($read) ? $read : [];
+        $out  = [];
+        foreach ($this->exact($read, Engagement::class, $tenant) as $row) {
+            $key = $row->getSourceKey();
+            if ($key !== null && ($match->prefix !== null ? str_starts_with($key, $match->prefix) : in_array($key, $match->keys, true)) && ($author === null || $row->getAuthorId() === $author)) {
+                $out[] = $row;
+            }
+        }
+        $last = end($read);
+
+        return ['rows' => $out, 'next' => count($read) === $limit && $last instanceof Engagement ? $last->getId() : null];
     }
 
     /**

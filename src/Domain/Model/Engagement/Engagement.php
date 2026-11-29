@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Domain\Model\Engagement;
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 
 /**
@@ -39,6 +40,12 @@ class Engagement
     private int $sequence = 0;
 
     private int $version = 1;
+
+    private ?string $authorLabel = null;
+
+    private ?string $sourceKey = null;
+
+    private ActivityVisibility $visibility = ActivityVisibility::Shared;
 
     private DateTimeImmutable $updatedAt;
 
@@ -160,6 +167,45 @@ class Engagement
     public function getAuthorId(): ?string
     {
         return $this->authorId;
+    }
+
+    /** A system author's display label (0.15.0; null for a person). */
+    public function getAuthorLabel(): ?string
+    {
+        return $this->authorLabel;
+    }
+
+    /** The idempotency key a job wrote it under (0.15.0; null when logged from the pages). */
+    public function getSourceKey(): ?string
+    {
+        return $this->sourceKey;
+    }
+
+    /**
+     * Records how a job wrote it (0.15.0): a system author's label and the idempotency key (both validated by the
+     * service).
+     */
+    public function markJob(?string $authorLabel, ?string $sourceKey): void
+    {
+        $this->authorLabel = $authorLabel;
+        $this->sourceKey   = $sourceKey;
+    }
+
+    /** Who sees the details (0.15.0). */
+    public function getVisibility(): ActivityVisibility
+    {
+        return $this->visibility;
+    }
+
+    /**
+     * Sets who sees the details (0.15.0; checked by the service: a non-`shared` value only with an author person).
+     */
+    public function changeVisibility(ActivityVisibility $visibility, ?DateTimeImmutable $now = null): void
+    {
+        if ($this->visibility !== $visibility && $now instanceof DateTimeImmutable) {
+            $this->updatedAt = $now;
+        }
+        $this->visibility = $visibility;
     }
 
     /** The optimistic version. */

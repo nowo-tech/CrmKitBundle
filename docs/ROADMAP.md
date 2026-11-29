@@ -15,8 +15,8 @@ contract revision (tables, services, concurrency) before it is built.
   - [Reuse matrix](#reuse-matrix)
   - [Old phases and spec 254](#old-phases-and-spec-254)
   - [Block A — activities and templates (A-1 0.11.0, A-2 0.13.0)](#block-a--activities-and-templates-a-1-0110-a-2-0130)
-  - [Block B — mailbox sync and tracking (CrmKit 0.16.0)](#block-b--mailbox-sync-and-tracking-crmkit-0160)
-  - [Block C — products, line items and quotes (C-1 0.14.0, C-2 next)](#block-c--products-line-items-and-quotes-c-1-0140-c-2-next)
+  - [Block B — mailbox sync and tracking (CrmKit 0.17.0)](#block-b--mailbox-sync-and-tracking-crmkit-0170)
+  - [Block C — products, line items and quotes (C-1 0.14.0, C-2 0.16.0)](#block-c--products-line-items-and-quotes-c-1-0140-c-2-0160)
   - [Block D — tickets, SLA and support inbox (D-1 0.19.0, D-2 0.20.0, D-3 later)](#block-d--tickets-sla-and-support-inbox-d-1-0190-d-2-0200-d-3-later)
   - [Block E — segments and forms (E-1 0.21.0, E-2 0.22.0)](#block-e--segments-and-forms-e-1-0210-e-2-0220)
   - [Block F — automation, sequences and lead scoring (F-1 0.23.0, F-2 0.24.0, F-3 0.25.0)](#block-f--automation-sequences-and-lead-scoring-f-1-0230-f-2-0240-f-3-0250)
@@ -115,9 +115,9 @@ when they are scheduled (numbers move up when another release lands first; the o
 | **A-1** activities | 0.11.0 | Kinds `call`, `meeting`, `email`; log dialogs; timeline filter by kind and person; fan-out contact → companies / deals; pinned notes; @mentions; host activity source; meetings on TaskBoard's calendar + ICS download (MailKit invite part a follow-up); HubSpot notes / calls / meetings / tasks built as 0.12.0 (T004, `specs/004-hubspot-activities/`) | `activities.enabled` | TaskBoard (event source, as is), NotifyKit 0.3 (as is), MilkdownEditor mentions (as is), **MailKit: ICS invites** (follow-up), SearchKit | v1.176 |
 | H1 / H2 / Z1 / H3 | 0.10.0 / next free minors after A-2 | HubSpot import (spec 253), Zoho import Z1 (spec 253 block Z) | `import.hubspot.*`, `import.zoho.*` | — | v1.174 (H1) |
 | **A-2** templates | 0.13.0 | Personal and shared e-mail templates, snippets, closed merge-field resolver, consent purpose per template; *Write e-mail* insert; sent mail logged as `email` | `templates.enabled` | **MailKit: stored templates + placeholder registry** (CrmKit adds the CRM placeholders) | v1.176 or v1.177 |
-| **B** mailbox sync + tracking | 0.16.0 | Auto-link by exact contact e-mail, `email` activities from linked messages, open / click signal, reply detection; HubSpot e-mails (metadata; bodies on opt-in) | `mail_link.enabled` | **MailKit B1: Graph delegated personal mailboxes** (spec 236 kit side); **MailKit B2: Gmail provider** (off until Google's review); **TimeTrack: OAuth helpers with extra scopes** (Q-254-15); MailKit tracking + ShortLink clicks (as is) | v1.177 (Outlook); Gmail by configuration later |
+| **B** mailbox sync + tracking | 0.17.0 (job-written and private `email` activities already in 0.15.0) | Auto-link by exact contact e-mail, `email` activities from linked messages, open / click signal, reply detection; HubSpot e-mails (metadata; bodies on opt-in) | `mail_link.enabled` | **MailKit B1: Graph delegated personal mailboxes** (spec 236 kit side); **MailKit B2: Gmail provider** (off until Google's review); **TimeTrack: OAuth helpers with extra scopes** (Q-254-15); MailKit tracking + ShortLink clicks (as is) | v1.177 (Outlook); Gmail by configuration later |
 | **C-1** catalogue + line items | 0.14.0 (built 2026-11-29, Beacon v1.185) | Product catalogue, line items on deals, deal amount from items (per funnel), MRR / ARR; HubSpot products and line items | `catalog.enabled` | — (new in CrmKit; CurrencyKit only for an optional reference display) | v1.178 |
-| **C-2** quotes | next free minor | Quotes with series numbering, versions, branded PDF, signed accept / reject link, immutable acceptance, won / lost on answer; HubSpot quotes | `quotes.enabled` | ReportKit PDF runner + brand-contracts (as is); PdfSignable later as a provider (as is) | v1.178 or v1.179 |
+| **C-2** quotes | 0.16.0 | Quotes with series numbering, versions, branded PDF, signed accept / reject link, immutable acceptance, won / lost on answer; HubSpot quotes | `quotes.enabled` | ReportKit PDF runner + brand-contracts (as is); PdfSignable later as a provider (as is) | v1.178 or v1.179 |
 | **D-1** tickets + SLA | 0.19.0 | `FunnelKind::Ticket`, priority, owner, team, links, board and list, SLA policies on business hours, pause, breach events; teams port; HubSpot tickets and ticket pipelines | `tickets.enabled` | **WorkingTime: business-time calculator**; TaskBoard teams (as is); NotifyKit (as is) | v1.179 |
 | **D-2** e-mail channel + articles | 0.20.0 | Ticket address per organisation, e-mail → ticket, reply threading by token, unknown sender without contact; article suggester port and Wiki bridge | `tickets.inbound.enabled` | MailKit Graph inbound + plus addresses (as is); Wiki (block H) | v1.180 |
 | **D-3** chat channel | later | Signed-in customers' chat opens or continues a ticket | `tickets.chat.enabled` | **ChatKit customer-channel option**; needs phase F (portal) | after phase F (Q-254-8) |
@@ -279,7 +279,12 @@ created, README only).
 - **HubSpot import (A-1).** Notes, calls, meetings, tasks (→ next actions) with their associations to companies,
   contacts and deals; owners → actors as in H1. Scopes: see [HubSpot scopes](#hubspot-scopes-verification).
 
-### Block B — mailbox sync and tracking (CrmKit 0.16.0)
+### Block B — mailbox sync and tracking (CrmKit 0.17.0)
+
+- **Shipped early in 0.15.0.** The write side a mailbox job needs: `EngagementJobLoggerInterface` logs `email`
+  activities as the mailbox owner (or a system actor) without a session, idempotent per source key and record, with
+  per-activity visibility (`owner_only`, `subject_shared`, `shared`), bulk re-scoping and removal by source key (owner
+  decision D-20261129-13). Matching, tracking and reply detection stay in this block.
 
 - **Reuse (owner rule).**
   - Personal Outlook mailboxes: **extend MailKit** with Graph delegated mode (MailKit 1.8 / 1.9 is app-only on shared
@@ -321,7 +326,7 @@ created, README only).
   machine opens apart); no body stored for unlinked mail; a private message stays neutral for other viewers.
 - **HubSpot import.** E-mail engagements: metadata always, bodies only on the organisation's opt-in (FR-101).
 
-### Block C — products, line items and quotes (C-1 0.14.0, C-2 next)
+### Block C — products, line items and quotes (C-1 0.14.0, C-2 0.16.0)
 
 - **Reuse (owner rule).**
   - Catalogue, line items, MRR / ARR: **new in CrmKit**, because no bundle models products or prices.

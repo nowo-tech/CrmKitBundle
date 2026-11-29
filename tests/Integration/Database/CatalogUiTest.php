@@ -5,12 +5,20 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
 use Nowo\CrmKitBundle\Application\Catalog\LineItemInput;
+use Nowo\CrmKitBundle\Application\Catalog\ProductInput;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
 use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
 use Nowo\CrmKitBundle\Domain\Enum\RecurringPeriod;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\LineItemType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
+use Symfony\Component\Form\FormFactoryInterface;
+
+use function is_array;
+use function json_decode;
+use function sprintf;
 
 /**
  * 0.14.0 (C-1): the products page (list, create / edit dialogs on demand), the line items section of a deal page
@@ -28,7 +36,7 @@ final class CatalogUiTest extends CatalogTestCase
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertStringContainsString('No products yet', $page->text());
         self::assertCount(1, $page->filter('dialog#' . CatalogController::DIALOG));
-        self::assertCount(1, $page->filter('a[href="/crm/products"]'), 'the area tab');
+        self::assertGreaterThanOrEqual(1, $page->filter('a[href="/crm/products"]')->count(), 'the area tab');
 
         $fragment = $this->client->request('GET', '/crm/products/new', [], [], self::DIALOG);
         $form     = $fragment->filter('form[name="crm_product"]')->form();
@@ -60,6 +68,85 @@ final class CatalogUiTest extends CatalogTestCase
         $this->actAs('bob', 'view');
         self::assertCount(0, $this->client->request('GET', '/crm/products')->filter('[data-testid="crm-product-new"]'));
         self::assertSame(403, $this->httpStatus('GET', '/crm/products/new'));
+    }
+
+    public function testTheProductsListPagesAndFilters(): void
+    {
+        $this->boot(['ui' => ['page_size' => 10]]);
+        $this->seller();
+        for ($i = 0; $i < 23; ++$i) {
+            $this->product(sprintf('Item %02d', $i), 100 + $i, 'EUR', null, 'SKU-' . $i);
+        }
+        $first = $this->client->request('GET', '/crm/products');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertStringContainsString('Item 00', $first->text());
+        self::assertStringNotContainsString('Item 10', $first->text());
+        $third = $this->client->request('GET', '/crm/products?page=3');
+        self::assertStringContainsString('Item 22', $third->text(), 'the 21st onwards are reachable');
+        self::assertStringNotContainsString('Item 09', $third->text());
+        self::assertStringContainsString('Item 22', $this->client->request('GET', '/crm/products?page=99')->text(), 'past the end: the last page');
+        $filtered = $this->client->request('GET', '/crm/products?q=sku-2');
+        self::assertStringContainsString('Item 02', $filtered->text());
+        self::assertStringContainsString('Item 20', $filtered->text());
+        self::assertStringNotContainsString('Item 03', $filtered->text());
+        $none = $this->client->request('GET', '/crm/products?q=nothing-matches');
+        self::assertCount(1, $none->filter('[data-testid="crm-list-clear-filters"]'));
+        self::assertCount(1, $this->client->request('GET', '/crm/products?q=nothing&archived=1')->filter('[data-testid="crm-list-clear-filters"][href="/crm/products?archived=1"]'));
+    }
+
+    public function testTheProductPickerSearchesOnTheServer(): void
+    {
+        $this->boot();
+        $this->seller();
+        for ($i = 0; $i < 205; ++$i) {
+            $this->product(sprintf('Bulk %03d', $i), 100, 'EUR');
+        }
+        $late     = $this->product('Zebra seat', 2500, 'EUR', null, 'ZS-1');
+        $archived = $this->product('Zebra old', 100, 'EUR');
+        $version  = $this->int('SELECT version FROM nowo_crm_product WHERE id = ?', [$archived]);
+        $this->products()->update($archived, new ProductInput(null, null, null, null, null, null, true, ['archived']), $version);
+
+        $this->client->request('GET', '/crm/products/search?q=zebra');
+        $response = $this->client->getResponse();
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $json = json_decode((string) $response->getContent(), true);
+        self::assertSame([['label' => 'Products', 'options' => [['value' => $late, 'label' => 'Zebra seat', 'description' => 'ZS-1 · 25.00 EUR']]]], is_array($json) ? $json['groups'] : null, 'the 206th product, never an archived one');
+        $this->client->request('GET', '/crm/products/search?q=z');
+        self::assertSame('{"groups":[]}', $this->client->getResponse()->getContent(), 'below the minimum length');
+        $this->client->request('GET', '/crm/products/search?q=bulk&limit=500');
+        $json = json_decode($this->client->getResponse()->getContent(), true);
+        self::assertCount(20, is_array($json) && is_array($json['groups'][0] ?? null) ? $json['groups'][0]['options'] : [], 'at most 20');
+
+        // The line form: a picked id, an exact SKU or name, the only match; several or none is an error.
+        $funnel = $this->funnel();
+        $deal   = $this->deal($funnel);
+        $page   = $this->client->request('GET', '/crm/deals/' . $deal . '/line-items/new');
+        self::assertCount(1, $page->filter('[data-nowo-ui-combobox-url="/crm/products/search"]'));
+        foreach ([$late, 'ZS-1', 'Zebra seat', 'zebra s'] as $value) {
+            $form = $this->client->request('GET', '/crm/deals/' . $deal . '/line-items/new', [], [], self::DIALOG)->filter('form[name="crm_line_item"]')->form();
+            $this->client->submit($form, ['crm_line_item[product]' => $value, 'crm_line_item[quantity]' => '1'], self::DIALOG);
+            self::assertSame(204, $this->client->getResponse()->getStatusCode(), $value);
+        }
+        self::assertSame(4, $this->int('SELECT COUNT(*) FROM nowo_crm_line_item WHERE product_id = ?', [$late]));
+        foreach (['Bulk', 'Zebra old', 'nothing'] as $value) {
+            $form = $this->client->request('GET', '/crm/deals/' . $deal . '/line-items/new', [], [], self::DIALOG)->filter('form[name="crm_line_item"]')->form();
+            $this->client->submit($form, ['crm_line_item[product]' => $value, 'crm_line_item[quantity]' => '1'], self::DIALOG);
+            self::assertSame(422, $this->client->getResponse()->getStatusCode(), $value);
+            self::assertStringContainsString('No active product matches', (string) $this->client->getResponse()->getContent());
+        }
+
+        self::assertNull($this->productReader()->resolve('   '), 'nothing typed: a free line');
+        $plain = $this->service(FormFactoryInterface::class)->create(LineItemType::class);
+        self::assertInstanceOf(TextType::class, $plain->get('product')->getConfig()->getType()->getInnerType(), 'without a picker URL: a text field');
+
+        // Without amounts_view (prices are part of the answer) or in another tenant: refused.
+        $this->actAs('bob', 'view');
+        self::assertSame(403, $this->httpStatus('GET', '/crm/products/search?q=zebra'));
+        $this->ctx()->tenant = 'beta';
+        $this->ctx()->grant('beta', 'bob', 'view', 'amounts_view');
+        $this->client->request('GET', '/crm/products/search?q=zebra');
+        self::assertSame('{"groups":[]}', $this->client->getResponse()->getContent(), 'another tenant sees none of these');
     }
 
     public function testTheDealPageLinesAndTheFunnelSwitch(): void

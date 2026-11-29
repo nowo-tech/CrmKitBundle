@@ -17,8 +17,17 @@ interface CrmActorDataStoreInterface
         'company.owner', 'company.created_by', 'company.updated_by',
         'contact.owner', 'contact.created_by', 'contact.updated_by',
         'note.author', 'activity.actor', 'activity.owner', 'consent.recorded_by', 'host_link.created_by',
-        'role.created_by', 'import.created_by', 'merge.actor', 'merge.owner', 'settings.updated_by',
+        'role.created_by', 'import.created_by', 'import.confirmed_by', 'merge.actor', 'merge.owner', 'settings.updated_by',
     ];
+
+    /**
+     * The kinds of the deals (0.15.0, only while `pipeline.enabled` maps their tables): a deal's owner, creator and
+     * last editor, the person who moved it between stages, who created a next action.
+     */
+    public const PIPELINE_KINDS = ['deal.owner', 'deal.created_by', 'deal.updated_by', 'stage_change.actor', 'next_action.created_by'];
+
+    /** The kinds of the HubSpot connection (0.15.0, only while `import.hubspot.enabled` maps its table). */
+    public const HUBSPOT_KINDS = ['hubspot_connection.created_by', 'hubspot_connection.updated_by'];
 
     /** The kinds of the logged activities (0.11.0, only while `activities.enabled` maps their tables). */
     public const ACTIVITY_KINDS = ['engagement.author', 'engagement_attendee.actor'];

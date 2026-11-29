@@ -197,7 +197,8 @@ final readonly class ActivityRecordBlock
     private function engagementButtons(EngagementView $engagement, bool $change, string $token, array $back): array
     {
         $buttons = [];
-        if ($change) {
+        // 0.15.0: a private activity's details (its edit form) are its author's only; a manager may still delete it.
+        if ($change && !$engagement->redacted) {
             $buttons[] = $this->dialogs->enabled()
                 ? $this->dialogs->opener('edit', 'activity_log.edit', 'nowo_crm_kit_activity_edit', ['id' => $engagement->id], 'crm-activity-edit')
                 : new Action('edit', UiSupport::label('activity_log.edit'), $this->ui->url('nowo_crm_kit_activity_edit', ['id' => $engagement->id]), attributes: ['data-testid' => 'crm-activity-edit']);

@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Application;
 
 use DateTimeZone;
 use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
+use Nowo\CrmKitBundle\Application\Access\JobCaller;
 use Nowo\CrmKitBundle\Application\Access\SessionCaller;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
@@ -16,6 +17,7 @@ use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmFeatureGateInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmRecordVisibilityInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmTenantResolverInterface;
+use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
 use Nowo\CrmKitBundle\Domain\Value\ActorProfile;
 use Nowo\CrmKitBundle\Domain\Value\ActorRef;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
@@ -151,6 +153,23 @@ final readonly class CrmAccess
         }
 
         return new CrmContext($tenant, $actor, $this->clock->now()->setTimezone(new DateTimeZone('UTC')), $caller->origin(), $caller->hostContext());
+    }
+
+    /**
+     * The context of a server-side job write (0.15.0): the bound {@see JobCaller}'s tenant (feature gate checked) and
+     * actor, which may be a system actor's `system:<key>` (a person is never a reserved id: {@see ActivityActor}).
+     *
+     * @throws NotAvailableException when the gate is not bound to a job caller or the tenant is gated off
+     */
+    public function job(): CrmContext
+    {
+        $caller = $this->caller;
+        if (!$caller instanceof JobCaller || !$this->gate->isEnabled($caller->tenant())) {
+            throw new NotAvailableException();
+        }
+
+        // The actor is a person ActivityActor accepted (never a reserved id) or a system actor's `system:<key>`.
+        return new CrmContext($caller->tenant(), $caller->actor(), $this->clock->now()->setTimezone(new DateTimeZone('UTC')), $caller->origin());
     }
 
     /**

@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Domain\Service;
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Value\MeetingAttendee;
 
 /**
@@ -20,6 +21,10 @@ use Nowo\CrmKitBundle\Domain\Value\MeetingAttendee;
  *   optional `place` (≤ 200 or an https URL), `attendees` (≤ 50 members of the tenant or contacts the person may view),
  *   `body`, `cancelled`;
  * - email: `occurredAt`, `direction`, `title` (the subject, required), `body` (the excerpt, ≤ 500).
+ *
+ * **(0.15.0)** `visibility` ({@see ActivityVisibility}, calls and e-mails only): null keeps it on an edit and means
+ * `shared` on a new activity; only the author person may set a non-`shared` value or change it (error on
+ * `visibility`).
  */
 final readonly class EngagementInput
 {
@@ -39,6 +44,7 @@ final readonly class EngagementInput
         public ?string $place = null,
         public array $attendees = [],
         public bool $cancelled = false,
+        public ?ActivityVisibility $visibility = null,
     ) {
     }
 }

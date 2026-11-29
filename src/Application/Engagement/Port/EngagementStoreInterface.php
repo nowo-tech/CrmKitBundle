@@ -10,6 +10,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementAttendee;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementSubject;
+use Nowo\CrmKitBundle\Domain\Value\ActivitySourceMatch;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 /**
@@ -23,6 +24,21 @@ interface EngagementStoreInterface
 {
     /** One activity of the tenant (the writes lock its primary record instead of the row). */
     public function engagement(TenantRef $tenant, string $id): ?Engagement;
+
+    /**
+     * The activity a job logged on a primary record under an idempotency key (0.15.0), or null.
+     */
+    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement;
+
+    /**
+     * One page of the job-written activities of the tenant whose source key matches exactly (0.15.0), optionally of one
+     * author (`===`), by id after `$after`, locked for update (inside a write unit): at most `$limit` rows read; `next`
+     * is the last id read when the page was full (null at the end), so a caller pages on what was read, never on what
+     * was kept.
+     *
+     * @return array{rows: list<Engagement>, next: string|null}
+     */
+    public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit, ?string $author = null): array;
 
     /**
      * Activities of the tenant by id (missing ids are absent).

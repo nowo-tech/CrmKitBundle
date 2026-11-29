@@ -29,6 +29,7 @@ use Nowo\CrmKitBundle\Domain\Value\HostActivityItem;
 use Nowo\CrmKitBundle\Domain\Value\MeetingPlace;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
+use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TimelineFilter;
 use Nowo\CrmKitBundle\Domain\Value\TimelineWindow;
 
@@ -84,7 +85,7 @@ final readonly class ActivityFeed implements ActivityFeedInterface
             if ($kinds !== []) {
                 [$visible, $boundary] = $this->scan($context, $type, $id, $kinds, $filter, $window);
                 foreach ($this->engagementViews($context, $visible, $subject) as $view) {
-                    $items[] = new FeedItem(FeedKind::ofActivity($view->kind) ?? FeedKind::Call, $view->id, $view->occurredAt, $view->authorId, $view->authorName, engagement: $view);
+                    $items[] = new FeedItem(FeedKind::ofActivity($view->kind) ?? FeedKind::Call, $view->id, $view->occurredAt, $view->authorId, $view->authorName, engagement: $view, systemActor: $view->systemAuthor);
                 }
             }
             if ($filter->shows(FeedKind::Note) && $type->isRecord()) {
@@ -292,11 +293,16 @@ final readonly class ActivityFeed implements ActivityFeedInterface
                     $list[] = new AttendeeView(null, $contact, $labels[$contact]);
                 }
             }
-            $key     = $row->getSubjectType()->value . ':' . $row->getSubjectId();
-            $own     = $page instanceof SubjectRef && $row->getSubjectType() === $page->type && $row->getSubjectId() === $page->id->value;
-            $author  = $row->getAuthorId();
-            $place   = $row->getPlace();
-            $views[] = new EngagementView(
+            $key        = $row->getSubjectType()->value . ':' . $row->getSubjectId();
+            $own        = $page instanceof SubjectRef && $row->getSubjectType() === $page->type && $row->getSubjectId() === $page->id->value;
+            $author     = $row->getAuthorId();
+            $visibility = $row->getVisibility();
+            // 0.15.0: the details of a non-shared activity only for its author person (an anonymised, system or
+            // missing author is nobody: such a row stays neutral for everyone).
+            $redacted = !$visibility->reveals($author, $context->actor->value);
+            $system   = SystemActor::isSystemId($author);
+            $place    = $redacted ? null : $row->getPlace();
+            $views[]  = new EngagementView(
                 $row->getId(),
                 $row->getKind(),
                 $row->getSubjectType(),
@@ -305,8 +311,8 @@ final readonly class ActivityFeed implements ActivityFeedInterface
                 $row->getOccurredAt(),
                 $row->getEndsAt(),
                 $row->getTimezone(),
-                $row->getTitle(),
-                $row->getBody(),
+                $redacted && !$visibility->showsTitle() ? null : $row->getTitle(),
+                $redacted ? null : $row->getBody(),
                 $row->getDirection(),
                 $row->getOutcome(),
                 $row->getDurationMinutes(),
@@ -316,10 +322,13 @@ final readonly class ActivityFeed implements ActivityFeedInterface
                 $row->getSequence(),
                 $list,
                 $author,
-                $author === null ? null : ($names[$author] ?? null),
+                $author === null ? null : ($system ? $row->getAuthorLabel() : ($names[$author] ?? null)),
                 $row->getVersion(),
                 $row->getCreatedAt(),
                 $row->getUpdatedAt(),
+                $visibility,
+                $redacted,
+                $system,
             );
         }
 

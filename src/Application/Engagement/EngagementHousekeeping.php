@@ -70,7 +70,18 @@ final readonly class EngagementHousekeeping
      */
     public function moveRecord(TenantRef $tenant, SubjectType $type, string $fromId, string $toId): void
     {
+        // 0.15.0: a source key the survivor already holds is dropped from the moved copy (one key per primary record).
+        $keys = [];
+        foreach ($this->store->ofPrimary($tenant, $type, $toId) as $engagement) {
+            if ($engagement->getSourceKey() !== null) {
+                $keys[$engagement->getSourceKey()] = true;
+            }
+        }
         foreach ($this->store->ofPrimary($tenant, $type, $fromId) as $engagement) {
+            $key = $engagement->getSourceKey();
+            if ($key !== null && isset($keys[$key])) {
+                $engagement->markJob($engagement->getAuthorLabel(), null);
+            }
             $engagement->moveTo($toId);
         }
         $have = [];
@@ -177,14 +188,17 @@ final readonly class EngagementHousekeeping
             'occurred_at' => $e->getOccurredAt()->format(DATE_ATOM),
             'ends_at'     => $e->getEndsAt()?->format(DATE_ATOM),
             'timezone'    => $e->getTimezone(),
-            'title'       => $e->getTitle(),
-            'body'        => $e->getBody(),
-            'direction'   => $e->getDirection()?->value,
-            'outcome'     => $e->getOutcome(),
-            'duration'    => $e->getDurationMinutes(),
-            'place'       => $e->getPlace(),
-            'cancelled'   => $e->isCancelled(),
-            'created_at'  => $e->getCreatedAt()->format(DATE_ATOM),
+            // 0.15.0: a contact's export never carries the hidden details of a non-shared activity (the author's own
+            // details stay theirs).
+            'title'      => $e->getVisibility()->showsTitle() ? $e->getTitle() : null,
+            'body'       => $e->getVisibility()->showsBody() ? $e->getBody() : null,
+            'visibility' => $e->getVisibility()->value,
+            'direction'  => $e->getDirection()?->value,
+            'outcome'    => $e->getOutcome(),
+            'duration'   => $e->getDurationMinutes(),
+            'place'      => $e->getPlace(),
+            'cancelled'  => $e->isCancelled(),
+            'created_at' => $e->getCreatedAt()->format(DATE_ATOM),
         ];
         if (!$content) {
             unset($row['body'], $row['direction'], $row['outcome'], $row['duration']);

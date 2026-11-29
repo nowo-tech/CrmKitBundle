@@ -806,6 +806,11 @@ lost_reason:
     no_decision: 'Nessuna decisione'
     other: 'Altro'
 activity_log:
+    private:
+        email_in: "E-mail ricevuta (privata)"
+        email_out: "E-mail inviata (privata)"
+        call_in: "Chiamata ricevuta (privata)"
+        call_out: "Chiamata effettuata (privata)"
     title: "Attività"
     log_call: "Registra chiamata"
     log_meeting: "Registra riunione"
@@ -875,6 +880,7 @@ activity_log:
         subject: "Oggetto"
         excerpt: "Estratto (fino a 500 caratteri)"
 activity_error:
+    visibility: "Solo chi ha registrato una chiamata o un'e-mail può scegliere chi la vede; le riunioni sono sempre condivise."
     kind: "Il tipo di un'attività non può cambiare."
     attendees_limit: "Una riunione ha al massimo %max% partecipanti."
     attendee_unknown: "Scegli membri del team e contatti che puoi vedere."
@@ -992,6 +998,7 @@ products:
     empty: 'Nessun prodotto per ora'
     empty_hint: 'Creane uno o importali da HubSpot.'
 product:
+    filter_placeholder: "Nome o SKU"
     new: 'Nuovo prodotto'
     edit: 'Modifica prodotto'
     created: 'Prodotto creato.'
@@ -1021,6 +1028,8 @@ recurring:
     four_yearly: 'Ogni quattro anni'
     five_yearly: 'Ogni cinque anni'
 line_item:
+    product_unknown: "Nessun prodotto attivo corrisponde: scegline uno dall'elenco o digita il nome o lo SKU esatti."
+    product_placeholder: "Cerca per nome o SKU (vuoto: riga libera)"
     title: 'Righe'
     amount_from_items: 'Questo imbuto prende l''importo della trattativa dalle righe.'
     empty: 'Nessuna riga per ora.'
@@ -1050,3 +1059,5 @@ line_item:
         discount_amount: 'Sconto (importo)'
         discount_help: 'Nella valuta della riga.'
         period_default: 'Come il prodotto (una tantum per una riga libera)'
+actor:
+    system: "%label% (automatico)"

@@ -49,7 +49,7 @@
                 </dl>
             {% endif %}
         {% endif %}
-        {% if catalog.add %}<div class="{{ nowo_ui_class('toolbar', _b) }}">{{ include(nowo_ui_partial('action', _b), {action: catalog.add, context: 'toolbar', bundle: _b}) }}</div>{% endif %}
+        {% if catalog.add %}<div class="{{ nowo_ui_class('toolbar', _b) }}">{{ include(nowo_ui_partial('action', _b), {action: catalog.add, context: 'toolbar', bundle: _b}) }}</div>{{ include(nowo_ui_partial('scripts', _b), {script_names: ['combobox']}) }}{% endif %}
     </div>
 </section>
 {{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: catalog.crm_dialog}, false) }}

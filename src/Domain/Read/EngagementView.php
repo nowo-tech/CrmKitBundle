@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Domain\Read;
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 
 /**
@@ -17,6 +18,11 @@ final readonly class EngagementView
     /**
      * @param string|null $subjectLabel the primary record's label when it is not the record the feed is about
      * @param list<AttendeeView> $attendees a meeting's people the viewer may see (members by name, contacts they may view)
+     * @param ActivityVisibility $visibility (0.15.0) who sees the details
+     * @param bool $redacted (0.15.0) the viewer is not the author of a non-`shared` activity: `title` (unless
+     *                       `subject_shared`), `body` and `place` are null; show the neutral row
+     *                       `activity_log.private.<kind>_<direction>`
+     * @param bool $systemAuthor (0.15.0) a system actor logged it: `authorName` is its label
      */
     public function __construct(
         public string $id,
@@ -42,6 +48,9 @@ final readonly class EngagementView
         public int $version,
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
+        public ActivityVisibility $visibility = ActivityVisibility::Shared,
+        public bool $redacted = false,
+        public bool $systemAuthor = false,
     ) {
     }
 }

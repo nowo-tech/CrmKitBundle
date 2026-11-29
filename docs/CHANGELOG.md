@@ -34,6 +34,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Planned as **0.15.0** (requests 2026-11-29: activities from a mail linker, catalogue product paging; owner decision
+D-20261129-13 on linked personal mail). No BC break; with `activities.enabled` three columns and one index are added to
+`crm_engagement` (UPGRADING "To 0.15.0").
+
+### Added
+
+- **Activities written by jobs** (`EngagementJobLoggerInterface::logAs()`, public alias of the activity service): a
+  console command or Messenger handler logs a call or an e-mail for an explicit tenant and actor without a session.
+  The actor is an `ActivityActor`: a person (checked with `edit` through the new optional access-checker interface
+  `CrmActorAccessCheckerInterface::isGrantedTo()`; refused when the checker lacks it), optionally *via* a
+  `SystemActor` (key + label), or a system actor alone (no permission check, stored as `system:<key>`). Same locking,
+  fan-out, timeline and audit as the pages; the audit origin is `job` / key / label. An `ActivitySourceKey` makes it
+  idempotent per primary record. Server-side input only; never wired to HTTP.
+- **Activity visibility** (`ActivityVisibility`: `shared` default, `subject_shared`, `owner_only`; calls and e-mails
+  only) through `EngagementInput::$visibility` or `logAs()`: only the author person sees the hidden details; others see
+  the neutral row `activity_log.private.<kind>_<direction>` ("E-mail received (private)", 7 locales), still counted.
+  Applied on the activity feed, the record timeline, SearchKit's activity group, the edit dialog (refused for others),
+  and a contact's GDPR export. An anonymised or system author reveals to nobody.
+- **Bulk calls by source key** (`ActivitySourceMatch`: a key list, or a prefix ending with `:`; optional `$author`
+  to scope a call to one person, e.g. the mailbox owner): `updateVisibility()` and `removeBySource()`
+  in batches of 200 (one write unit each with its rows locked; a lock conflict is replayed, then `ConflictException`
+  `crm_write_conflict`, the batches already committed staying),
+  returning counts, with the audit actions `crm.activity.visibility_changed` (`count`, `skipped`) / `crm.activity.removed`
+  (counts only). A row whose author is missing, anonymised or a system actor never changes visibility (skipped and
+  counted). Keys are compared exactly in SQL, also on SQLite; batches page on the rows read. A source-key race in
+  `logAs()` is a lock conflict that committed nothing (`ConcurrencyConflict`, 409 `CONFLICT_001` with Retry-After).
+- **Anonymising a person** also empties the title, body and place of their `owner_only` / `subject_shared` activities
+  (readable by nobody once the author is anonymised); the neutral rows and their counts stay.
+- **System actors on the pages and in the API timelines**: shown by their label ("Mail linker (automatic)", translation `actor.system`, 7
+  locales), never as a person or a link; `FeedItem::$systemActor`, `ActivityView::$systemActor`,
+  `EngagementView::$visibility`, `$redacted`, `$systemAuthor` (optional trailing arguments).
+- **Products list paging**: numbered pages with the total, the `q` filter and "Rows per page" (`ui.list_per_page`),
+  `ProductReader::page()` / `ProductListPage`.
+- **Product picker of the line form**: the UiKit combobox on `nowo_crm_kit_product_search` (`GET
+  /{ui.path}/products/search?q=`, `view` + `amounts_view`, active products of the tenant, at least 2 characters, at
+  most 20 answers, never cached); a typed exact name or SKU is resolved on the server (`ProductReader::pick()`,
+  `resolve()`).
+
+### Fixed
+
+- **Person export / anonymisation**: `crm_import.confirmed_by_id` (who confirmed a HubSpot import) was neither exported
+  nor anonymised since 0.10.0 (kind `import.confirmed_by`).
+- **Person export / anonymisation gap**: deals' `owner_id`, `created_by_id` and `updated_by_id`, stage moves'
+  `actor_id`, next actions' `created_by_id` (with `pipeline.enabled`) and the HubSpot connection's `created_by_id` /
+  `updated_by_id` (with `import.hubspot.enabled`) were not exported nor anonymised. System actor ids (`system:…`) are
+  refused by the person export and anonymisation (they are not persons).
+- **Products beyond the first 200**: the products page and the line form's product field showed only the first 200
+  products of a tenant.
+- A merge that brings two activities with the same source key onto one record keeps the key on the survivor's copy
+  only.
+
 ## [0.14.0] - 2026-11-29
 
 Planned as **0.14.0** (Beacon spec 254 block C-1, tasks T020 and the C part of T022: product catalogue, line items,

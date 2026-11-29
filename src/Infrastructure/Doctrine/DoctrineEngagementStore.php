@@ -108,6 +108,25 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function bySourceKey(TenantRef $tenant, string $sourceKey): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
+            ->where('e.tenantId = :tenant')->andWhere('e.sourceKey = :source')
+            ->setParameter('tenant', $tenant->value)->setParameter('source', $sourceKey)
+            ->orderBy('e.id', 'ASC')->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult();
+        $out = [];
+        foreach ($this->exact($rows, Engagement::class, $tenant) as $row) {
+            if ($row->getSourceKey() === $sourceKey) {
+                $out[] = $row;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit, ?string $author = null): array
     {
         $qb = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
@@ -205,16 +224,17 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function subjectsOf(TenantRef $tenant, array $engagementIds): array
+    public function subjectsOf(TenantRef $tenant, array $engagementIds, bool $lock = false): array
     {
         if ($engagementIds === []) {
             return [];
         }
-        $rows = $this->em()->createQueryBuilder()->select('s')->from(EngagementSubject::class, 's')
+        $query = $this->em()->createQueryBuilder()->select('s')->from(EngagementSubject::class, 's')
             ->where('s.tenantId = :tenant')->andWhere('s.engagementId IN (:ids)')
             ->setParameter('tenant', $tenant->value)->setParameter('ids', $engagementIds, ArrayParameterType::STRING)
-            ->orderBy('s.id')->getQuery()->getResult();
-        $out = [];
+            ->orderBy('s.id')->getQuery();
+        $rows = ($lock ? $query->setLockMode(LockMode::PESSIMISTIC_WRITE) : $query)->getResult();
+        $out  = [];
         foreach ($this->exact($rows, EngagementSubject::class, $tenant) as $row) {
             if (in_array($row->getEngagementId(), $engagementIds, true)) {
                 $out[$row->getEngagementId()][] = $row;

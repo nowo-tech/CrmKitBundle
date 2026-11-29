@@ -90,6 +90,7 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         private array $callOutcomes = [],
         private ?PipelineStoreInterface $pipeline = null,
         private ?CrmAccessCheckerInterface $checker = null,
+        private ?CompanySourceTwins $twins = null,
     ) {
     }
 
@@ -219,7 +220,10 @@ final readonly class EngagementService implements EngagementServiceInterface, En
                 if (!$own) {
                     throw InvalidInputException::field('visibility', 'activity_error.visibility');
                 }
+                // 0.16.1 (audit ZET-L1): a twin of a keyed job activity takes over its company rows when needed.
+                $plan = $this->twins?->before($context->tenant, [$engagement]) ?? [];
                 $engagement->changeVisibility($input->visibility);
+                $this->twins?->after($context->tenant, $plan, []);
             }
             $attendees = $this->attendees($context, $input);
             $this->describe($engagement, $values, $context->now, false);
@@ -253,7 +257,10 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         $context = $this->support->access->base();
         $this->support->write(function (Effects $effects) use ($context, $id): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $engagement = $this->changeable($context, $id);
+            // 0.16.1 (audit ZET-L1): a surviving twin of a keyed job activity shows on its companies instead.
+            $plan = $this->twins?->before($context->tenant, [$engagement]) ?? [];
             $this->removeRows($context, [$id], [$engagement]);
+            $this->twins?->after($context->tenant, $plan, [$id]);
             $type    = $engagement->getSubjectType();
             $subject = $engagement->getSubjectId();
             $this->support->activity($context, $type, $subject, ActivityKind::ActivityDeleted, ['engagement' => $id, 'kind' => $engagement->getKind()->value]);

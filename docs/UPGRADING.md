@@ -51,8 +51,9 @@ No BC break, no schema change.
   working. A service set in `security.actor_access_checker` that does not implement the interface now fails the
   container build.
 - **Company fan-out of job writes**: `logAs()` with a source key adds no second row on a company where an activity
-  with the same key, author and visibility already shows. Rows written before 0.16.1 stay as they are; a host that wants
-  to collapse them removes the affected keys with `removeBySource()` and logs them again.
+  with the same key, author and visibility already shows. When that activity is deleted, re-scoped or goes with its
+  contact, a twin on another contact of the company shows there instead. Rows written before 0.16.1 stay as they are;
+  a host that wants to collapse them removes the affected keys with `removeBySource()` and logs them again.
 
 ## To 0.16.0
 

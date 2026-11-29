@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\CrmKitBundle\Application\Engagement;
+
+use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
+use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
+use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
+use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementSubject;
+use Nowo\CrmKitBundle\Domain\Port\IdGeneratorInterface;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+
+use function array_keys;
+use function array_map;
+
+/**
+ * Keeps a deduplicated company fan-out on the company (0.16.1, audit ZET-L1). A job write under a source key shows on
+ * a company once per key, author and visibility: the twins logged on other contacts of the company get no company row
+ * ({@see EngagementService::logAs()}). When the one activity that shows there is deleted, purged or erased with its
+ * record, or changes visibility, a surviving twin (same key, author and former visibility, logged on a contact that is
+ * still in the company) shows on the company instead, in the same write unit; an activity re-scoped into a visibility
+ * a twin already shows with on a company leaves that company (its contact keeps it).
+ *
+ * Inside the caller's unit, after the primary record's lock: the companies are locked `FOR UPDATE` (contacts before
+ * companies), then the subject rows and the twins are read with locking reads (the latest committed rows on MySQL /
+ * MariaDB at REPEATABLE READ too). Activities without a source key are never touched. Stateless.
+ *
+ * @internal
+ */
+final readonly class CompanySourceTwins
+{
+    /**
+     * Wires the stores and the id generator.
+     */
+    public function __construct(private EngagementStoreInterface $engagements, private CrmStoreInterface $crm, private IdGeneratorInterface $ids)
+    {
+    }
+
+    /**
+     * Before keyed activities leave their companies or change visibility: locks the companies they show on or may show
+     * on, and returns what {@see after()} settles: each activity, its visibility now and its company rows.
+     *
+     * @param list<Engagement> $rows
+     *
+     * @return list<array{Engagement, ActivityVisibility, list<EngagementSubject>}>
+     */
+    public function before(TenantRef $tenant, array $rows): array
+    {
+        $keyed = [];
+        foreach ($rows as $row) {
+            if ($row->getSourceKey() !== null && $row->getAuthorId() !== null) {
+                $keyed[$row->getId()] = $row;
+            }
+        }
+        if ($keyed === []) {
+            return [];
+        }
+        $ids       = array_map('strval', array_keys($keyed));
+        $companies = [];
+        foreach ($keyed as $row) {
+            if ($row->getSubjectType() === SubjectType::Company) {
+                $companies[$row->getSubjectId()] = true;
+            } elseif ($row->getSubjectType() === SubjectType::Contact) {
+                foreach ($this->crm->affiliations($tenant, SubjectType::Contact, $row->getSubjectId()) as $affiliation) {
+                    $companies[$affiliation->getCompanyId()] = true;
+                }
+            }
+        }
+        foreach ($this->engagements->subjectsOf($tenant, $ids) as $list) {
+            foreach ($list as $subject) {
+                if ($subject->getSubjectType() === SubjectType::Company) {
+                    $companies[$subject->getSubjectId()] = true;
+                }
+            }
+        }
+        if ($companies === []) {
+            return [];
+        }
+        $locked = $this->crm->lockRecords(SubjectType::Company, $tenant, array_map('strval', array_keys($companies))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        $shown  = $this->engagements->subjectsOf($tenant, $ids, lock: true);
+        $plan   = [];
+        foreach ($keyed as $id => $row) {
+            $on = [];
+            foreach ($shown[(string) $id] ?? [] as $subject) {
+                if ($subject->getSubjectType() === SubjectType::Company && isset($locked[$subject->getSubjectId()])) {
+                    $on[] = $subject;
+                }
+            }
+            if ($on !== []) {
+                $plan[] = [$row, $row->getVisibility(), $on];
+            }
+        }
+
+        return $plan;
+    }
+
+    /**
+     * After the activities of `$gone` were removed (not flushed yet) and the others of the plan changed visibility:
+     * settles each company they showed on.
+     *
+     * @param list<array{Engagement, ActivityVisibility, list<EngagementSubject>}> $plan
+     * @param list<string> $gone
+     */
+    public function after(TenantRef $tenant, array $plan, array $gone): void
+    {
+        $removed = [];
+        foreach ($gone as $id) {
+            $removed[$id] = true;
+        }
+        $changed = false;
+        foreach ($plan as [$row, $before, $subjects]) {
+            $leaves = isset($removed[$row->getId()]);
+            $key    = (string) $row->getSourceKey();
+            $author = (string) $row->getAuthorId();
+            foreach ($subjects as $subject) {
+                $company = $subject->getSubjectId();
+                $shown   = [];
+                foreach ($this->engagements->bySourceShownOn($tenant, SubjectType::Company, $company, $key) as $other) {
+                    if (!isset($removed[$other->getId()]) && $other->getId() !== $row->getId()) {
+                        $shown[$other->getId()] = $other;
+                    }
+                }
+                if (!$leaves && !$subject->isPrimary() && $this->shows($shown, $author, $row->getVisibility())) {
+                    // Re-scoped into a visibility a twin already shows with here: this company keeps that one.
+                    $this->crm->remove($subject); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+                    $changed = true;
+                }
+                if ($this->shows($shown, $author, $before)) {
+                    continue;
+                }
+                $twin = $this->twin($tenant, $key, $author, $before, $company, $row->getId(), $removed + $shown);
+                if ($twin instanceof Engagement) {
+                    $this->crm->add(new EngagementSubject($this->ids->new(), $tenant->value, $twin->getId(), SubjectType::Company, $company, false)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+                    $changed = true;
+                }
+            }
+        }
+        if ($changed) {
+            // Written now, so a later step of the same unit (the next record of a purge batch) reads them.
+            $this->crm->flush(); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        }
+    }
+
+    /**
+     * Whether one of the activities is by the author with the visibility.
+     *
+     * @param array<string, Engagement> $shown
+     */
+    private function shows(array $shown, string $author, ActivityVisibility $visibility): bool
+    {
+        foreach ($shown as $other) {
+            if ($other->getAuthorId() === $author && $other->getVisibility() === $visibility) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The first surviving twin (by id) logged on a contact of the company: same key, author and visibility.
+     *
+     * @param array<string, mixed> $skip
+     */
+    private function twin(TenantRef $tenant, string $key, string $author, ActivityVisibility $visibility, string $company, string $leaving, array $skip): ?Engagement
+    {
+        foreach ($this->engagements->bySourceKey($tenant, $key) as $candidate) {
+            if ($candidate->getId() === $leaving || isset($skip[$candidate->getId()]) || $candidate->getSubjectType() !== SubjectType::Contact
+                || $candidate->getAuthorId() !== $author || $candidate->getVisibility() !== $visibility) {
+                continue;
+            }
+            foreach ($this->crm->affiliations($tenant, SubjectType::Contact, $candidate->getSubjectId()) as $affiliation) {
+                if ($affiliation->getCompanyId() === $company) {
+                    return $candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+}

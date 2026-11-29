@@ -11,6 +11,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
+use function array_keys;
 use function array_map;
 use function array_values;
 
@@ -20,7 +21,8 @@ use const DATE_ATOM;
  * The logged activities' part of the CRM's housekeeping (0.11.0, `activities.enabled`), inside the caller's unit:
  *
  * - a purged or erased record: the activities logged on it are deleted with their subject and attendee rows; the
- *   rows that associate other activities with it, and (a contact) its attendee rows, are deleted;
+ *   rows that associate other activities with it, and (a contact) its attendee rows, are deleted; (0.16.1) a company
+ *   row of a contact's keyed job activity moves to a surviving twin ({@see CompanySourceTwins});
  * - a merged record: its activities, associations and attendee rows follow the survivor (a pair the survivor already
  *   has is deleted);
  * - a contact's GDPR export: the activities logged on it and the meetings it attends;
@@ -36,7 +38,7 @@ final readonly class EngagementHousekeeping
     /**
      * Wires the stores.
      */
-    public function __construct(private EngagementStoreInterface $store, private CrmStoreInterface $crm)
+    public function __construct(private EngagementStoreInterface $store, private CrmStoreInterface $crm, private ?CompanySourceTwins $twins = null)
     {
     }
 
@@ -46,11 +48,14 @@ final readonly class EngagementHousekeeping
     public function forgetRecord(TenantRef $tenant, SubjectType $type, string $id): void
     {
         $own = $this->store->ofPrimary($tenant, $type, $id);
+        // 0.16.1 (audit ZET-L1): a contact's keyed job activities hand their company rows to a surviving twin.
+        $plan = $type === SubjectType::Contact ? $this->twins?->before($tenant, $own) ?? [] : [];
         $this->delete($tenant, $own);
         $ids = [];
         foreach ($own as $engagement) {
             $ids[$engagement->getId()] = true;
         }
+        $this->twins?->after($tenant, $plan, array_map('strval', array_keys($ids)));
         foreach ($this->store->subjectRows($tenant, $type, $id) as $row) {
             if (!isset($ids[$row->getEngagementId()])) {
                 $this->crm->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service

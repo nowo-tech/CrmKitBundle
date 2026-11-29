@@ -1247,7 +1247,11 @@ $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new A
   matching contact with the same source key: a company where an activity with the same key, author and visibility
   already shows (as its primary record or fanned out from another contact) gets no second row, so the company feed
   shows the message once while each contact keeps its own activity. Another author or visibility keeps its own row
-  (each viewer sees what they saw before); `removeBySource()` removes every row of the key.
+  (each viewer sees what they saw before); `removeBySource()` removes every row of the key. The company keeps showing
+  the message for as long as one twin is left: when the activity it shows through is deleted, re-scoped by its author
+  (`edit()` with another visibility) or goes with its contact (purge, erasure), a twin with the same key, author and
+  former visibility, logged on a contact still in the company, shows there instead (same unit, company locked); an
+  activity re-scoped into a visibility a twin already shows with leaves the company and stays on its contact.
 - **Source keys**: 1–128 characters of `[A-Za-z0-9._:-]`. Recommended: `<namespace>:<source hash, 16–32 hex>:<item
   hash, 64 hex>` (SHA-256), so one source (a mailbox) is addressed by its `<namespace>:<source hash>:` prefix.
 - **Idempotency race**: should two writers store the same key on the same record at once (the record lock normally

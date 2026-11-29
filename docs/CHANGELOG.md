@@ -50,7 +50,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   longer adds a company fan-out row when an activity with the same source key, the same author and the same visibility
   already shows on that company (as its primary record, or fanned out from another of its contacts). Both contact
   activities stay; another author or visibility keeps its own row, so what each viewer sees is unchanged; different
-  keys still show separately; `removeBySource()` removes them all. The companies are locked (`FOR UPDATE`, by id)
+  keys still show separately; `removeBySource()` removes them all. When the one activity the company shows the message
+  through is deleted, has its visibility changed by its author, or goes with its contact (purge, erasure), a surviving
+  twin (same key, author and former visibility, logged on a contact still in the company) shows on the company instead,
+  in the same write unit under the company lock (audit ZET-L1); an activity re-scoped into a visibility a twin already
+  shows with leaves the company (its contact keeps it). The companies are locked (`FOR UPDATE`, by id)
   before the check, and the check is a locking read (`PESSIMISTIC_WRITE`, audit ZET-M1), so it sees a twin another
   writer committed while this one waited on the company lock, also on MySQL / MariaDB at their default REPEATABLE
   READ: two concurrent writes for two contacts of one company check and write one after the other (a lock conflict

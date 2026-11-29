@@ -76,13 +76,21 @@ interface EngagementStoreInterface
     public function ofPrimary(TenantRef $tenant, SubjectType $type, string $id): array;
 
     /**
-     * The subject rows of activities, by activity id.
+     * The activities of the tenant with this source key (exact), by id, locked for update (inside a write unit; 0.16.1,
+     * audit ZET-L1): the twins a company fan-out can move to.
+     *
+     * @return list<Engagement>
+     */
+    public function bySourceKey(TenantRef $tenant, string $sourceKey): array;
+
+    /**
+     * The subject rows of activities, by activity id; `$lock` reads them for update (the latest committed rows).
      *
      * @param list<string> $engagementIds
      *
      * @return array<string, list<EngagementSubject>>
      */
-    public function subjectsOf(TenantRef $tenant, array $engagementIds): array;
+    public function subjectsOf(TenantRef $tenant, array $engagementIds, bool $lock = false): array;
 
     /**
      * The subject rows that point at a record.

@@ -323,6 +323,13 @@ concurrent first classification of the same id ends as a stale-row conflict, 409
    company lock), so a twin another writer committed while this unit waited would be missed and the company would show
    the message twice. A company where a twin with the same author and visibility shows gets no second row.
 
+4. **Handing over (0.16.1, audit ZET-L1).** `delete()`, a visibility change in `edit()` and the purge or erasure of a
+   contact (`EngagementHousekeeping::forgetRecord()`) of a keyed activity run in the unit of that write, after the
+   primary record's lock: the companies the activity shows on or may show on (its company rows, its contact's
+   affiliations) are locked `FOR UPDATE` in id order, its company rows are read again with a locking read, and a
+   surviving twin is read with a locking read (`bySourceKey()`) and given the company row. Activities without a source
+   key skip all of it.
+
 Two jobs that log one message on two contacts of one company therefore check and write one after the other: the
 second waits on the company lock, then sees the first one's row. A lock wait answers 409 `CONFLICT_001` with
 `Retry-After` at an HTTP edge; a deadlock is replayed by the write unit. `updateVisibility()` and `removeBySource()` lock
@@ -369,6 +376,8 @@ transaction or entity survives the call (FrankenPHP worker mode, kernel reset fa
 - `tests/Integration/Database/ActivitiesRaceTest.php` (0.16.1, audit ZET-M1): a job on the second connection commits
   the same message for another contact of the company after the first unit's first read and before its company lock;
   the company shows the message once (fails without the locking twin read on MySQL / MariaDB).
+- `tests/Integration/Database/JobActivitiesTest.php` (0.16.1, audit ZET-L1): deleting, re-scoping and erasing the
+  contact of the activity a company shows a keyed message through hands the company row to a surviving twin.
 - `tests/Integration/Database/HostKindsAndWorkerTest.php`: on the single-entity-manager host a stale edit leaves the
   host's manager open and its entity managed; a write inside a host transaction is refused.
 - `tests/Integration/Database/GdprTest.php`: erasure blanks the merge tombstones in the database rows (not only the

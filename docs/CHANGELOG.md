@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[0.14.0] - 2026-11-29](#0140---2026-11-29)
 - [[0.13.0] - 2026-11-28](#0130---2026-11-28)
 - [[0.12.1] - 2026-11-27](#0121---2026-11-27)
 - [[0.12.0] - 2026-11-27](#0120---2026-11-27)
@@ -32,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - [[0.1.0] - 2026-11-19](#010---2026-11-19)
 
 ## [Unreleased]
+
+## [0.14.0] - 2026-11-29
 
 Planned as **0.14.0** (Beacon spec 254 block C-1, tasks T020 and the C part of T022: product catalogue, line items,
 deal amount from line items, MRR / ARR, HubSpot products and line items). No BC break: everything new is behind

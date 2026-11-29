@@ -11,18 +11,24 @@ use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\PlanCounter;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
 use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
+use Nowo\CrmKitBundle\Application\RecordValidator;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Contact;
+use Nowo\CrmKitBundle\Domain\Model\CrmRecord;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\NextAction;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\PartyStage;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\StageChange;
 use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
 use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
+use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
+use function array_keys;
 use function array_map;
+use function array_values;
 use function count;
+use function is_string;
 
 use const DATE_ATOM;
 
@@ -104,15 +110,35 @@ final readonly class PipelineHousekeeping
     }
 
     /**
-     * The quotes sent to a contact's e-mail address and the answers to them (0.16.0, GDPR export).
+     * Every e-mail address of a contact (audit ZEP-L3b): its e-mail and any custom value that is an address, lowercase.
+     *
+     * @return list<string>
+     */
+    private function addresses(?CrmRecord $contact): array
+    {
+        if (!$contact instanceof Contact) {
+            return [];
+        }
+        $keys = [];
+        foreach ([$contact->getEmailKey(), ...array_values($contact->getCustom())] as $value) {
+            $key = is_string($value) ? EmailAddress::lookupKey($value) : null;
+            if ($key !== null && RecordValidator::check($key, 254, 'email') === null) {
+                $keys[$key] = true;
+            }
+        }
+
+        return array_keys($keys);
+    }
+
+    /**
+     * The quotes sent to one of a contact's addresses (as recipient or through a link) and the answers to them (0.16.0,
+     * GDPR export).
      *
      * @return list<array<string, mixed>>
      */
     private function exportQuotes(TenantRef $tenant, string $contactId, QuoteStoreInterface $quotes): array
     {
-        $contact = $this->crm->record(SubjectType::Contact, $tenant, $contactId);
-        $email   = $contact instanceof Contact ? $contact->getEmailKey() : null;
-        $rows    = $quotes->sentTo($tenant, $email === null ? [] : [$email]);
+        $rows    = $quotes->sentTo($tenant, $this->addresses($this->crm->record(SubjectType::Contact, $tenant, $contactId)));
         $answers = $quotes->answers($tenant, array_map(static fn (Quote $q): string => $q->getId(), $rows));
 
         return array_map(static function (Quote $q) use ($answers): array {

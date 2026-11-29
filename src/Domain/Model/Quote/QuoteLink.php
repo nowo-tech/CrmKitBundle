@@ -23,7 +23,7 @@ class QuoteLink
         private string $tenantId,
         private string $quoteId,
         private string $tokenHash,
-        private string $email,
+        private ?string $email,
         private DateTimeImmutable $expiresAt,
         private DateTimeImmutable $createdAt,
     ) {
@@ -53,8 +53,8 @@ class QuoteLink
         return $this->tokenHash;
     }
 
-    /** The address the link was sent to. */
-    public function getEmail(): string
+    /** The address the link was sent to (null once redacted). */
+    public function getEmail(): ?string
     {
         return $this->email;
     }

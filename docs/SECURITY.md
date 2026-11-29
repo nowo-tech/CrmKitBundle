@@ -343,8 +343,15 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   revision sent or another quote of the deal accepted.
 - **One answer for every refusal.** Unknown, malformed, expired, used, retired, answered, superseded, trashed or hidden
   deal, CRM switched off for the tenant: the same 404 page, no detail, no enumeration of numbers.
-- **Rate limit.** `quotes.link_rate_limit` requests per client (a hash of its IP) and 15 minutes, counted before the
-  token is looked at (429 with `Retry-After`); the windows are forgotten by the daily purge.
+- **Rate limit.** `quotes.link_rate_limit` requests per client (a hash of its IP; IPv6 by its /64) and 15 minutes,
+  counted before the token is looked at (429 with the rest of the window as `Retry-After`); the windows are forgotten
+  by the daily purge. `framework.trusted_proxies` is required behind a proxy or CDN. A lock conflict answers 409
+  `CONFLICT_001` with `Retry-After` and the public headers.
+- **Link origin.** `quotes.public_base_url`, else the router's context: set `framework.trusted_hosts` so a spoofed
+  `Host` cannot put the token on a foreign origin.
+- **Addresses after the retention period.** The purge blanks `crm_quote.sent_to` and the links' e-mails with the
+  answers' personal fields; `redactAnswer()` blanks the answer and the links' e-mails (the recipient stays as contract
+  evidence until the period ends).
 - **The page.** Standalone, no script, no inline style, `_stateless` routes and no session cookie; the forms carry a
   stateless CSRF token (`quotes.answer_csrf_token_id`, the host's same-origin token manager) on top of the URL's secret; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; style-src

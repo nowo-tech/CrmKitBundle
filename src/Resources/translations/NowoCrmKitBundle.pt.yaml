@@ -1156,6 +1156,7 @@ quote:
         agree: "Aceito este orçamento e as suas condições."
         reason: "Motivo (opcional)"
     public:
+        conflict: "Alguém está a trabalhar neste orçamento neste momento. Tente de novo dentro de instantes."
         title: "Orçamento"
         pdf: "Descarregar o PDF"
         accept_title: "Aceitar"

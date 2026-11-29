@@ -12,12 +12,16 @@ use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Exception\RateLimitedException;
 use Nowo\CrmKitBundle\Domain\TranslationDomain;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\QuoteAnswerType;
+use Nowo\TransactionDoctrine\ConflictCode;
+use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
+use Nowo\TransactionDoctrine\WriteUnit\LockConflictExceptionInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use Throwable;
 use Twig\Environment;
 
 use function is_string;
@@ -56,6 +60,7 @@ final readonly class QuoteLinkController
         private TranslatorInterface $translator,
         private string $csrfTokenId = 'submit',
         private bool $csp = true,
+        private ConflictResponsePolicy $policy = new ConflictResponsePolicy(),
     ) {
     }
 
@@ -89,6 +94,8 @@ final readonly class QuoteLinkController
             return $this->gone($locale);
         } catch (RateLimitedException $e) {
             return $this->limited($e, $locale);
+        } catch (Throwable $e) {
+            return $this->conflict($e, $locale);
         }
     }
 
@@ -115,6 +122,8 @@ final readonly class QuoteLinkController
             return $this->gone($locale);
         } catch (RateLimitedException $e) {
             return $this->limited($e, $locale);
+        } catch (Throwable $e) {
+            return $this->conflict($e, $locale);
         }
     }
 
@@ -141,6 +150,32 @@ final readonly class QuoteLinkController
 
             return false;
         }
+    }
+
+    /**
+     * A lock conflict of a write unit (the answer, the rate-limit window; audit ZEP-L1): 409 with `CONFLICT_001` and
+     * `Retry-After` (or `CONFLICT_002` when the failing unit's commit is unknown), the public headers and the page
+     * asking to try again; anything else is rethrown.
+     *
+     * @throws Throwable
+     */
+    private function conflict(Throwable $error, string $locale): Response
+    {
+        for ($e = $error; $e instanceof Throwable; $e = $e->getPrevious()) {
+            if ($e instanceof LockConflictExceptionInterface) {
+                // The rate window's own unit committed earlier in this request; it is not part of the answer, so the
+                // code is the failing unit's (CONFLICT_001 unless that unit's commit is unknown).
+                $code     = ConflictCode::forFailure($error);
+                $response = $this->page('@NowoCrmKit/quote/public_gone.html.twig', ['locale' => $locale, 'conflict' => true], $this->policy->status);
+                foreach ($this->policy->headersFor($code) as $name => $value) {
+                    $response->headers->set($name, $value); // @igor-ignore - a response made for this request; nothing shared
+                }
+
+                return $response;
+            }
+        }
+
+        throw $error;
     }
 
     /**

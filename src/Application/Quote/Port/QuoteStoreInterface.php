@@ -78,10 +78,10 @@ interface QuoteStoreInterface
     public function numberTaken(TenantRef $tenant, string $number): bool;
 
     /**
-     * Counts one answer-link request of a client (a hash of its IP) in the bundle's pseudo-tenant window; false once
-     * `$limit` were counted in the window of `$interval` seconds.
+     * Counts one answer-link request of a client (a hash of its IP) in the bundle's pseudo-tenant window; null when
+     * allowed, else the seconds until its window ends (`$limit` were counted in the window of `$interval` seconds).
      */
-    public function takeLinkAttempt(string $clientKey, DateTimeImmutable $now, int $limit, int $interval): bool;
+    public function takeLinkAttempt(string $clientKey, DateTimeImmutable $now, int $limit, int $interval): ?int;
 
     /** Forgets every answer-link window (the daily sweep); how many rows. */
     public function clearLinkAttempts(): int;
@@ -99,7 +99,8 @@ interface QuoteStoreInterface
     public function tenantsToExpire(DateImmutable $today, int $limit): array;
 
     /**
-     * The revisions sent to one of the addresses (lowercase keys), oldest first, at most 1000 (GDPR export).
+     * The revisions sent to one of the addresses (lowercase keys) as `sent_to` or as the e-mail of one of their links,
+     * oldest first, at most 1000 (GDPR export).
      *
      * @param list<string> $emailKeys
      *
@@ -108,14 +109,23 @@ interface QuoteStoreInterface
     public function sentTo(TenantRef $tenant, array $emailKeys): array;
 
     /**
-     * The tenants with an unredacted answer given before `$before` (at most `$limit`).
+     * The tenants holding a recipient address on a quote, in id order after `$after` (keyset), at most `$limit`.
      *
      * @return list<string>
      */
-    public function tenantsWithAnswersBefore(DateTimeImmutable $before, int $limit): array;
+    public function tenantsToRedact(?string $after, int $limit): array;
 
     /** Redacts the tenant's unredacted answers given before `$before`; how many. */
     public function redactAnswersBefore(TenantRef $tenant, DateTimeImmutable $before, DateTimeImmutable $now): int;
+
+    /**
+     * Blanks the recipient addresses of the tenant's quotes sent before `$before` (`crm_quote.sent_to` and the links'
+     * e-mails); how many rows.
+     */
+    public function redactRecipientsBefore(TenantRef $tenant, DateTimeImmutable $before): int;
+
+    /** Blanks the e-mails of a quote's links; how many. */
+    public function redactLinks(TenantRef $tenant, string $quoteId): int;
 
     /** Deletes a deal's quotes with their lines, documents, links and answers (the deal is purged); how many rows. */
     public function deleteDealRows(TenantRef $tenant, string $dealId): int;

@@ -32,6 +32,7 @@
         <field name="answeredAt" column="answered_at" type="nowo_crm_utc_datetime" nullable="true"/>
         <field name="documentHash" column="document_hash" type="string" length="64" nullable="true"/>
         <field name="locale" column="locale" type="string" length="5" nullable="true"/>
+        <field name="customerName" column="customer_name" type="string" length="200" nullable="true"/>
         <field name="version" column="version" type="integer" version="true"/>
         <field name="createdAt" column="created_at" type="nowo_crm_utc_datetime"/>
         <field name="updatedAt" column="updated_at" type="nowo_crm_utc_datetime_micro"/>

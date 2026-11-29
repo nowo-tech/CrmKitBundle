@@ -736,6 +736,7 @@ nowo_crm_kit:
         answer_evidence_retention_days: 1825
         lost_reason: price
         public_path: /quote
+        public_base_url: null     # origin of the e-mailed links, e.g. https://crm.example.com
         document_renderer: null   # service id; null = ReportKit's closed PDF runner when installed
         brand_provider: null      # service id; null = ReportKit's brand resolver when installed, else neutral
         mail_sender: null         # service id; null = MailKit's sender on Symfony Mailer when installed
@@ -761,6 +762,7 @@ nowo_crm_kit:
 | `quotes.link_rate_limit` | `30` | Requests of the public page per client IP and 15 minutes (1–1000) |
 | `quotes.lost_reason` | `price` | Lost reason (a `pipeline.lost_reasons` key) of a deal whose quote is rejected; null = the first configured |
 | `quotes.public_path` | `/quote` | Path of the public answer page |
+| `quotes.public_base_url` | `null` | Origin of the e-mailed answer links (`https://crm.example.com`); null = the router's context (`trusted_hosts`, `router.default_uri` for console / Messenger) |
 | `quotes.document_renderer` | `null` | Host `CrmDocumentRendererInterface` |
 | `quotes.brand_provider` | `null` | Host `CrmBrandProviderInterface` (a brand per organisation; the logo as a `data:` URI) |
 | `quotes.mail_sender` | `null` | Host `CrmMailSenderInterface` |

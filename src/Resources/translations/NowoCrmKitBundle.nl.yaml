@@ -1156,6 +1156,7 @@ quote:
         agree: "Ik accepteer deze offerte en de voorwaarden."
         reason: "Reden (optioneel)"
     public:
+        conflict: "Iemand werkt op dit moment aan deze offerte. Probeer het zo meteen opnieuw."
         title: "Offerte"
         pdf: "PDF downloaden"
         accept_title: "Accepteren"

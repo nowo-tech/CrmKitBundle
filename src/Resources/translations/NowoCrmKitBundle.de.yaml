@@ -1156,6 +1156,7 @@ quote:
         agree: "Ich nehme dieses Angebot und seine Bedingungen an."
         reason: "Grund (optional)"
     public:
+        conflict: "Gerade arbeitet jemand an diesem Angebot. Versuchen Sie es gleich noch einmal."
         title: "Angebot"
         pdf: "PDF herunterladen"
         accept_title: "Annehmen"

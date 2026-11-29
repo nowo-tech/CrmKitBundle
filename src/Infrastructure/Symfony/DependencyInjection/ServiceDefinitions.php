@@ -893,7 +893,7 @@ final class ServiceDefinitions
         $s->set(QuoteSupport::class)->args([service(PipelineSupport::class), service(CatalogStoreInterface::class), service(QuoteStoreInterface::class), service(CrmQuoteSettingsProviderInterface::class), param($p . 'quotes.validity_days'), param($p . 'quotes.default_terms'), param($p . 'quotes.number_format'), param($p . 'quotes.link_ttl_days'), param($p . 'quotes.lost_reason')]);
         $s->set(NeutralCrmBrandProvider::class);
         $s->alias(CrmBrandProviderInterface::class, NeutralCrmBrandProvider::class);
-        $s->set(OwnLinkSignatureProvider::class)->args([service('router')]);
+        $s->set(OwnLinkSignatureProvider::class)->args([service('router'), param($p . 'quotes.public_base_url')]);
         $s->alias(CrmSignatureProviderInterface::class, OwnLinkSignatureProvider::class);
         $s->set(TranslatorQuoteMailTexts::class)->args([service('translator')]);
         $s->alias(QuoteMailTextsInterface::class, TranslatorQuoteMailTexts::class);

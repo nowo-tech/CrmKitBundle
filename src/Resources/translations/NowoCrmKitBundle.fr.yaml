@@ -1156,6 +1156,7 @@ quote:
         agree: "J'accepte ce devis et ses conditions."
         reason: "Motif (facultatif)"
     public:
+        conflict: "Quelqu'un travaille sur ce devis en ce moment. Réessayez dans un instant."
         title: "Devis"
         pdf: "Télécharger le PDF"
         accept_title: "Accepter"

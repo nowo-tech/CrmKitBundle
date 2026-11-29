@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Domain\Service;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Nowo\CrmKitBundle\Domain\Value\QuoteNumber;
 
 use function array_keys;
 use function max;
@@ -86,6 +87,10 @@ final readonly class CrmQuoteNumberFormatValidator
         if ($length > self::MAX) {
             $violations['error.number_format_too_long'] = true;
         }
+        if ($violations === [] && !QuoteNumber::isValid(self::render($format, new DateTimeImmutable('2026-01-01 00:00:00', new DateTimeZone('UTC')), 1))) {
+            // Audit ZEP-L2: a format is valid only when the kit can render it into a quote number.
+            $violations['error.number_format_token'] = true;
+        }
 
         return array_keys($violations);
     }
@@ -110,7 +115,7 @@ final readonly class CrmQuoteNumberFormatValidator
     {
         $utc = $at->setTimezone(new DateTimeZone('UTC'));
 
-        return (string) preg_replace_callback('/\{(YYYY|YY|MM|NUM(?::([0-9]{1,2}))?)\}/', static fn (array $m): string => match ($m[1]) {
+        return (string) preg_replace_callback('/\{(YYYY|YY|MM|NUM(?::([0-9]{1,3}))?)\}/', static fn (array $m): string => match ($m[1]) {
             'YYYY'  => $utc->format('Y'),
             'YY'    => $utc->format('y'),
             'MM'    => $utc->format('m'),

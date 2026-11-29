@@ -464,6 +464,9 @@ final class ConfigurationTree
         $quotes->scalarNode('public_path')->defaultValue('/quote')->info('Path of the public answer page (the host imports the nowo_crm_kit_public routes outside the CRM\'s access control).')
             ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('#\A(/[a-z0-9-]+)+\z#D', $v) !== 1)->thenInvalid('quotes.public_path is a path of lowercase segments, e.g. /quote; got %s.')->end()
         ->end();
+        $quotes->scalarNode('public_base_url')->defaultNull()->info('Base URL of the e-mailed answer links (e.g. https://crm.example.com); null = the router\'s context (set framework.trusted_hosts, and router.default_uri for console or Messenger sends).')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || preg_match('#\Ahttps?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?\z#D', $v) !== 1))->thenInvalid('quotes.public_base_url is an http(s) URL without query or fragment, or null; got %s.')->end()
+        ->end();
         $quotes->scalarNode('document_renderer')->defaultNull()->info('Service id of a host CrmDocumentRendererInterface; null = ReportKit\'s closed PDF runner when installed, else sending is unavailable.')->end();
         $quotes->scalarNode('brand_provider')->defaultNull()->info('Service id of a host CrmBrandProviderInterface (a brand per organisation); null = ReportKit\'s brand resolver when installed, else the neutral brand.')->end();
         $quotes->scalarNode('mail_sender')->defaultNull()->info('Service id of a host CrmMailSenderInterface; null = MailKit\'s mailer when installed (Symfony Mailer), else sending is unavailable.')->end();

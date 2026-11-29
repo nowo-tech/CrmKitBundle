@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Application\Quote;
 
 use DateInterval;
+use DateTimeImmutable;
 use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
 use Nowo\CrmKitBundle\Application\Shared\TransactionRunnerInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmAuditSinkInterface;
@@ -14,11 +15,14 @@ use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Psr\Clock\ClockInterface;
 
+use function count;
+
 /**
  * The daily quote sweep of `nowo:crm-kit:purge` (0.16.0): writes `expired` on the sent revisions past their validity
  * date, tenant by tenant (one unit each; at most {@see self::TENANTS} tenants per run), forgets the public link's rate
- * windows and, with `quotes.answer_evidence_retention_days`, redacts the personal fields of the answers older than
- * that (audit `crm.quote.answer_redacted` per tenant, a count). Stateless.
+ * windows and, with `quotes.answer_evidence_retention_days` (or the tenant's own), redacts the personal fields of
+ * the answers older than that and blanks the recipient addresses of the quotes sent before it (audit
+ * `crm.quote.answer_redacted` per tenant, counts). Stateless.
  */
 final readonly class QuoteHousekeeping
 {
@@ -46,24 +50,42 @@ final readonly class QuoteHousekeeping
      */
     public function redact(?TenantRef $only = null): int
     {
-        $now     = $this->clock->now();
-        $tenants = $only instanceof TenantRef ? [$only->value] : $this->runner->read(fn (): array => $this->store->tenantsWithAnswersBefore($now, self::TENANTS)); // @igor-ignore - the runner calls this closure at once and keeps nothing
-        $total   = 0;
-        foreach ($tenants as $tenant) {
-            $ref  = new TenantRef($tenant);
-            $days = $this->settings->evidenceRetentionDaysFor($ref) ?? $this->retentionDays;
-            if ($days === null) {
-                continue;
-            }
-            $before = $now->sub(new DateInterval('P' . $days . 'D'));
-            $count  = $this->runner->write(fn (): int => $this->store->redactAnswersBefore($ref, $before, $now)); // @igor-ignore - the runner calls this closure at once and keeps nothing
-            if ($count > 0) {
-                $this->audit->record(new AuditEntry($ref, null, 'crm.quote.answer_redacted', null, null, ['count' => $count], $now));
-            }
-            $total += $count;
+        $now   = $this->clock->now();
+        $total = 0;
+        if ($only instanceof TenantRef) {
+            return $this->redactTenant($only, $now);
         }
+        // Audit ZEP-L3c: every tenant holding an address, page after page (keyset), not the first page only.
+        $after = null;
+        do {
+            $page = $this->runner->read(fn (): array => $this->store->tenantsToRedact($after, self::TENANTS)); // @igor-ignore - the runner calls this closure at once and keeps nothing
+            foreach ($page as $tenant) {
+                $total += $this->redactTenant(new TenantRef($tenant), $now);
+                $after = $tenant;
+            }
+        } while (count($page) === self::TENANTS);
 
         return $total;
+    }
+
+    /**
+     * One tenant's redaction: the answers given before its retention period and, as the evidence's period is over, the
+     * recipient addresses of the quotes sent before it (`crm_quote.sent_to`, the links' e-mails); the answers redacted.
+     */
+    private function redactTenant(TenantRef $tenant, DateTimeImmutable $now): int
+    {
+        $days = $this->settings->evidenceRetentionDaysFor($tenant) ?? $this->retentionDays;
+        if ($days === null) {
+            return 0;
+        }
+        $before = $now->sub(new DateInterval('P' . $days . 'D'));
+        /** @var array{0: int, 1: int} $counts */
+        $counts = $this->runner->write(fn (): array => [$this->store->redactAnswersBefore($tenant, $before, $now), $this->store->redactRecipientsBefore($tenant, $before)]); // @igor-ignore - the runner calls this closure at once and keeps nothing
+        if ($counts[0] + $counts[1] > 0) {
+            $this->audit->record(new AuditEntry($tenant, null, 'crm.quote.answer_redacted', null, null, ['count' => $counts[0], 'recipients' => $counts[1]], $now));
+        }
+
+        return $counts[0];
     }
 
     /**

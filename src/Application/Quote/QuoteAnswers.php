@@ -40,9 +40,12 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Psr\Clock\ClockInterface;
 
 use function array_filter;
+use function bin2hex;
 use function filter_var;
 use function hash;
 use function in_array;
+use function inet_pton;
+use function is_string;
 use function max;
 use function mb_substr;
 use function preg_match;
@@ -50,6 +53,7 @@ use function preg_replace;
 use function substr;
 use function trim;
 
+use const FILTER_FLAG_IPV6;
 use const FILTER_VALIDATE_IP;
 
 /**
@@ -213,7 +217,7 @@ final readonly class QuoteAnswers
     private function enter(string $token, string $ip): array
     {
         $now    = $this->clock->now();
-        $client = substr(hash('sha256', $ip), 0, 24);
+        $client = substr(hash('sha256', self::clientOf($ip)), 0, 24);
         $wait   = $this->throttle->take($client, $now);
         if ($wait !== null) {
             throw new RateLimitedException($wait);
@@ -229,6 +233,17 @@ final readonly class QuoteAnswers
         $support = $this->quotes->as(new JobCaller(new TenantRef($link->getTenantId()), ActivityActor::system(new SystemActor(self::ACTOR, 'Quote link'))));
 
         return [$support, $support->pipeline->support->access->job(), $hash];
+    }
+
+    /**
+     * The rate-limit identity of a client (audit ZEP-I1): an IPv4 address as is, an IPv6 address by its /64 (one
+     * customer network rotates addresses inside it), anything else as given.
+     */
+    public static function clientOf(string $ip): string
+    {
+        $packed = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? inet_pton($ip) : false;
+
+        return is_string($packed) ? bin2hex(substr($packed, 0, 8)) . '::/64' : $ip;
     }
 
     /**

@@ -1371,8 +1371,8 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
   404. Recipient and answer evidence only with `edit` on the deal.
 - **Public link.** Route loader `nowo_crm_kit_public` (the host imports it outside the CRM's access control):
   `GET|POST /quote/{token}` (`nowo_crm_kit_quote_answer`), `GET /quote/{token}/pdf` (`nowo_crm_kit_quote_answer_pdf`).
-  One 404 for every refusal; rate limit per IP; no-store, no-referrer, noindex, strict CSP; no session and no CSRF
-  token (the link's 256-bit token in the URL is the request's secret).
+  One 404 for every refusal; rate limit per IP; no-store, no-referrer, noindex, strict CSP; no session; the forms carry
+  a stateless CSRF token on top of the link's 256-bit secret (§30.1).
 - **API** (`since` 0.16.0): `quotes.list` (deal), `quote.get`, `quote.create`, `quote.update` (base version),
   `quote.revise`, `quote.send` (grant edit level + amounts tick, and the person's `quotes_send`), `quote.delete` (draft;
   destructive tick). Codes `CRM_011` (quote locked, 409), `CRM_012` (sending unavailable, 503); no lines, a past
@@ -1427,7 +1427,20 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
   `crm.quote.answer_redacted`. `QuoteService::redactAnswer(string $quoteId)` (`manage` + `edit` on the deal) does it
   for one quote (an accepted erasure request). `QuoteAnswerView::$typedName`, `$email`, `$ip`, `$userAgent` are
   nullable and `$redactedAt` tells when. Columns of `crm_quote_answer`: `typed_name`, `email`, `ip`, `user_agent`
-  nullable, plus `redacted_at`.
+  nullable, plus `redacted_at`. **(audit ZEP-L3)** `redactAnswer()` also blanks the e-mails of the quote's links
+  (`crm_quote_link.email`, now nullable); the revision's `crm_quote.sent_to` stays during the retention period as
+  contract evidence. When the period ends, the purge also blanks `crm_quote.sent_to` of the quotes sent before it and
+  the e-mails of their links (audit detail `recipients`). The sweep pages through every tenant holding an address
+  (keyset). A contact's export lists the quotes whose `sent_to` **or** any link e-mail is one of the contact's
+  addresses (its e-mail and any custom value that is an address).
+- **Audit ZEP fixes.** A lock conflict on the public routes (the answer's unit, the kit's rate window) answers 409
+  `CONFLICT_001` + `Retry-After` (or `CONFLICT_002`) with the public headers, never the host's 500. The client key of
+  the rate limit is the IP (IPv6 by its /64; the host must set `framework.trusted_proxies` behind a proxy or CDN), and
+  `Retry-After` is the rest of the window. `quotes.public_base_url` (optional, e.g. `https://crm.example.com`) is the
+  origin of the e-mailed links; without it the router's context is used (`framework.trusted_hosts`, and
+  `router.default_uri` for console / Messenger sends). `crm_quote.customer_name` keeps the customer's name of the send
+  and the public page shows it. A number taken by a racing first send of another series answers 409
+  `crm_quote_number_taken`. The format validator renders a sample number: what it accepts, the kit can number.
 - **Rate limiter.** `quotes.link_rate_limiter` (service id of a Symfony `RateLimiterFactoryInterface`, e.g. a host's
   `limiter.quote_link` on a shared `cache.rate_limiter` pool; keyed by a hash of the client IP); null = the kit's own
   window in `crm_counter` (`quotes.link_rate_limit` per 15 minutes). Refused: 429 with `Retry-After`.

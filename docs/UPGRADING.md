@@ -52,7 +52,7 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, PRIMARY KEY (tenant_id, resource, series_key, period_key));
      CREATE TABLE nowo_crm_quote_link (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
         `utf8mb4_0900_bin`, quote_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, token_hash
-        VARCHAR(64) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, email VARCHAR(254) NOT NULL, expires_at
+        VARCHAR(64) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, email VARCHAR(254) DEFAULT NULL, expires_at
         DATETIME NOT NULL, used_at DATETIME DEFAULT NULL, created_at DATETIME NOT NULL, id VARCHAR(36) CHARACTER SET
         utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_quote_link_quote (tenant_id, quote_id), UNIQUE INDEX
         nowo_crm_quote_link_token (token_hash), PRIMARY KEY (id));
@@ -81,10 +81,11 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         terms LONGTEXT DEFAULT NULL, net_minor BIGINT NOT NULL, tax_minor BIGINT NOT NULL, gross_minor BIGINT NOT NULL,
         line_count INT NOT NULL, sent_to VARCHAR(254) DEFAULT NULL, sent_at DATETIME DEFAULT NULL, answered_at DATETIME
         DEFAULT NULL, document_hash VARCHAR(64) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, locale
-        VARCHAR(5) DEFAULT NULL, version INT DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT
-        NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_quote_deal
-        (tenant_id, deal_id, created_at), INDEX nowo_crm_quote_status (tenant_id, status, valid_until), UNIQUE INDEX
-        nowo_crm_quote_number (tenant_id, number, revision), PRIMARY KEY (id));
+        VARCHAR(5) DEFAULT NULL, customer_name VARCHAR(200) DEFAULT NULL, version INT DEFAULT 1 NOT NULL, created_at
+        DATETIME NOT NULL, updated_at DATETIME(6) NOT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE
+        `utf8mb4_0900_bin`, INDEX nowo_crm_quote_deal (tenant_id, deal_id, created_at), INDEX nowo_crm_quote_status
+        (tenant_id, status, valid_until), UNIQUE INDEX nowo_crm_quote_number (tenant_id, number, revision), PRIMARY KEY
+        (id));
      CREATE TABLE nowo_crm_quote_document (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
         `utf8mb4_0900_bin`, sha256 VARCHAR(64) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, content LONGTEXT
         NOT NULL, byte_size INT NOT NULL, created_at DATETIME NOT NULL, quote_id VARCHAR(36) CHARACTER SET utf8mb4 NOT
@@ -95,7 +96,7 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         NOT NULL, series_key VARCHAR(32) NOT NULL, period_key VARCHAR(64) NOT NULL, PRIMARY KEY (tenant_id, resource,
         series_key, period_key));
      CREATE TABLE nowo_crm_quote_link (tenant_id VARCHAR(128) NOT NULL, quote_id VARCHAR(36) NOT NULL, token_hash
-        VARCHAR(64) NOT NULL, email VARCHAR(254) NOT NULL, expires_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, used_at
+        VARCHAR(64) NOT NULL, email VARCHAR(254) DEFAULT NULL, expires_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, used_at
         TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, id VARCHAR(36)
         NOT NULL, PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_link_quote ON nowo_crm_quote_link (tenant_id, quote_id);
@@ -119,9 +120,9 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         NOT NULL, valid_until DATE NOT NULL, terms TEXT DEFAULT NULL, net_minor BIGINT NOT NULL, tax_minor BIGINT NOT
         NULL, gross_minor BIGINT NOT NULL, line_count INT NOT NULL, sent_to VARCHAR(254) DEFAULT NULL, sent_at
         TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, answered_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
-        document_hash VARCHAR(64) DEFAULT NULL, locale VARCHAR(5) DEFAULT NULL, version INT DEFAULT 1 NOT NULL, created_at
-        TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, id VARCHAR(36) NOT
-        NULL, PRIMARY KEY (id));
+        document_hash VARCHAR(64) DEFAULT NULL, locale VARCHAR(5) DEFAULT NULL, customer_name VARCHAR(200) DEFAULT NULL,
+        version INT DEFAULT 1 NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, updated_at TIMESTAMP(6)
+        WITHOUT TIME ZONE NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_deal ON nowo_crm_quote (tenant_id, deal_id, created_at);
      CREATE INDEX nowo_crm_quote_status ON nowo_crm_quote (tenant_id, status, valid_until);
      CREATE UNIQUE INDEX nowo_crm_quote_number ON nowo_crm_quote (tenant_id, number, revision);
@@ -133,8 +134,8 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         NOT NULL, series_key VARCHAR(32) NOT NULL, period_key VARCHAR(64) NOT NULL, PRIMARY KEY (tenant_id, resource,
         series_key, period_key));
      CREATE TABLE nowo_crm_quote_link (tenant_id VARCHAR(128) NOT NULL, quote_id VARCHAR(36) NOT NULL, token_hash
-        VARCHAR(64) NOT NULL, email VARCHAR(254) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL,
-        created_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+        VARCHAR(64) NOT NULL, email VARCHAR(254) DEFAULT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT
+        NULL, created_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_link_quote ON nowo_crm_quote_link (tenant_id, quote_id);
      CREATE UNIQUE INDEX nowo_crm_quote_link_token ON nowo_crm_quote_link (token_hash);
      CREATE TABLE nowo_crm_quote_line (tenant_id VARCHAR(128) NOT NULL, quote_id VARCHAR(36) NOT NULL, position INTEGER
@@ -157,8 +158,8 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         VARCHAR(3) NOT NULL, valid_until DATE NOT NULL, terms CLOB DEFAULT NULL, net_minor BIGINT NOT NULL, tax_minor
         BIGINT NOT NULL, gross_minor BIGINT NOT NULL, line_count INTEGER NOT NULL, sent_to VARCHAR(254) DEFAULT NULL,
         sent_at DATETIME DEFAULT NULL, answered_at DATETIME DEFAULT NULL, document_hash VARCHAR(64) DEFAULT NULL, locale
-        VARCHAR(5) DEFAULT NULL, version INTEGER DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT
-        NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+        VARCHAR(5) DEFAULT NULL, customer_name VARCHAR(200) DEFAULT NULL, version INTEGER DEFAULT 1 NOT NULL, created_at
+        DATETIME NOT NULL, updated_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_deal ON nowo_crm_quote (tenant_id, deal_id, created_at);
      CREATE INDEX nowo_crm_quote_status ON nowo_crm_quote (tenant_id, status, valid_until);
      CREATE UNIQUE INDEX nowo_crm_quote_number ON nowo_crm_quote (tenant_id, number, revision);
@@ -172,7 +173,9 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
    and allow anonymous access to that path in `security.access_control` (a stateless firewall is fine). The routes
    are `nowo_crm_kit_quote_answer` and `nowo_crm_kit_quote_answer_pdf`, both `_stateless`. List the answer forms' CSRF
    token id (`quotes.answer_csrf_token_id`, default `submit`) in `framework.csrf_protection.stateless_token_ids` so the
-   page never opens a session. Leave `quotes.public_csp: true` (the kit's strict CSP) or set it to `false` and let your
+   page never opens a session. Behind a proxy or CDN set `framework.trusted_proxies` (the rate limit is per client IP).
+   Set `quotes.public_base_url` (or `framework.trusted_hosts` and `router.default_uri`) so the e-mailed links use your
+   public origin, also from the console and Messenger. Leave `quotes.public_csp: true` (the kit's strict CSP) or set it to `false` and let your
    own header be the only one.
 3. **Numbering.** One series `default` with `quotes.number_format` (default `Q{NUM:6}`), or a catalogue of series per
    organisation from a host `CrmQuoteSettingsProviderInterface` (`quotes.settings_provider`). Formats use `{YYYY}`,

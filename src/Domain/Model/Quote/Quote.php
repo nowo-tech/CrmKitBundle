@@ -29,6 +29,8 @@ class Quote
 
     private ?string $locale = null;
 
+    private ?string $customerName = null;
+
     private int $version = 1;
 
     private DateTimeImmutable $updatedAt;
@@ -201,6 +203,12 @@ class Quote
         $this->updatedAt   = $now;
     }
 
+    /** The customer's name as it was when sent (audit ZEP-I3), or null. */
+    public function getCustomerName(): ?string
+    {
+        return $this->customerName;
+    }
+
     /** The locale it was sent in, or null. */
     public function getLocale(): ?string
     {
@@ -279,11 +287,12 @@ class Quote
     }
 
     /**
-     * Sends the numbered draft: the recipient, the hash of the PDF sent and the locale of its texts.
+     * Sends the numbered draft: the recipient, the hash of the PDF sent, the locale of its texts and the customer's name
+     * shown on it.
      *
      * @throws LogicException not a draft
      */
-    public function send(string $sentTo, string $documentHash, string $locale, DateTimeImmutable $now): void
+    public function send(string $sentTo, string $documentHash, string $locale, DateTimeImmutable $now, ?string $customerName = null): void
     {
         $this->draft();
         if ($this->number === null) {
@@ -294,6 +303,7 @@ class Quote
         $this->sentAt       = $now;
         $this->documentHash = $documentHash;
         $this->locale       = $locale;
+        $this->customerName = $customerName;
         $this->updatedAt    = $now;
     }
 

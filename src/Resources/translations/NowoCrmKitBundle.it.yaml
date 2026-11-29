@@ -1156,6 +1156,7 @@ quote:
         agree: "Accetto questo preventivo e le sue condizioni."
         reason: "Motivo (facoltativo)"
     public:
+        conflict: "Qualcuno sta lavorando ora su questo preventivo. Riprova tra un momento."
         title: "Preventivo"
         pdf: "Scarica il PDF"
         accept_title: "Accetta"

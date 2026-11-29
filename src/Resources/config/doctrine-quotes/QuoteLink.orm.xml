@@ -13,7 +13,7 @@
         <field name="tenantId" column="tenant_id" type="string" length="128"/>
         <field name="quoteId" column="quote_id" type="string" length="36"/>
         <field name="tokenHash" column="token_hash" type="string" length="64"/>
-        <field name="email" column="email" type="string" length="254"/>
+        <field name="email" column="email" type="string" length="254" nullable="true"/>
         <field name="expiresAt" column="expires_at" type="nowo_crm_utc_datetime"/>
         <field name="usedAt" column="used_at" type="nowo_crm_utc_datetime" nullable="true"/>
         <field name="createdAt" column="created_at" type="nowo_crm_utc_datetime"/>

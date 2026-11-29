@@ -1504,6 +1504,17 @@ security:
         - { path: ^/quote/, roles: PUBLIC_ACCESS }
 ```
 
+### Behind a proxy, links and old browsers
+
+- **Proxies.** The public page's rate limit counts per client IP (IPv6 per /64). Behind a reverse proxy or CDN set
+  `framework.trusted_proxies` (and `trusted_headers`), or every customer shares one window.
+- **Link origin.** Set `quotes.public_base_url` (e.g. `https://crm.example.com`) so the e-mailed link never depends on
+  the request's `Host`; otherwise set `framework.trusted_hosts`, and `framework.router.default_uri` for quotes sent from
+  the console or a Messenger worker (else the link reads `http://localhost`).
+- **Old browsers.** The stateless CSRF check relies on `Sec-Fetch-Site` (all current browsers send it). The page sends
+  `Referrer-Policy: no-referrer`, so a browser without `Sec-Fetch-Site` sends neither a usable `Origin` nor a `Referer`:
+  its answer is refused (422) and the customer answers from a current browser or replies by e-mail.
+
 ### A brand per organisation
 
 ```php

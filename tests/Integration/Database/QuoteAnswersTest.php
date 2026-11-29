@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 use Nowo\CrmKitBundle\Application\Pipeline\DealReader;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelReader;
+use Nowo\CrmKitBundle\Application\Quote\QuoteAnswers;
 use Nowo\CrmKitBundle\Application\Quote\QuoteHousekeeping;
 use Nowo\CrmKitBundle\Application\Quote\QuoteInput;
 use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
@@ -155,6 +156,15 @@ final class QuoteAnswersTest extends QuotesTestCase
         $this->ctx()->races['QuoteAnswer'] = 1;
         $this->expectThrows(NotAvailableException::class, fn (): bool => $this->answers()->answer($token, QuoteDecision::Accepted, 'Bea', null, true, '10.0.0.9', 'UA'));
         $this->ctx()->races = [];
+        // A lock conflict in the answer's unit: 409 with Retry-After and the public headers, never the host's 500.
+        $page                                  = $this->client->request('GET', '/quote/' . $token);
+        $this->ctx()->races['QuoteAnswerLock'] = 99;
+        $this->client->submit($page->filter('form[name="crm_quote_accept"]')->form(), ['crm_quote_accept[typed_name]' => 'Bea', 'crm_quote_accept[agree]' => '1']);
+        $this->ctx()->races = [];
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+        self::assertNotNull($this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('no-store, private', $this->client->getResponse()->headers->get('Cache-Control'));
+        self::assertStringContainsString('Try again in a moment', (string) $this->client->getResponse()->getContent());
         // Expired: past the validity date.
         $this->clock()->modify('+31 days');
         $this->expectThrows(NotAvailableException::class, fn (): array => $this->answers()->open($token, '10.0.0.9'));
@@ -175,6 +185,20 @@ final class QuoteAnswersTest extends QuotesTestCase
             self::assertSame(900, $e->retryAfter);
         }
         self::assertSame('Q000001', $this->answers()->open($token, '10.0.0.6')[0]->quote->number, 'another client');
+        // The window started at 10:00: five minutes later the client waits ten more.
+        $this->clock()->modify('+5 minutes');
+        try {
+            $this->answers()->open($token, '10.0.0.5');
+            self::fail('not limited');
+        } catch (RateLimitedException $e) {
+            self::assertSame(600, $e->retryAfter);
+        }
+        // IPv6 clients of one /64 share their window.
+        $this->answers()->open($token, '2001:db8:1:2::a');
+        $this->answers()->open($token, '2001:db8:1:2::b');
+        $this->expectThrows(RateLimitedException::class, fn (): array => $this->answers()->open($token, '2001:db8:1:2:ffff::1'));
+        self::assertSame('10.0.0.5', QuoteAnswers::clientOf('10.0.0.5'));
+        self::assertSame(QuoteAnswers::clientOf('2001:db8:1:2::a'), QuoteAnswers::clientOf('2001:db8:1:2:abcd::9'));
     }
 
     public function testThePublicPage(): void
@@ -250,8 +274,10 @@ final class QuoteAnswersTest extends QuotesTestCase
         $this->answers()->answer($this->sendQuote($first['quote']), QuoteDecision::Accepted, 'Bea', null, true, '10.0.0.1', 'UA');
         $this->answers()->answer($this->sendQuote($second['quote']), QuoteDecision::Rejected, 'Bea', 'Later', false, '10.0.0.1', 'UA');
         self::assertSame(0, $this->service(QuoteHousekeeping::class)->redact(), 'not old enough');
-        // On request, for one quote.
+        // On request, for one quote: its links' e-mails go too, the recipient stays as contract evidence.
         self::assertTrue($this->quotes()->redactAnswer($second['quote']));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_quote_link WHERE quote_id = ? AND email IS NOT NULL', [$second['quote']]));
+        self::assertSame('buyer@example.test', $this->text('SELECT sent_to FROM nowo_crm_quote WHERE id = ?', [$second['quote']]));
         self::assertFalse($this->quotes()->redactAnswer($second['quote']), 'already redacted');
         self::assertFalse($this->quotes()->redactAnswer($this->quotes()->create($first['deal'], new QuoteInput())), 'no answer');
         $answer = $this->quoteReader()->quote($second['quote'])->quote->answer;
@@ -269,6 +295,8 @@ final class QuoteAnswersTest extends QuotesTestCase
         self::assertNull($evidence->answer?->typedName);
         self::assertSame($evidence->documentHash, $evidence->answer?->documentHash, 'the evidence of what was accepted stays');
         self::assertContains('crm.quote.answer_redacted', $this->recorder()->actions());
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_quote WHERE sent_to IS NOT NULL'), 'the retention is over: no recipient left');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_quote_link WHERE email IS NOT NULL'));
         self::assertSame(0, $this->service(QuoteHousekeeping::class)->redact(new TenantRef('acme')));
     }
 

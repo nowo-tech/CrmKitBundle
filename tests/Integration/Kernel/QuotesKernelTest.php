@@ -61,6 +61,7 @@ final class QuotesKernelTest extends KernelTestCase
             ['default_terms' => str_repeat('x', 5001)],
             ['answer_csrf_token_id' => 'Bad Id'],
             ['answer_evidence_retention_days' => 0],
+            ['public_base_url' => 'https://crm.example.test/?x=1'],
         ] as $quotes) {
             try {
                 $this->bootKernel(TestServices::PORTS + ['pipeline' => ['enabled' => true], 'catalog' => ['enabled' => true], 'quotes' => ['enabled' => true] + $quotes]);

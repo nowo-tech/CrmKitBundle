@@ -271,7 +271,8 @@ final readonly class QuoteSupport
             $this->view($quote, $today, true, false),
             self::lineViews($this->store->lines($tenant, $quote->getId()), $quote->getCurrency(), true),
             $deal->getTitle(),
-            $this->customer($tenant, $deal),
+            // Audit ZEP-I3: a sent revision shows the customer it was sent for, whatever the deal became.
+            $quote->getCustomerName() ?? $this->customer($tenant, $deal),
             $locale,
             $quote->getSentAt() ?? $now,
         );

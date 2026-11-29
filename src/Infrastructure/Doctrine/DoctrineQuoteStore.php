@@ -31,9 +31,11 @@ use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcMicroDateTimeImmutableType
 
 use function array_map;
 use function count;
+use function intdiv;
 use function is_array;
 use function is_numeric;
 use function is_string;
+use function max;
 use function method_exists;
 
 /**
@@ -228,9 +230,16 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function takeLinkAttempt(string $clientKey, DateTimeImmutable $now, int $limit, int $interval): bool
+    public function takeLinkAttempt(string $clientKey, DateTimeImmutable $now, int $limit, int $interval): ?int
     {
-        return (new DoctrineCounterWindow($this->runner))->take(new TenantRef(self::LINK_TENANT), $now, $limit, $interval, 'qw_' . $clientKey, 'qc_' . $clientKey);
+        if ((new DoctrineCounterWindow($this->runner))->take(new TenantRef(self::LINK_TENANT), $now, $limit, $interval, 'qw_' . $clientKey, 'qc_' . $clientKey)) {
+            return null;
+        }
+        // Audit ZEP-I1: the seconds until the window ends (its start minute is the window row's value, locked above).
+        $value = $this->db()->fetchOne('SELECT value FROM ' . $this->table(Counter::class) . ' WHERE tenant_id = ? AND resource = ?', [self::LINK_TENANT, 'qw_' . $clientKey]);
+        $start = is_numeric($value) ? (int) $value : intdiv($now->getTimestamp(), 60);
+
+        return max(1, $start * 60 + intdiv($interval + 59, 60) * 60 - $now->getTimestamp());
     }
 
     /**
@@ -277,13 +286,12 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function tenantsWithAnswersBefore(DateTimeImmutable $before, int $limit): array
+    public function tenantsToRedact(?string $after, int $limit): array
     {
         $db   = $this->db();
         $rows = $db->fetchFirstColumn(
-            $db->getDatabasePlatform()->modifyLimitQuery('SELECT DISTINCT tenant_id FROM ' . $this->table(QuoteAnswer::class) . ' WHERE redacted_at IS NULL AND answered_at < ? ORDER BY tenant_id', $limit),
-            [$before],
-            [0 => UtcMicroDateTimeImmutableType::NAME],
+            $db->getDatabasePlatform()->modifyLimitQuery('SELECT DISTINCT tenant_id FROM ' . $this->table(Quote::class) . ' WHERE sent_to IS NOT NULL AND tenant_id > ? ORDER BY tenant_id', $limit),
+            [$after ?? ''],
         );
         $kept = [];
         foreach ($rows as $row) {
@@ -310,14 +318,37 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function redactRecipientsBefore(TenantRef $tenant, DateTimeImmutable $before): int
+    {
+        $db    = $this->db();
+        $links = (int) $db->executeStatement('UPDATE ' . $this->table(QuoteLink::class) . ' SET email = NULL WHERE tenant_id = ? AND email IS NOT NULL AND created_at < ?', [$tenant->value, $before], [1 => UtcDateTimeImmutableType::NAME]);
+
+        return $links + (int) $db->executeStatement('UPDATE ' . $this->table(Quote::class) . ' SET sent_to = NULL WHERE tenant_id = ? AND sent_to IS NOT NULL AND sent_at < ?', [$tenant->value, $before], [1 => UtcDateTimeImmutableType::NAME]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function redactLinks(TenantRef $tenant, string $quoteId): int
+    {
+        return (int) $this->db()->executeStatement('UPDATE ' . $this->table(QuoteLink::class) . ' SET email = NULL WHERE tenant_id = ? AND quote_id = ? AND email IS NOT NULL', [$tenant->value, $quoteId]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function sentTo(TenantRef $tenant, array $emailKeys): array
     {
         if ($emailKeys === []) {
             return [];
         }
+        // Audit ZEP-L3: by the recipient of the revision or by the address of any of its links (a resend elsewhere).
+        $links = $this->em()->createQueryBuilder()->select('k.quoteId')->from(QuoteLink::class, 'k')
+            ->where('k.tenantId = :tenant')->andWhere('LOWER(k.email) IN (:keys)')
+            ->setParameter('tenant', $tenant->value)->setParameter('keys', $emailKeys, ArrayParameterType::STRING)->getQuery()->getSingleColumnResult();
         $rows = $this->em()->createQueryBuilder()->select('q')->from(Quote::class, 'q')
-            ->where('q.tenantId = :tenant')->andWhere('LOWER(q.sentTo) IN (:keys)')
-            ->setParameter('tenant', $tenant->value)->setParameter('keys', $emailKeys, ArrayParameterType::STRING)
+            ->where('q.tenantId = :tenant')->andWhere('(LOWER(q.sentTo) IN (:keys) OR q.id IN (:ids))')
+            ->setParameter('tenant', $tenant->value)->setParameter('keys', $emailKeys, ArrayParameterType::STRING)->setParameter('ids', $links === [] ? [''] : $links, ArrayParameterType::STRING)
             ->orderBy('q.sentAt')->addOrderBy('q.id')->setMaxResults(1000)->getQuery()->getResult();
 
         return $this->exact($rows, Quote::class, $tenant);

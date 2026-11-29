@@ -1156,6 +1156,7 @@ quote:
         agree: "I accept this quote and its terms."
         reason: "Reason (optional)"
     public:
+        conflict: "Someone else is working on this quote right now. Try again in a moment."
         title: "Quote"
         pdf: "Download the PDF"
         accept_title: "Accept"

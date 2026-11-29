@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
 use Nowo\CrmKitBundle\Application\Catalog\LineItemInput;
+use Nowo\CrmKitBundle\Application\Pipeline\DealInput;
 use Nowo\CrmKitBundle\Application\Pipeline\DealReader;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Quote\QuoteHousekeeping;
@@ -31,6 +32,7 @@ use Nowo\CrmKitBundle\Domain\Value\TaxRate;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NullCrmArticleSuggester;
 
+use function sprintf;
 use function str_repeat;
 
 /**
@@ -315,5 +317,54 @@ final class QuoteTest extends QuotesTestCase
         self::assertFalse($this->quotes()->canSend());
         $this->expectConflictCode(ConflictException::QUOTE_SEND_UNAVAILABLE, fn (): QuoteSendOutcome => $this->quotes()->send($made['quote'], new QuoteSendInput(new EmailAddress('a@example.test'))));
         $this->expectConflictCode(ConflictException::QUOTE_SEND_UNAVAILABLE, fn (): RenderedPdf => $this->quoteReader()->pdf($made['quote'], 'en'));
+    }
+
+    public function testAuditZepFixes(): void
+    {
+        $this->boot();
+        $this->quoter();
+        // ZEP-L3b: a quote re-sent to the contact's address (only on the link) is in the contact's export.
+        $contact = $this->contact('Cy', 'Client', 'cy@example.test');
+        $made    = $this->draft('Resent');
+        $this->sendQuote($made['quote'], 'office@example.test');
+        $this->sendQuote($made['quote'], 'CY@example.test');
+        $rows = $this->service(CrmPersonalDataInterface::class)->export($contact)['quotes'] ?? null;
+        self::assertIsArray($rows);
+        self::assertCount(1, $rows);
+
+        // ZEP-I3: the public page keeps the customer of the send when the deal is relinked.
+        $token = $this->sender()->token();
+        self::assertSame('Co Resent', $this->answers()->open($token, '10.0.0.1')[0]->customerName);
+        $deal = $this->service(DealReader::class)->deal($made['deal']);
+        $this->service(DealService::class)->update($made['deal'], new DealInput(companyId: $this->company('Someone Else'), fields: ['company_id']), $deal->version);
+        self::assertSame('Co Resent', $this->answers()->open($token, '10.0.0.1')[0]->customerName);
+
+        // ZEP-I5: a racing first send of another series stored the same number: 409, never a duplicate.
+        $raced                             = $this->draft('Raced number');
+        $this->ctx()->races['QuoteNumber'] = 1;
+        $this->expectConflictCode(ConflictException::QUOTE_NUMBER_TAKEN, fn (): QuoteSendOutcome => $this->quotes()->send($raced['quote'], new QuoteSendInput(new EmailAddress('a@example.test'))));
+        $this->ctx()->races = [];
+        self::assertNull($this->quoteReader()->quote($raced['quote'])->quote->number);
+    }
+
+    public function testACounterTooWideForTheNumberIsUnavailable(): void
+    {
+        $this->boot(['quotes' => ['number_format' => str_repeat('A', 50) . '{NUM}']]);
+        $this->quoter();
+        $made = $this->draft();
+        $this->connection()->insert('nowo_crm_sequence', ['tenant_id' => 'acme', 'resource' => 'quote', 'series_key' => 'default', 'period_key' => str_repeat('A', 50) . '#', 'next_value' => 10000000000]);
+        $this->expectConflictCode(ConflictException::QUOTE_SEND_UNAVAILABLE, fn (): QuoteSendOutcome => $this->quotes()->send($made['quote'], new QuoteSendInput(new EmailAddress('a@example.test'))));
+    }
+
+    public function testTheRedactionSweepPagesThroughEveryTenant(): void
+    {
+        $this->boot(['quotes' => ['answer_evidence_retention_days' => 30]]);
+        $this->quoter();
+        $made = $this->draft();
+        for ($i = 0; $i <= QuoteHousekeeping::TENANTS; ++$i) {
+            $this->connection()->insert('nowo_crm_quote', ['id' => sprintf('01900000-0000-7000-9000-%012d', $i), 'tenant_id' => sprintf('t%04d', $i), 'deal_id' => $made['deal'], 'revision' => 1, 'status' => 'sent', 'title' => 'Old', 'currency' => 'EUR', 'valid_until' => '2000-01-31', 'net_minor' => 0, 'tax_minor' => 0, 'gross_minor' => 0, 'line_count' => 0, 'sent_to' => 'old@example.test', 'sent_at' => '2000-01-01 00:00:00', 'version' => 1, 'created_at' => '2000-01-01 00:00:00', 'updated_at' => '2000-01-01 00:00:00.000000']);
+        }
+        $this->service(QuoteHousekeeping::class)->redact();
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_quote WHERE sent_to IS NOT NULL'), 'the tenants of the second page too');
     }
 }

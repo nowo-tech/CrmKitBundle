@@ -59,6 +59,12 @@ final class RaceInjector
 
             throw new LockWaitTimeoutException(new class('Lock wait timeout exceeded.') extends AbstractException {}, null);
         }
+        if ($object instanceof QuoteAnswer && ($this->context->races['QuoteAnswerLock'] ?? 0) > 0) {
+            // 0.16.0 (audit ZEP-L1): the answer's unit waits on a lock until the timeout.
+            --$this->context->races['QuoteAnswerLock'];
+
+            throw new LockWaitTimeoutException(new class('Lock wait timeout exceeded.') extends AbstractException {}, null);
+        }
         if ($object instanceof CrmRecord && ($this->context->races['DeadlockSkip'] ?? 0) > 0) {
             // Audit XU-L2: let this many records through first (a chunk that commits), then deadlock.
             --$this->context->races['DeadlockSkip'];
@@ -113,6 +119,12 @@ final class RaceInjector
         if ($object instanceof Tag && ($this->context->races['TagRename'] ?? 0) > 0) {
             --$this->context->races['TagRename'];
             $this->insertTwin($args->getObjectManager(), $object);
+        }
+        if ($object instanceof Quote && ($this->context->races['QuoteNumber'] ?? 0) > 0 && $object->getNumber() !== null) {
+            // 0.16.0 (audit ZEP-I5): a first send of another series stored the same number just before our flush.
+            --$this->context->races['QuoteNumber'];
+            $em = $args->getObjectManager();
+            $em->getConnection()->insert($em->getClassMetadata(Quote::class)->getTableName(), ['id' => '01900000-0000-7000-8000-' . str_pad((string) ++$this->twins, 12, '0', STR_PAD_LEFT), 'tenant_id' => $object->getTenantId(), 'deal_id' => $object->getDealId(), 'number' => $object->getNumber(), 'revision' => 1, 'status' => 'sent', 'title' => 'Racer', 'currency' => 'EUR', 'valid_until' => '2026-12-31', 'net_minor' => 0, 'tax_minor' => 0, 'gross_minor' => 0, 'line_count' => 0, 'version' => 1, 'created_at' => '2026-11-18 10:00:00', 'updated_at' => '2026-11-18 10:00:00.000000']);
         }
         if ($object instanceof Quote && ($this->context->races['QuoteVersion'] ?? 0) > 0) {
             // 0.16.0: another writer saved the quote just before our flush.

@@ -25,8 +25,16 @@ final readonly class QuoteNumber
      */
     public function __construct(public string $value)
     {
-        if (strlen($value) > self::MAX || preg_match('#\A[A-Za-z0-9/._-]*[0-9][A-Za-z0-9/._-]*\z#D', $value) !== 1) {
+        if (!self::isValid($value)) {
             throw new InvalidArgumentException('A quote number is 1 to 60 characters of A-Z, a-z, 0-9, "/", ".", "_" or "-" with a digit.');
         }
+    }
+
+    /**
+     * Whether a text is a quote number.
+     */
+    public static function isValid(string $value): bool
+    {
+        return strlen($value) <= self::MAX && preg_match('#\A[A-Za-z0-9/._-]*[0-9][A-Za-z0-9/._-]*\z#D', $value) === 1;
     }
 }

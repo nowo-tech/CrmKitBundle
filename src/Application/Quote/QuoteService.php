@@ -10,6 +10,7 @@ use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
 use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\Quote\Port\QuoteMailTextsInterface;
 use Nowo\CrmKitBundle\Application\RecordValidator;
+use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
@@ -263,33 +264,19 @@ final readonly class QuoteService
         if (!$renderer instanceof CrmDocumentRendererInterface || !$mailer instanceof CrmMailSenderInterface) {
             throw new ConflictException(ConflictException::QUOTE_SEND_UNAVAILABLE, $id);
         }
-        /** @var array{0: QuoteDocument, 1: int, 2: bool} $prepared */
-        $prepared = $support->prepare(function () use ($context, $id, $input): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            [$deal, $quote] = $this->quotes->load($context, $id, CrmPermission::Edit, true);
-            $this->quotes->requireAmounts($context);
-            $support = $this->quotes->pipeline->support;
-            $support->access->require($context, CrmPermission::QuotesSend);
-            $today = DateImmutable::of($context->now);
-            $first = $quote->getStatus() === QuoteStatus::Draft;
-            if (!$first && $quote->effectiveStatus($today) !== QuoteStatus::Sent) {
-                throw new ConflictException(ConflictException::QUOTE_LOCKED, $id);
-            }
-            if ($first && $quote->getValidUntil()->value < $today->value) {
-                throw InvalidInputException::field('valid_until', 'error.quote_valid_past');
-            }
-            if ($first && $quote->getNumber() === null) {
-                $quote->assignNumber($this->number($context, $quote, $id), $context->now);
-                $support->store->flush();
-            }
-
-            return [$this->quotes->document($context->tenant, $deal, $quote, $input->locale, $context->now), $quote->getVersion(), $first];
-        });
+        try {
+            /** @var array{0: QuoteDocument, 1: int, 2: bool} $prepared */
+            $prepared = $this->prepare($context, $id, $input);
+        } catch (DuplicateRowException $e) {
+            // Audit ZEP-I5: a racing first send of another series stored the same number first (the unique key).
+            throw new ConflictException(ConflictException::QUOTE_NUMBER_TAKEN, $id, $e);
+        }
         [$document, $version, $first] = $prepared;
         $pdf                          = $first ? $this->render($renderer, $context, $document, $id) : null;
         $raw                          = random_bytes(32);
         $token                        = rtrim(str_replace(['+', '/'], ['-', '_'], base64_encode($raw)), '=');
         /** @var array{0: string, 1: string, 2: string, 3: int} $sent */
-        $sent = $support->write(function (Effects $effects) use ($context, $id, $input, $version, $pdf, $token): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+        $sent = $support->write(function (Effects $effects) use ($context, $id, $input, $version, $pdf, $token, $document): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
             [$deal, $quote] = $this->quotes->load($context, $id, CrmPermission::Edit, true);
             if ($quote->getVersion() !== $version) {
                 throw new ConflictException(ConflictException::STALE, $id);
@@ -304,7 +291,7 @@ final readonly class QuoteService
             }
             if ($pdf instanceof RenderedPdf) {
                 $support->store->add(new QuoteFile($quote->getId(), $context->tenant->value, $pdf->hash->value, $pdf->bytes, $pdf->size(), $context->now)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-                $quote->send($input->to->value, $pdf->hash->value, $input->locale, $context->now);
+                $quote->send($input->to->value, $pdf->hash->value, $input->locale, $context->now, $document->customerName === null ? null : mb_substr($document->customerName, 0, 200));
                 foreach ($others as $other) {
                     // A newer revision sent supersedes the older open ones of the same number (their links stop working).
                     if ($other !== $quote && $other->getNumber() === $number && $other->getRevision() < $quote->getRevision() && $other->close(QuoteStatus::Superseded, $context->now)) {
@@ -331,8 +318,8 @@ final readonly class QuoteService
 
     /**
      * Redacts the personal fields of a revision's answer (an erasure request the organisation accepted; `manage` and
-     * `edit` on the deal): name typed, e-mail, IP, user agent; the decision, its time, the PDF's hash and the reason
-     * stay. Whether anything changed (false: no answer, or already redacted).
+     * `edit` on the deal): name typed, e-mail, IP, user agent and the e-mails of its links; the decision, its time, the
+     * PDF's hash, the reason and the revision's recipient (contract evidence until the retention period ends) stay. Whether anything changed (false: no answer, or already redacted).
      *
      * @throws AccessDeniedException|NotAvailableException
      */
@@ -347,9 +334,43 @@ final readonly class QuoteService
             if ($answer === null || !$answer->redact($context->now)) {
                 return false;
             }
+            // Audit ZEP-L3a: the links' e-mails go too; the revision's recipient stays as contract evidence until the
+            // retention period ends (the purge blanks it then).
+            $this->quotes->store->redactLinks($context->tenant, $quote->getId());
             $this->quotes->pipeline->support->audit($effects, $context, 'crm.quote.answer_redacted', SubjectType::Deal, $deal->getId(), ['quote' => $quote->getId(), 'count' => 1]);
 
             return true;
+        });
+    }
+
+    /**
+     * The preparing unit of a send: checks, the number drawn for a first send, the document to render.
+     *
+     * @throws AccessDeniedException|ConflictException|DuplicateRowException|InvalidInputException|NotAvailableException
+     *
+     * @return array{0: QuoteDocument, 1: int, 2: bool}
+     */
+    private function prepare(CrmContext $context, string $id, QuoteSendInput $input): array
+    {
+        return $this->quotes->pipeline->support->prepare(function () use ($context, $id, $input): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            [$deal, $quote] = $this->quotes->load($context, $id, CrmPermission::Edit, true);
+            $this->quotes->requireAmounts($context);
+            $support = $this->quotes->pipeline->support;
+            $support->access->require($context, CrmPermission::QuotesSend);
+            $today = DateImmutable::of($context->now);
+            $first = $quote->getStatus() === QuoteStatus::Draft;
+            if (!$first && $quote->effectiveStatus($today) !== QuoteStatus::Sent) {
+                throw new ConflictException(ConflictException::QUOTE_LOCKED, $id);
+            }
+            if ($first && $quote->getValidUntil()->value < $today->value) {
+                throw InvalidInputException::field('valid_until', 'error.quote_valid_past');
+            }
+            if ($first && $quote->getNumber() === null) {
+                $quote->assignNumber($this->number($context, $quote, $id), $context->now);
+                $support->store->flush();
+            }
+
+            return [$this->quotes->document($context->tenant, $deal, $quote, $input->locale, $context->now), $quote->getVersion(), $first];
         });
     }
 
@@ -370,11 +391,17 @@ final readonly class QuoteService
         }
         $scope  = CrmQuoteNumberFormatValidator::scope($series->format, $context->now);
         $number = CrmQuoteNumberFormatValidator::render($series->format, $context->now, $this->quotes->store->nextValue($context->tenant, self::SEQUENCE, $series->key, $scope));
+        if (!QuoteNumber::isValid($number)) {
+            // Audit ZEP-L2: a counter value too wide for the 60 characters, or a format the kit cannot render.
+            $this->logger?->warning('CRM quote series rendered an invalid number.', ['series' => $series->key]);
+
+            throw new ConflictException(ConflictException::QUOTE_SEND_UNAVAILABLE, $id);
+        }
         if ($this->quotes->store->numberTaken($context->tenant, $number)) {
             throw new ConflictException(ConflictException::QUOTE_NUMBER_TAKEN, $id);
         }
 
-        return (new QuoteNumber($number))->value;
+        return $number;
     }
 
     /**

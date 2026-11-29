@@ -46,7 +46,10 @@ final class QuoteMailAndModelTest extends TestCase
         $provider = new OwnLinkSignatureProvider(new UrlGenerator($routes, new RequestContext('', 'GET', 'crm.example.test', 'https')));
         $token    = str_repeat('a', 43);
         self::assertSame('link', $provider->key());
-        self::assertSame('https://crm.example.test/quote/' . $token, $provider->answerUrl(new QuoteSignatureRequest(new TenantRef('acme'), 'q1', 'Q1', 1, new EmailAddress('b@example.test'), DocumentHash::of('x'), $token)));
+        $request = new QuoteSignatureRequest(new TenantRef('acme'), 'q1', 'Q1', 1, new EmailAddress('b@example.test'), DocumentHash::of('x'), $token);
+        self::assertSame('https://crm.example.test/quote/' . $token, $provider->answerUrl($request));
+        $based = new OwnLinkSignatureProvider(new UrlGenerator($routes, new RequestContext('', 'GET', 'evil.example.test', 'http')), 'https://quotes.example.test/');
+        self::assertSame('https://quotes.example.test/quote/' . $token, $based->answerUrl($request), 'quotes.public_base_url wins over the request');
     }
 
     public function testTheRowsAccessors(): void

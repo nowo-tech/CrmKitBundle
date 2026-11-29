@@ -84,6 +84,11 @@ and the article suggester port of block H (FR-081). Opt-in (`quotes.enabled`, ne
 - **Article suggester port** (FR-081): `CrmArticleSuggesterInterface::suggest(TenantRef, string, int):
   list<CrmSuggestedArticle>` (`title`, `url`, `excerpt`), default `NullCrmArticleSuggester`,
   `knowledge.article_suggester`.
+- Pre-tag audit ZEP: lock conflicts on the public routes answer 409 `CONFLICT_001` + `Retry-After`; the number
+  format validator renders a sample (`{NUM:010}` works); redaction also blanks the links' e-mails and, after the
+  retention, `crm_quote.sent_to`; the export matches link e-mails and every address of the contact; the redaction sweep
+  pages through all tenants; IPv6 clients by /64 and `Retry-After` from the window; `quotes.public_base_url`; the
+  customer's name snapshot (`crm_quote.customer_name`) on the public page; a racing number of another series is 409.
 - Events `QuoteSent`, `QuoteAnswered`; activity kinds `quote_sent`, `quote_answered`; audit `crm.quote.*`.
 
 ### Changed

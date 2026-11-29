@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer" table="crm_quote_answer">
+        <unique-constraints>
+            <unique-constraint name="crm_quote_answer_quote" columns="quote_id"/>
+        </unique-constraints>
+        <indexes>
+            <index name="crm_quote_answer_retention" columns="tenant_id,redacted_at,answered_at"/>
+        </indexes>
+        <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="quoteId" column="quote_id" type="string" length="36"/>
+        <field name="decision" column="decision" type="string" length="16" enum-type="Nowo\CrmKitBundle\Domain\Enum\QuoteDecision"/>
+        <field name="typedName" column="typed_name" type="string" length="200" nullable="true"/>
+        <field name="email" column="email" type="string" length="254" nullable="true"/>
+        <field name="answeredAt" column="answered_at" type="nowo_crm_utc_datetime_micro"/>
+        <field name="ip" column="ip" type="string" length="45" nullable="true"/>
+        <field name="userAgent" column="user_agent" type="string" length="512" nullable="true"/>
+        <field name="documentHash" column="document_hash" type="string" length="64"/>
+        <field name="reason" column="reason" type="string" length="500" nullable="true"/>
+        <field name="provider" column="provider" type="string" length="32"/>
+        <field name="redactedAt" column="redacted_at" type="nowo_crm_utc_datetime" nullable="true"/>
+    </entity>
+</doctrine-mapping>

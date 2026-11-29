@@ -24,6 +24,8 @@ use Nowo\CrmKitBundle\Api\Input\CrmApiPageRequest;
 use Nowo\CrmKitBundle\Api\Input\CrmApiProductChanges;
 use Nowo\CrmKitBundle\Api\Input\CrmApiProductDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiProductQuery;
+use Nowo\CrmKitBundle\Api\Input\CrmApiQuoteDraft;
+use Nowo\CrmKitBundle\Api\Input\CrmApiQuoteSend;
 use Nowo\CrmKitBundle\Api\Input\CrmApiRecordChanges;
 use Nowo\CrmKitBundle\Api\Input\CrmApiRecordDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiSearchQuery;
@@ -36,6 +38,7 @@ use Nowo\CrmKitBundle\Api\Input\RecordVersion;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalogOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiDealOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiNextActionOperations;
+use Nowo\CrmKitBundle\Api\Operation\CrmApiQuoteOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiReadOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiRecordOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiRelationOperations;
@@ -65,6 +68,7 @@ use function is_numeric;
 use function is_string;
 use function json_decode;
 use function preg_match;
+use function trim;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -89,6 +93,7 @@ final readonly class CrmApiController
         private CrmApiNextActionOperations $nextActions,
         private int $pageSize = 25,
         private ?CrmApiCatalogOperations $catalog = null,
+        private ?CrmApiQuoteOperations $quotes = null,
     ) {
     }
 
@@ -400,6 +405,80 @@ final readonly class CrmApiController
     public function lineItemRemove(Request $request): JsonResponse
     {
         return $this->written($this->catalog()->remove($this->principal($request), $this->tenant($request), $this->key($request), $this->id($request), $this->id($request, 'itemId'), $this->ifMatch($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /deals/{id}/quotes[?series_key=a,b]` (0.16.0; several series, comma-separated or repeated). */
+    public function quotes(Request $request): JsonResponse
+    {
+        $raw  = $request->query->all()['series_key'] ?? [];
+        $keys = [];
+        foreach (is_array($raw) ? $raw : [$raw] as $value) {
+            foreach (explode(',', is_string($value) ? $value : '') as $key) {
+                if (trim($key) !== '') {
+                    $keys[] = trim($key);
+                }
+            }
+        }
+
+        return $this->ok($this->quoteOperations()->list($this->principal($request), $this->tenant($request), $this->id($request), $keys)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `POST /deals/{id}/quotes` (0.16.0). */
+    public function quoteCreate(Request $request): JsonResponse
+    {
+        $id    = $this->id($request);
+        $draft = CrmApiQuoteDraft::fromArray($this->body($request));
+
+        return $this->written($this->quoteOperations()->create($this->principal($request), $this->tenant($request), $this->key($request), $id, $draft)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /quotes/{id}` (0.16.0). */
+    public function quote(Request $request): JsonResponse
+    {
+        $item = $this->quoteOperations()->get($this->principal($request), $this->tenant($request), $this->id($request)); // @igor-ignore - a stateless operation service; the call keeps nothing
+
+        return $this->ok($item, 200, $item->fact('version'));
+    }
+
+    /** `PATCH /quotes/{id}` (0.16.0). */
+    public function quoteUpdate(Request $request): JsonResponse
+    {
+        $id      = $this->id($request);
+        $changes = CrmApiQuoteDraft::fromArray($this->body($request));
+        $p       = $this->principal($request);
+        $t       = $this->tenant($request);
+        $key     = $this->key($request);
+
+        return $this->written($this->quoteOperations()->update($p, $t, $key, $id, RecordVersion::required($this->ifMatch($request)), $changes)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `POST /quotes/{id}/revisions` (0.16.0). */
+    public function quoteRevise(Request $request): JsonResponse
+    {
+        return $this->written($this->quoteOperations()->revise($this->principal($request), $this->tenant($request), $this->key($request), $this->id($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `POST /quotes/{id}/send` (0.16.0). */
+    public function quoteSend(Request $request): JsonResponse
+    {
+        $id   = $this->id($request);
+        $send = CrmApiQuoteSend::fromArray($this->body($request));
+
+        return $this->written($this->quoteOperations()->send($this->principal($request), $this->tenant($request), $this->key($request), $id, $send)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `DELETE /quotes/{id}` (0.16.0). */
+    public function quoteDelete(Request $request): JsonResponse
+    {
+        return $this->written($this->quoteOperations()->delete($this->principal($request), $this->tenant($request), $this->key($request), $this->id($request), $this->ifMatch($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /**
+     * The quote operations, or 404 while the quotes are off (the routes are not loaded then).
+     */
+    private function quoteOperations(): CrmApiQuoteOperations
+    {
+        return $this->quotes ?? throw CrmApiRefusal::notFound();
     }
 
     /**

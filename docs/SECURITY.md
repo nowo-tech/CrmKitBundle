@@ -334,6 +334,41 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   build logs a warning.
 - Mention notifications carry no record name and no note text.
 
+## Quotes and the public answer link (0.16.0)
+
+- **The link.** 32 random bytes (base64url, 43 characters) appear only in the mail; the database keeps their SHA-256
+  (unique, binary collation). The lookup by hash is the only query without a tenant; every later query names the
+  link's tenant and re-checks it with `===` against the quote and the deal. The link expires at the end (UTC) of the
+  validity date, at most `quotes.link_ttl_days` after the send, is single use, and is retired by a resend, a newer
+  revision sent or another quote of the deal accepted.
+- **One answer for every refusal.** Unknown, malformed, expired, used, retired, answered, superseded, trashed or hidden
+  deal, CRM switched off for the tenant: the same 404 page, no detail, no enumeration of numbers.
+- **Rate limit.** `quotes.link_rate_limit` requests per client (a hash of its IP; IPv6 by its /64) and 15 minutes,
+  counted before the token is looked at (429 with the rest of the window as `Retry-After`); the windows are forgotten
+  by the daily purge. `framework.trusted_proxies` is required behind a proxy or CDN. A lock conflict answers 409
+  `CONFLICT_001` with `Retry-After` and the public headers.
+- **Link origin.** `quotes.public_base_url`, else the router's context: set `framework.trusted_hosts` so a spoofed
+  `Host` cannot put the token on a foreign origin.
+- **Addresses after the retention period.** The purge blanks `crm_quote.sent_to` and the links' e-mails with the
+  answers' personal fields; `redactAnswer()` blanks the answer and the links' e-mails (the recipient stays as contract
+  evidence until the period ends).
+- **The page.** Standalone, no script, no inline style, `_stateless` routes and no session cookie; the forms carry a
+  stateless CSRF token (`quotes.answer_csrf_token_id`, the host's same-origin token manager) on top of the URL's secret; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`,
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; style-src
+  'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` (or none with
+  `quotes.public_csp: false`: the host's own header is then the only one). It shows the quote only:
+  no recipient, no other personal data. The PDF is served with `Content-Security-Policy: default-src 'none'; sandbox`.
+- **Evidence.** The answer row has no update path: decision, name typed, the e-mail the link went to, the time
+  (microseconds), the full IP (Q-254-10, legal basis contract), the user agent (control characters removed, 512
+  characters), the SHA-256 of the PDF answered (the exact bytes sent, stored), the reason. One per revision (unique key).
+  The only change is the redaction of the personal fields after the retention period or on request.
+- **Numbering.** A number is checked against the tenant's issued numbers under the sequence lock; two series whose
+  formats render the same text never give the same number (409).
+- **Amounts.** Hidden without `amounts_view` on pages, the PDF route, the API (and the API's amounts tick); the PDF is
+  only rendered or served with `amounts_view`.
+- **Texts.** Titles, terms, line names, the name typed and the reason are tenant or customer text, printed escaped in
+  Twig and in the PDF (Dompdf, no remote resource, no JavaScript, no PHP).
+
 ## Product catalogue and line items (0.14.0)
 
 - **Deny by default.** Products are written with `manage` and `amounts_view`, line items with `edit` on the deal and
@@ -410,7 +445,7 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   API for console commands and queue consumers, never wired to request data. No route or API / MCP operation exposes
   it.
 - **Person actors are checked** with `edit` on the record through `CrmActorAccessCheckerInterface::isGrantedTo()` (deny
-  by default: a checker without it refuses every job write as a person). **(0.15.1)** The checker is
+  by default: a checker without it refuses every job write as a person). **(0.16.1)** The checker is
   `security.actor_access_checker` (a service that does not implement the interface fails the container build), else
   a `security.access_checker` service implementing it, else the application access checker. **System actors** (`system:<key>`) skip the
   permission check but never the tenant: the feature gate is asked, every query names the tenant, every row is

@@ -1,0 +1,22 @@
+{#
+  The frame of the customer's public quote pages (0.16.0): a standalone, cookie-free page without script or inline
+  style (the CSP allows only the kit's stylesheet), no CRM navigation. Blocks: title, body. Variables: locale, brand.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>{% block title %}{{ 'quote.public.title'|trans({}, _d, locale) }}{% endblock %}</title>
+    <link rel="stylesheet" href="{{ asset('css/nowo-crm-kit-public.css', 'nowo_crm_kit') }}">
+</head>
+<body class="crm-public">
+<main class="crm-public__main">
+    {% if brand is defined and brand.name %}<p class="crm-public__brand">{% if brand.logoDataUri %}<img src="{{ brand.logoDataUri }}" alt="" class="crm-public__logo"> {% endif %}{{ brand.name }}</p>{% endif %}
+    {% block body %}{% endblock %}
+</main>
+</body>
+</html>

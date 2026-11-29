@@ -110,6 +110,7 @@ final readonly class SecurityCrmAccessChecker implements CrmBatchAccessCheckerIn
                 CrmPermission::Erase         => $a->canAccess($user, $t) && $a->canErase($user, $t),
                 CrmPermission::AmountsView   => $a->canAccess($user, $t) && $a->canViewAmounts($user, $t),
                 CrmPermission::CampaignsSend => $a->canAccess($user, $t) && $a->canSendCampaigns($user, $t),
+                CrmPermission::QuotesSend    => $a->canAccess($user, $t) && ($a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user, $t) : $a->canEdit($user, $t) && $a->canViewAmounts($user, $t)),
                 CrmPermission::Manage        => $a->canAccess($user, $t) && $a->canManageSettings($user, $t),
             };
         }
@@ -124,7 +125,9 @@ final readonly class SecurityCrmAccessChecker implements CrmBatchAccessCheckerIn
             CrmPermission::Erase         => $a->canAccess($user) && $a->canErase($user),
             CrmPermission::AmountsView   => $a->canAccess($user) && $a->canViewAmounts($user),
             CrmPermission::CampaignsSend => $a->canAccess($user) && $a->canSendCampaigns($user),
-            CrmPermission::Manage        => $a->canAccess($user) && $a->canManageSettings($user),
+            // 0.16.0: an area checker without the quote interface grants sending to whoever edits and sees amounts.
+            CrmPermission::QuotesSend => $a->canAccess($user) && ($a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user) : $a->canEdit($user) && $a->canViewAmounts($user)),
+            CrmPermission::Manage     => $a->canAccess($user) && $a->canManageSettings($user),
         };
     }
 

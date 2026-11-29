@@ -1,0 +1,42 @@
+{#
+  The PDF of a quote revision (0.16.0), rendered by ReportKit's closed Dompdf runner: CSS 2.1 tables, inline styles,
+  no remote resource, no script, images only as data: URIs. Variables: document (QuoteDocument), brand (CrmBrand).
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+{%- set locale = document.locale -%}
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+    <meta charset="utf-8">
+    <title>{{ 'quote.document_title'|trans({'%number%': document.quote.number ?? ''}, _d, locale) }}</title>
+    <style>
+        @page { margin: 16mm 14mm 18mm; }
+        body { font-family: 'DejaVu Sans', sans-serif; font-size: 9pt; color: {{ brand.textColor }}; line-height: 1.4; }
+        h1 { font-size: 16pt; margin: 0 0 1mm; color: {{ brand.primaryColor }}; }
+        h2 { font-size: 10.5pt; margin: 6mm 0 2mm; color: {{ brand.primaryColor }}; }
+        .masthead { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
+        .masthead td { vertical-align: top; padding: 0; }
+        .masthead img { max-height: 14mm; max-width: 50mm; }
+        .brand { text-align: right; font-weight: bold; }
+        .rule { height: .8mm; background: {{ brand.primaryColor }}; margin: 2mm 0 5mm; }
+        table.crm-quote-meta { border-collapse: collapse; margin-bottom: 5mm; }
+        table.crm-quote-meta th { text-align: left; padding: .6mm 4mm .6mm 0; color: #555; font-weight: normal; }
+        table.crm-quote-lines { width: 100%; border-collapse: collapse; }
+        table.crm-quote-lines th { text-align: left; border-bottom: .6pt solid #999; padding: 1.2mm 1mm; font-size: 8pt; }
+        table.crm-quote-lines td { border-bottom: .3pt solid #ddd; padding: 1.2mm 1mm; vertical-align: top; }
+        table.crm-quote-totals { margin-top: 4mm; margin-left: auto; border-collapse: collapse; }
+        table.crm-quote-totals th { text-align: left; padding: .8mm 6mm .8mm 0; font-weight: normal; }
+        .crm-quote-grand th, .crm-quote-grand td { font-weight: bold; border-top: .6pt solid #999; }
+        .num { text-align: right; white-space: nowrap; }
+        small { color: #666; }
+    </style>
+</head>
+<body>
+<table class="masthead"><tr>
+    <td>{% if brand.logoDataUri %}<img src="{{ brand.logoDataUri }}" alt="">{% endif %}<h1>{{ document.quote.title }}</h1></td>
+    <td class="brand">{{ brand.name }}</td>
+</tr></table>
+<div class="rule"></div>
+{{ include('@NowoCrmKit/quote/_quote_body.html.twig', {document: document, locale: locale}) }}
+</body>
+</html>

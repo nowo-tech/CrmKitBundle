@@ -21,6 +21,9 @@ use Nowo\CrmKitBundle\Domain\Read\Pipeline\PartyStageView;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageChangeView;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageStats;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\StageView;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteAnswerView;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteLineView;
+use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteView;
 use Nowo\CrmKitBundle\Domain\Read\RecordView;
 use Nowo\CrmKitBundle\Domain\Read\TagView;
 use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
@@ -349,6 +352,83 @@ final class CrmApiPresenter
             ], $items->items),
         ], [
             'items' => array_map(static fn (LineItemView $i): array => ['id' => $i->id, 'name' => $i->name], $items->items),
+        ]);
+    }
+
+    /**
+     * A quote revision (0.16.0) with its lines when given; totals, prices and discounts only with amounts; the
+     * recipient and the answer evidence only for those who may edit the deal (null otherwise). Titles, terms, names,
+     * the name typed, the reason and the user agent are untrusted text.
+     *
+     * @param list<QuoteLineView>|null $lines
+     */
+    public static function quote(QuoteView $view, ?array $lines = null, ?bool $mailed = null): CrmApiItem
+    {
+        $optional = static fn (?MinorMoney $m): ?array => $m instanceof MinorMoney ? self::money($m) : null;
+        $answer   = $view->answer;
+        $facts    = [
+            'id'             => $view->id,
+            'deal_id'        => $view->dealId,
+            'number'         => $view->number,
+            'series_key'     => $view->seriesKey,
+            'revision'       => $view->revision,
+            'status'         => $view->status->value,
+            'currency'       => $view->currency,
+            'valid_until'    => $view->validUntil->value,
+            'net'            => $optional($view->net),
+            'tax'            => $optional($view->tax),
+            'gross'          => $optional($view->gross),
+            'line_count'     => $view->lineCount,
+            'sent_to'        => $view->sentTo,
+            'sent_at'        => CrmApiTime::format($view->sentAt),
+            'answered_at'    => CrmApiTime::format($view->answeredAt),
+            'document_hash'  => $view->documentHash,
+            'revises_id'     => $view->revisesId,
+            'amounts_hidden' => $view->amountsHidden(),
+            'answer'         => $answer instanceof QuoteAnswerView ? ['decision' => $answer->decision->value, 'email' => $answer->email, 'answered_at' => CrmApiTime::format($answer->answeredAt), 'ip' => $answer->ip, 'document_hash' => $answer->documentHash, 'provider' => $answer->provider, 'redacted_at' => CrmApiTime::format($answer->redactedAt)] : null,
+            'version'        => $view->version,
+            'created_at'     => CrmApiTime::format($view->createdAt),
+            'updated_at'     => CrmApiTime::format($view->updatedAt),
+        ];
+        $text = ['title' => $view->title, 'terms' => $view->terms, 'series_label' => $view->seriesLabel, 'answer' => $answer instanceof QuoteAnswerView ? ['typed_name' => $answer->typedName, 'reason' => $answer->reason, 'user_agent' => $answer->userAgent] : null];
+        if ($lines !== null) {
+            $facts['lines'] = array_map(static fn (QuoteLineView $l): array => [
+                'position'         => $l->position,
+                'product_id'       => $l->productId,
+                'sku'              => $l->sku,
+                'quantity'         => $l->quantity->decimal(),
+                'unit_price'       => $optional($l->unitPrice),
+                'discount_percent' => $l->discount?->percentText(),
+                'discount_amount'  => $l->discount?->minor === null ? null : self::money(new MinorMoney($l->discount->minor, $view->currency)),
+                'tax_rate'         => $l->taxRate->percent(),
+                'recurring_period' => $l->recurringPeriod?->value,
+                'net'              => $optional($l->net),
+                'tax'              => $optional($l->tax),
+                'gross'            => $optional($l->gross),
+            ], $lines);
+            $text['lines'] = array_map(static fn (QuoteLineView $l): array => ['position' => $l->position, 'name' => $l->name], $lines);
+        }
+        if ($mailed !== null) {
+            $facts['mailed'] = $mailed;
+        }
+
+        return new CrmApiItem('quote', $facts, $text);
+    }
+
+    /**
+     * A deal's quote revisions, newest first (0.16.0).
+     *
+     * @param list<QuoteView> $quotes
+     */
+    public static function quotes(string $dealId, array $quotes): CrmApiItem
+    {
+        $items = array_map(static fn (QuoteView $q): CrmApiItem => self::quote($q), $quotes);
+
+        return new CrmApiItem('quotes', [
+            'deal_id' => $dealId,
+            'quotes'  => array_map(static fn (CrmApiItem $i): array => $i->facts, $items),
+        ], [
+            'quotes' => array_map(static fn (CrmApiItem $i): array => ['id' => $i->facts['id'] ?? null] + $i->text, $items),
         ]);
     }
 

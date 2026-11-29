@@ -2,9 +2,9 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/crm-kit-bundle`  
-**Last audited**: 2026-11-29 (0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
+**Last audited**: 2026-11-29 (0.16.0: 755/755 files, the 81 quote files mapped; 0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
 
-Scope: every file under `src/`. Audit command: `find src -type f | wc -l` → **665** (0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (428 PHP files, 26 Doctrine XML
+Scope: every file under `src/`. Audit command: `find src -type f | wc -l` → **755** (0.16.0, 81 new quote files; **665** with 0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (428 PHP files, 26 Doctrine XML
 mappings, 36 Twig views, 7 translation files, assets and CSS). Sections headed `0.3.0-0.6.0` were added by the
 2026-11-22 refresh, sections headed `0.7.0-0.10.x` by the 2026-11-24 refresh.
 
@@ -902,3 +902,91 @@ FR-C1 / FR-C4 / FR-C5 / FR-C6 / FR-C7 / FR-C11 as their 0.14.0 parts.
 | `src/Resources/config/doctrine-catalog/Product.orm.xml` | FR-C2 |
 | `src/Resources/views/catalog/_deal.html.twig` | FR-C9 |
 | `src/Resources/views/catalog/products.html.twig` | FR-C9 |
+
+### 0.16.0: Quotes and the article suggester port (81)
+
+Requirement ids of [`specs/006-quotes/spec.md`](../006-quotes/spec.md#requirements).
+
+| Source file | Requirement IDs |
+| --- | --- |
+| `src/Api/Input/CrmApiQuoteDraft.php` | FR-Q11 |
+| `src/Api/Input/CrmApiQuoteSend.php` | FR-Q11 |
+| `src/Api/Operation/CrmApiQuoteOperations.php` | FR-Q11 |
+| `src/Application/Quote/Port/QuoteLinkThrottleInterface.php` | FR-Q7, FR-Q8 |
+| `src/Application/Quote/Port/QuoteMailTextsInterface.php` | FR-Q2, FR-Q5 |
+| `src/Application/Quote/Port/QuoteStoreInterface.php` | FR-Q2, FR-Q5 |
+| `src/Application/Quote/QuoteAnswers.php` | FR-Q7, FR-Q8 |
+| `src/Application/Quote/QuoteHousekeeping.php` | FR-Q3, FR-Q13 |
+| `src/Application/Quote/QuoteInput.php` | FR-Q2, FR-Q5 |
+| `src/Application/Quote/QuoteReader.php` | FR-Q2, FR-Q5 |
+| `src/Application/Quote/QuoteSendInput.php` | FR-Q2, FR-Q5 |
+| `src/Application/Quote/QuoteService.php` | FR-Q2, FR-Q5 |
+| `src/Application/Quote/QuoteSupport.php` | FR-Q2, FR-Q5 |
+| `src/Bridge/ReportKit/ReportKitCrmBrandProvider.php` | FR-Q6 |
+| `src/Bridge/ReportKit/ReportKitQuoteRenderer.php` | FR-Q6 |
+| `src/Domain/Enum/QuoteDecision.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Enum/QuoteStatus.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Event/QuoteAnswered.php` | FR-Q7, FR-Q8 |
+| `src/Domain/Event/QuoteSent.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Model/Quote/Quote.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Model/Quote/QuoteAnswer.php` | FR-Q7, FR-Q8 |
+| `src/Domain/Model/Quote/QuoteFile.php` | FR-Q6 |
+| `src/Domain/Model/Quote/QuoteLine.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Model/Quote/QuoteLink.php` | FR-Q7, FR-Q8 |
+| `src/Domain/Model/Quote/Sequence.php` | FR-Q4, FR-Q16 |
+| `src/Domain/Port/CrmArticleSuggesterInterface.php` | FR-Q15 |
+| `src/Domain/Port/CrmBrandProviderInterface.php` | FR-Q6 |
+| `src/Domain/Port/CrmDocumentRendererInterface.php` | FR-Q6 |
+| `src/Domain/Port/CrmQuoteSettingsProviderInterface.php` | FR-Q4, FR-Q16 |
+| `src/Domain/Port/CrmSignatureProviderInterface.php` | FR-Q7, FR-Q8 |
+| `src/Domain/Read/Quote/QuoteAnswerView.php` | FR-Q7, FR-Q8 |
+| `src/Domain/Read/Quote/QuoteDetail.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Read/Quote/QuoteDocument.php` | FR-Q6 |
+| `src/Domain/Read/Quote/QuoteLineView.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Read/Quote/QuoteSendOutcome.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Read/Quote/QuoteView.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Service/CrmQuoteNumberFormatValidator.php` | FR-Q12 |
+| `src/Domain/Value/CrmBrand.php` | FR-Q6 |
+| `src/Domain/Value/CrmMailAttachment.php` | FR-Q2, FR-Q5 |
+| `src/Domain/Value/CrmSuggestedArticle.php` | FR-Q15 |
+| `src/Domain/Value/DocumentHash.php` | FR-Q6 |
+| `src/Domain/Value/QuoteNumber.php` | FR-Q4, FR-Q16 |
+| `src/Domain/Value/QuoteSeries.php` | FR-Q4, FR-Q16 |
+| `src/Domain/Value/QuoteSignatureRequest.php` | FR-Q7, FR-Q8 |
+| `src/Domain/Value/RenderedPdf.php` | FR-Q6 |
+| `src/Infrastructure/Doctrine/DoctrineQuoteLinkThrottle.php` | FR-Q7, FR-Q8 |
+| `src/Infrastructure/Doctrine/DoctrineQuoteStore.php` | FR-Q2, FR-Q5 |
+| `src/Infrastructure/Symfony/Controller/QuoteController.php` | FR-Q12 |
+| `src/Infrastructure/Symfony/Controller/QuoteDealBlock.php` | FR-Q12 |
+| `src/Infrastructure/Symfony/Controller/QuoteLinkController.php` | FR-Q12 |
+| `src/Infrastructure/Symfony/Form/QuoteAnswerType.php` | FR-Q12 |
+| `src/Infrastructure/Symfony/Form/QuoteSendType.php` | FR-Q12 |
+| `src/Infrastructure/Symfony/Form/QuoteType.php` | FR-Q12 |
+| `src/Infrastructure/Symfony/Port/ConfiguredCrmQuoteSettings.php` | FR-Q4, FR-Q16 |
+| `src/Infrastructure/Symfony/Port/NeutralCrmBrandProvider.php` | FR-Q6 |
+| `src/Infrastructure/Symfony/Port/NullCrmArticleSuggester.php` | FR-Q15 |
+| `src/Infrastructure/Symfony/Port/OwnLinkSignatureProvider.php` | FR-Q7, FR-Q8 |
+| `src/Infrastructure/Symfony/Port/RateLimiterQuoteLinkThrottle.php` | FR-Q7, FR-Q8 |
+| `src/Infrastructure/Symfony/Port/TranslatorQuoteMailTexts.php` | FR-Q2, FR-Q5 |
+| `src/Infrastructure/Symfony/Routing/PublicRouteLoader.php` | FR-Q12 |
+| `src/Infrastructure/Symfony/Security/CrmKitQuoteAccessCheckerInterface.php` | FR-Q9 |
+| `src/Resources/config/doctrine-quotes/Quote.orm.xml` | FR-Q2, FR-Q5 |
+| `src/Resources/config/doctrine-quotes/QuoteAnswer.orm.xml` | FR-Q7, FR-Q8 |
+| `src/Resources/config/doctrine-quotes/QuoteFile.orm.xml` | FR-Q6 |
+| `src/Resources/config/doctrine-quotes/QuoteLine.orm.xml` | FR-Q2, FR-Q5 |
+| `src/Resources/config/doctrine-quotes/QuoteLink.orm.xml` | FR-Q7, FR-Q8 |
+| `src/Resources/config/doctrine-quotes/Sequence.orm.xml` | FR-Q4, FR-Q16 |
+| `src/Resources/public/css/nowo-crm-kit-public.css` | FR-Q12 |
+| `src/Resources/views/quote/_deal.html.twig` | FR-Q12 |
+| `src/Resources/views/quote/_public_layout.html.twig` | FR-Q12 |
+| `src/Resources/views/quote/_quote_body.html.twig` | FR-Q12 |
+| `src/Resources/views/quote/pdf.html.twig` | FR-Q12 |
+| `src/Resources/views/quote/public.html.twig` | FR-Q12 |
+| `src/Resources/views/quote/public_done.html.twig` | FR-Q12 |
+| `src/Resources/views/quote/public_gone.html.twig` | FR-Q12 |
+| `src/Resources/views/quote/show.html.twig` | FR-Q12 |
+| `src/Application/Quote/QuoteTotalsBySeries.php` | FR-Q16 |
+| `src/Domain/Read/Quote/QuoteCurrencyTotals.php` | FR-Q16 |
+| `src/Domain/Read/Quote/QuoteSeriesTotals.php` | FR-Q16 |
+| `src/Domain/Service/CrmQuoteTotalsBySeriesInterface.php` | FR-Q16 |
+| `src/Domain/Service/QuoteTotalsQuery.php` | FR-Q16 |

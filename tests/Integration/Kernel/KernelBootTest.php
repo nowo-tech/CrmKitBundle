@@ -134,7 +134,7 @@ final class KernelBootTest extends KernelTestCase
     public function testTheExplicitActorCheckerOfJobWritesIsConfigurable(): void
     {
         // Nothing configured, or an area checker without the explicit-actor check: the application access checker
-        // (fail-closed unless it implements it). A pass run without the 0.15.1 parameter keeps the default too.
+        // (fail-closed unless it implements it). A pass run without the 0.16.1 parameter keeps the default too.
         self::assertSame(CrmAccessCheckerInterface::class, $this->actorAlias([]));
         self::assertSame(CrmAccessCheckerInterface::class, $this->actorAlias(['security.access_checker' => 'app.areas'], ['app.areas' => AllowAllCrmKitAccessChecker::class]));
         self::assertSame(CrmAccessCheckerInterface::class, $this->actorAlias(['security.access_checker' => 'app.missing']));
@@ -177,8 +177,8 @@ final class KernelBootTest extends KernelTestCase
     public function testLaterPhasesAreRefusedUntilTheirRelease(): void
     {
         $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessage('nowo_crm_kit.quotes arrives with 0.5.0');
-        $this->bootKernel(['quotes' => ['enabled' => true]]);
+        $this->expectExceptionMessage('nowo_crm_kit.invoices arrives with phase D (after 0.16.0)');
+        $this->bootKernel(['invoices' => ['enabled' => true]]);
     }
 
     public function testWithoutDoctrineNothingIsPrependedAndThePassRefuses(): void

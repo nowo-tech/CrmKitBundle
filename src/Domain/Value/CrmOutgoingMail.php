@@ -33,6 +33,7 @@ final readonly class CrmOutgoingMail
      * @param string|null $tag the MailKit template key of the message, or null
      * @param string|null $logTag the tenant's sent-mail log tag (`crm:` + 32 hex characters), or null when the CRM
      *                            does not log through MailKit
+     * @param list<CrmMailAttachment> $attachments 0.16.0: files attached (a quote's PDF)
      *
      * @throws InvalidArgumentException a subject or a name that is not one safe line, or a text that is empty or too long
      */
@@ -46,6 +47,7 @@ final readonly class CrmOutgoingMail
         public ?EmailAddress $replyTo = null,
         public ?string $tag = null,
         public ?string $logTag = null,
+        public array $attachments = [],
     ) {
         if (!self::isLine($subject, self::MAX_SUBJECT, false)) {
             throw new InvalidArgumentException('A subject is 1 to 255 characters on one line.');

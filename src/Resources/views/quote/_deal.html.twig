@@ -1,0 +1,42 @@
+{#
+  The quotes of a deal (0.16.0, `quotes.enabled`): each revision (number · revision, title, status, gross total when
+  the reader may view amounts, validity date) linking to its page, and "New quote" opening its form on demand. Titles
+  are untrusted. Variables: quotes (see QuoteDealBlock::deal()), bundle.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+{%- set _b = bundle -%}
+<section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-quotes">
+    <div class="{{ nowo_ui_class('card_body', _b) }}">
+        <h2 class="{{ nowo_ui_class('card_title', _b) }}" id="crm-quotes-title">{{ 'quote.title'|trans({}, _d) }}</h2>
+        {% if quotes.rows is empty %}
+            <p data-testid="crm-quotes-empty">{{ 'quote.empty'|trans({}, _d) }}</p>
+        {% else %}
+            <div class="crm-kit-table-scroll" tabindex="0" role="region" aria-labelledby="crm-quotes-title">
+            <table class="{{ nowo_ui_class('table', _b) }}">
+                <thead><tr>
+                    <th scope="col">{{ 'quote.number'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'quote.form.series'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'quote.form.title'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'quote.status_label'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'quote.gross'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'quote.form.valid_until'|trans({}, _d) }}</th>
+                </tr></thead>
+                <tbody>
+                {% for row in quotes.rows %}
+                    <tr data-testid="crm-quote-row" data-status="{{ row.quote.status.value }}">
+                        <th scope="row"><a href="{{ row.href }}">{{ row.label }}</a></th>
+                        <td data-testid="crm-quote-series">{{ row.quote.seriesLabel ?? row.quote.seriesKey ?? '—' }}</td>
+                        <td>{{ row.quote.title }}</td>
+                        <td>{{ row.status }}</td>
+                        <td>{{ row.total ?? '—' }}</td>
+                        <td><time datetime="{{ row.quote.validUntil.value }}">{{ row.quote.validUntil.value }}</time></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        {% endif %}
+        {% if quotes.add %}<div class="{{ nowo_ui_class('toolbar', _b) }}">{{ include(nowo_ui_partial('action', _b), {action: quotes.add, context: 'toolbar', bundle: _b}) }}</div>{% endif %}
+    </div>
+</section>
+{{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: quotes.crm_dialog}, false) }}

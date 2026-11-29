@@ -283,6 +283,8 @@ timeline:
     empty: Nothing has happened yet.
     open: Open
 activity:
+    quote_sent: "Quote sent by %actor%"
+    quote_answered: "Quote answered by the customer"
     call: "Call logged by %actor%"
     meeting: "Meeting logged by %actor%"
     email: "E-mail logged by %actor%"
@@ -528,6 +530,9 @@ search:
     see_all: 'See all %count%'
 flash:
     conflict:
+        crm_quote_number_taken: "This series gave a number that is already used. Change the series format."
+        crm_quote_locked: "This quote was sent and cannot change any more: revise it to make a new version."
+        crm_quote_send_unavailable: "Quotes cannot be sent: no PDF renderer or mail sender is installed, or the PDF could not be made. Try again later."
         crm_mail_already_sent: 'This e-mail was sent already. Close the dialog to see it on the contact.'
         crm_hubspot_rate_limited: 'Too many key checks for this organisation. Wait a few minutes and try again.'
         crm_stage_invalid: 'This stage cannot be used: it belongs to another funnel, or the stage or the funnel is archived or closed.'
@@ -540,6 +545,18 @@ flash:
         crm_settings_stale: Someone changed the settings at the same moment. Check them and save again.
         crm_write_conflict: 'Another change of the same data arrived at the same moment. Try again.'
 error:
+    number_format_chars: "Use only A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" and the tokens."
+    number_format_token: "Unknown token: use {YYYY}, {YY}, {MM} or {NUM} / {NUM:n}."
+    number_format_counter: "Use exactly one counter {NUM} or {NUM:n}."
+    number_format_padding: "The counter width n is from 1 to 10."
+    number_format_month: "{MM} needs {YYYY} or {YY}."
+    number_format_too_long: "A number of this format can be longer than 60 characters."
+    quote_series_unknown: "This series does not exist."
+    quote_series_locked: "A numbered quote keeps its series."
+    quote_no_lines: "Add line items to the deal before making a quote."
+    quote_limit: "A deal holds at most 100 quotes."
+    quote_valid_past: "The validity date cannot be in the past."
+    quote_agree: "Tick the box to accept the quote."
     owner_filter: 'Choose Mine or No owner, not both.'
     hubspot_needs_person: 'A person must continue this import: it reached records owned by someone else.'
     hubspot_token_invalid: 'HubSpot refused this service key (or private app token), or it belongs to another account. Paste a valid one.'
@@ -1061,3 +1078,94 @@ line_item:
         period_default: 'As the product (one-off for a free line)'
 actor:
     system: "%label% (automatic)"
+quote:
+    title: "Quotes"
+    empty: "No quote yet."
+    new: "New quote"
+    new_intro: "The deal's line items are copied into the quote as they are now."
+    edit: "Edit quote"
+    created: "Quote created."
+    saved: "Quote saved."
+    deleted: "Quote deleted."
+    refreshed: "The deal's line items were copied again."
+    revised: "A new version of the quote was made."
+    number: "Number"
+    revision: "version %revision%"
+    status_label: "Status"
+    net: "Net"
+    tax: "Tax"
+    gross: "Total"
+    lines: "Lines"
+    sent: "Sent"
+    answer_label: "Answer"
+    evidence: "Evidence"
+    evidence_text: "Name typed: %name% · link sent to %email% · IP %ip% · browser %agent% · PDF SHA-256 %hash%"
+    page_kicker: "Quote · %deal%"
+    back_to_deal: "Back to the deal"
+    preview: "Preview PDF"
+    pdf: "PDF sent"
+    refresh: "Copy line items again"
+    delete: "Delete"
+    delete_confirm: "Delete this draft quote?"
+    revise: "Make a new version"
+    sent_flash: "Quote %number% sent."
+    mail_failed: "Quote %number% is sent, but the e-mail could not leave. Send it again."
+    issued: "Date"
+    customer: "Customer"
+    document_title: "Quote %number%"
+    status:
+        draft: "Draft"
+        sent: "Sent"
+        accepted: "Accepted"
+        rejected: "Rejected"
+        expired: "Expired"
+        superseded: "Replaced"
+    decision:
+        accepted: "Accepted"
+        rejected: "Rejected"
+    form:
+        series: "Series"
+        title: "Title"
+        valid_until: "Valid until"
+        terms: "Terms"
+    send:
+        title: "Send quote"
+        again: "Send again"
+        submit: "Send"
+        intro: "The PDF is attached and a personal link lets the customer accept or reject the quote without signing in."
+        to: "To"
+        to_name: "Name"
+        subject: "Subject"
+        message: "Message"
+        message_help: "The link to answer is added at the end."
+        locale: "Language of the PDF"
+    locale:
+        en: "English"
+        es: "Spanish"
+        fr: "French"
+        de: "German"
+        it: "Italian"
+        pt: "Portuguese"
+        nl: "Dutch"
+    mail:
+        subject: "Quote %number%: %title%"
+        message: "Hello,\n\nPlease find attached quote %number% (%title%), valid until %valid_until%.\n\nYou can accept or reject it with the personal link below.\n\nKind regards,\n%organisation%"
+    answer:
+        typed_name: "Your full name"
+        typed_name_help: "Typing your name signs your answer."
+        agree: "I accept this quote and its terms."
+        reason: "Reason (optional)"
+    public:
+        conflict: "Someone else is working on this quote right now. Try again in a moment."
+        title: "Quote"
+        pdf: "Download the PDF"
+        accept_title: "Accept"
+        accept_intro: "Your name, the time, your IP address and your browser are recorded with the PDF you accept."
+        accept: "Accept the quote"
+        reject_title: "Reject"
+        reject: "Reject the quote"
+        privacy: "Your answer is kept with the quote as evidence of the agreement (legal basis: contract)."
+        done_accepted: "Thank you: quote %number% is accepted."
+        done_rejected: "Thank you: your answer to quote %number% was recorded."
+        gone: "This link is not available."
+        limited: "Too many requests. Wait a few minutes and try again."

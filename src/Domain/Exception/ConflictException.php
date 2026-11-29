@@ -44,6 +44,15 @@ final class ConflictException extends RuntimeException implements CrmException
     /** 0.13.0: this *Write e-mail* form was sent already (a second submission of the same form). */
     public const MAIL_SENT = 'crm_mail_already_sent';
 
+    /** 0.16.0: the quote revision is not a draft (sent revisions never change: revise it), or not open any more. */
+    public const QUOTE_LOCKED = 'crm_quote_locked';
+
+    /** 0.16.0: no document renderer or mail sender is installed, or the PDF could not be rendered. */
+    public const QUOTE_SEND_UNAVAILABLE = 'crm_quote_send_unavailable';
+
+    /** 0.16.0: the number the series' format gives was already given by another scope (two formats render alike). */
+    public const QUOTE_NUMBER_TAKEN = 'crm_quote_number_taken';
+
     /**
      * @param string $errorCode one of the constants
      * @param string|null $recordId the record the conflict is about (merged: the survivor)

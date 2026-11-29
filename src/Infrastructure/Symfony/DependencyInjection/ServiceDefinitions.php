@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Api\Operation\CrmApiIdempotency;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiNextActionOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiPipeline;
+use Nowo\CrmKitBundle\Api\Operation\CrmApiQuoteOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiReadOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiRecordOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiRecords;
@@ -75,6 +76,15 @@ use Nowo\CrmKitBundle\Application\Port\CrmBatchLookupStoreInterface;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
 use Nowo\CrmKitBundle\Application\Port\ExternalRefHooksInterface;
 use Nowo\CrmKitBundle\Application\Port\ImportRunDispatcherInterface;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteLinkThrottleInterface;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteMailTextsInterface;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
+use Nowo\CrmKitBundle\Application\Quote\QuoteAnswers;
+use Nowo\CrmKitBundle\Application\Quote\QuoteHousekeeping;
+use Nowo\CrmKitBundle\Application\Quote\QuoteReader;
+use Nowo\CrmKitBundle\Application\Quote\QuoteService;
+use Nowo\CrmKitBundle\Application\Quote\QuoteSupport;
+use Nowo\CrmKitBundle\Application\Quote\QuoteTotalsBySeries;
 use Nowo\CrmKitBundle\Application\RecordPurger;
 use Nowo\CrmKitBundle\Application\RecordService;
 use Nowo\CrmKitBundle\Application\RecordViews;
@@ -107,7 +117,9 @@ use Nowo\CrmKitBundle\Domain\Event\NoteMentioned;
 use Nowo\CrmKitBundle\Domain\Port\CrmAccessCheckerInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorEmailLookupInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmArticleSuggesterInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmAuditSinkInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmBrandProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmFeatureGateInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmHostActivitySourceInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmHostObjectResolverInterface;
@@ -115,9 +127,11 @@ use Nowo\CrmKitBundle\Domain\Port\CrmMailSenderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmNotifierInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmPanelProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmPlanLimitsInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmRecordAudienceInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmRecordVisibilityInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmSecretBoxInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmSignatureProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmTaskPort;
 use Nowo\CrmKitBundle\Domain\Port\CrmTenantResolverInterface;
 use Nowo\CrmKitBundle\Domain\Port\IdGeneratorInterface;
@@ -129,6 +143,8 @@ use Nowo\CrmKitBundle\Domain\Service\CrmCatalogueInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmDealBatchLookupInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmExporterInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmPersonalDataInterface;
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmReaderInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmSettingsInterface;
 use Nowo\CrmKitBundle\Domain\Service\EmailTemplatesInterface;
@@ -158,6 +174,8 @@ use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCrmStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineEngagementStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineHubSpotStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrinePipelineStore;
+use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineQuoteLinkThrottle;
+use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineQuoteStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTemplateMailStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTransactionRunner;
 use Nowo\CrmKitBundle\Infrastructure\HubSpot\HttpHubSpotReader;
@@ -187,6 +205,9 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineDialogs;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineForms;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineRecordBlock;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\QuoteController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\QuoteDealBlock;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\QuoteLinkController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\RecordController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\RecordForms;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\RecordPage;
@@ -219,6 +240,9 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\MergeType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\NextActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\NoteType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ProductType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\QuoteAnswerType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\QuoteSendType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\QuoteType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\RecordType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\SettingsType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\StageMoveType;
@@ -234,15 +258,21 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Http\ImportDialogPageResolver;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Messenger\MessengerImportRunDispatcher;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Messenger\RunCrmImport;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Messenger\RunCrmImportHandler;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\ConfiguredCrmQuoteSettings;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\ConfiguredFeatureGate;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\ConfiguredPlanLimits;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NeutralCrmBrandProvider;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NoHostActivitySource;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NullCrmArticleSuggester;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NullCrmNotifier;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\OwnLinkSignatureProvider;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\PsrLogAuditSink;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\ScopedRecordAudience;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\SecurityActorDirectory;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\SingleTenantResolver;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\SymfonyUuidGenerator;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\TranslatorQuoteMailTexts;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Routing\PublicRouteLoader;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Routing\UiRouteLoader;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\AllowAllCrmKitAccessChecker;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\ConfigurableCrmKitAccessChecker;
@@ -321,6 +351,12 @@ final class ServiceDefinitions
     /** Prefix of the bundle's service ids and parameters. */
     public const P = NowoCrmKitBundle::ALIAS . '.';
 
+    /** 0.16.0: the quotes' document renderer (defined by CrmPortsPass when one is available). */
+    public const QUOTE_RENDERER = NowoCrmKitBundle::ALIAS . '.quotes.renderer';
+
+    /** 0.16.0: the quotes' mail sender (defined by CrmPortsPass when one is available). */
+    public const QUOTE_MAIL_SENDER = NowoCrmKitBundle::ALIAS . '.quotes.mail_sender';
+
     /** Messenger's event after a worker handled a message (its class name). */
     public const WORKER_MESSAGE_HANDLED = 'Symfony\\Component\\Messenger\\Event\\WorkerMessageHandledEvent';
 
@@ -345,7 +381,7 @@ final class ServiceDefinitions
         // REQ-UI-002: the area checker (security.*_roles, or the host's security.access_checker), the record checker
         // with its event, and the port adapter the application asks.
         $auth = service('security.authorization_checker')->nullOnInvalid();
-        $s->set(ConfigurableCrmKitAccessChecker::class)->args([$auth, param($p . 'security.access_roles'), param($p . 'security.manage_roles'), param($p . 'security.settings_roles'), param($p . 'security.export_roles'), param($p . 'security.erase_roles'), param($p . 'security.amounts_roles'), param($p . 'security.campaigns_roles')]);
+        $s->set(ConfigurableCrmKitAccessChecker::class)->args([$auth, param($p . 'security.access_roles'), param($p . 'security.manage_roles'), param($p . 'security.settings_roles'), param($p . 'security.export_roles'), param($p . 'security.erase_roles'), param($p . 'security.amounts_roles'), param($p . 'security.campaigns_roles'), param($p . 'security.quotes_send_roles')]);
         $s->set(AllowAllCrmKitAccessChecker::class);
         $s->alias(CrmKitAccessCheckerInterface::class, ConfigurableCrmKitAccessChecker::class)->public();
         $s->set(ScopedRecordVisibility::class)->args([service(CrmKitAccessCheckerInterface::class), service('security.token_storage')->nullOnInvalid(), $events, param($p . 'security.resource_scoping')]);
@@ -365,7 +401,7 @@ final class ServiceDefinitions
         $s->set($p . 'default.actor_directory', SecurityActorDirectory::class)->args([service('security.token_storage')->nullOnInvalid(), service(CrmActorResolverInterface::class)]);
         $s->set($p . 'default.audit_sink', PsrLogAuditSink::class)->args([$logger]);
         $s->set(IdGeneratorInterface::class, SymfonyUuidGenerator::class);
-        // 0.15.1: the explicit-actor checker of job writes as a person (security.actor_access_checker, or a
+        // 0.16.1: the explicit-actor checker of job writes as a person (security.actor_access_checker, or a
         // security.access_checker implementing CrmActorAccessCheckerInterface: CrmKitWebUiSecurityPass); by default
         // the application's port, which refuses them unless it implements CrmActorAccessCheckerInterface.
         $s->alias($p . 'actor_access_checker', CrmAccessCheckerInterface::class);
@@ -479,19 +515,25 @@ final class ServiceDefinitions
         // System API for the host's backend jobs: tenant-scoped, no access checks (USAGE "Batch lookups for host jobs").
         // 0.14.0: the product catalogue and the line items (they belong to deals: pipeline.enabled too).
         $catalogOn = $pipeline && is_array($config['catalog'] ?? null) && ($config['catalog']['enabled'] ?? false) === true;
+        // 0.16.0: the quotes (they copy line items: catalog.enabled too) and the article suggester port (FR-081).
+        $quotesOn  = $catalogOn && is_array($config['quotes'] ?? null) && ($config['quotes']['enabled'] ?? false) === true;
+        $suggester = is_array($config['knowledge'] ?? null) && is_string($config['knowledge']['article_suggester'] ?? null) && $config['knowledge']['article_suggester'] !== '' ? $config['knowledge']['article_suggester'] : NullCrmArticleSuggester::class;
+        $s->set(NullCrmArticleSuggester::class);
+        $s->alias(CrmArticleSuggesterInterface::class, $suggester)->public();
         $s->set(CrmBatchLookup::class)->args([service(CrmBatchLookupStoreInterface::class), service(PartyCatalogue::class), $pipeline]);
         $s->alias(CrmBatchLookupInterface::class, CrmBatchLookup::class)->public();
         $s->alias(CrmDealBatchLookupInterface::class, CrmBatchLookup::class)->public();
 
         // Console.
         $api = is_array($config['api'] ?? null) && ($config['api']['enabled'] ?? false) === true;
-        $s->set(PurgeCommand::class)->args([service(RecordPurger::class), $api ? service(CrmApiIdempotencyStoreInterface::class) : null, $clock])->tag('console.command');
+        $s->set(PurgeCommand::class)->args([service(RecordPurger::class), $api ? service(CrmApiIdempotencyStoreInterface::class) : null, $clock, $quotesOn ? service(QuoteHousekeeping::class) : null])->tag('console.command');
         $s->set(ImportResumeCommand::class)->args([service(ImportService::class)])->tag('console.command');
         $s->set(CountersRebuildCommand::class)->args([service(CrmStoreInterface::class), service(PlanCounter::class), service(TransactionRunnerInterface::class), $housekeeping])->tag('console.command');
 
         // HTTP.
-        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn])->tag('routing.loader');
-        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn])->tag('routing.loader');
+        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn, $quotesOn])->tag('routing.loader');
+        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn, $quotesOn])->tag('routing.loader');
+        $s->set(PublicRouteLoader::class)->args([$quotesOn, param($p . 'quotes.public_path')])->tag('routing.loader');
         $s->set(DomainExceptionListener::class)->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 32]);
         if (interface_exists(ConflictResponseFormatterInterface::class)) {
             $s->set(CrmConflictFormatter::class)->tag('nowo_transaction_doctrine.conflict_response_formatter', ['priority' => 10]);
@@ -499,10 +541,13 @@ final class ServiceDefinitions
         $ui      = is_array($config['ui'] ?? null) && ($config['ui']['enabled'] ?? false) === true;
         $catalog = $catalogOn;
         if ($pipeline) {
-            self::pipeline($container, $activities, $catalog);
+            self::pipeline($container, $activities, $catalog, $quotesOn);
         }
         if ($catalog) {
             self::catalog($container);
+        }
+        if ($quotesOn) {
+            self::quotes($container);
         }
         if ($activities) {
             self::activities($container, $config, $pipeline, $mentions);
@@ -526,13 +571,13 @@ final class ServiceDefinitions
                 ->tag('kernel.event_listener', ['event' => self::WORKER_MESSAGE_FAILED, 'method' => 'clear', 'priority' => -2048]);
         }
         if ($api) {
-            self::api($container, $pipeline, $catalog);
+            self::api($container, $pipeline, $catalog, $quotesOn);
         }
         if ($ui) {
             self::ui($container, self::tabIcons($config['ui']), $templates, $catalog);
         }
         if ($ui && $pipeline) {
-            self::pipelineUi($container, $catalog);
+            self::pipelineUi($container, $catalog, $quotesOn);
         }
         if ($ui && $activities) {
             self::activitiesUi($container, $mentions, $templates);
@@ -800,14 +845,14 @@ final class ServiceDefinitions
     /**
      * The funnels (0.3.0, only with `pipeline.enabled`).
      */
-    private static function pipeline(ContainerConfigurator $container, bool $activities = false, bool $catalog = false): void
+    private static function pipeline(ContainerConfigurator $container, bool $activities = false, bool $catalog = false, bool $quotes = false): void
     {
         $s = $container->services();
         $p = self::P;
         $s->set(DoctrinePipelineStore::class)->args([service(DoctrineTransactionRunner::class)]);
         $s->alias(PipelineStoreInterface::class, DoctrinePipelineStore::class);
         $s->set(PipelineSupport::class)->args([service(WriteSupport::class), service(PipelineStoreInterface::class), param($p . 'pipeline.lost_reasons')]);
-        $s->set(PipelineHousekeeping::class)->args([service(PipelineStoreInterface::class), service(CrmStoreInterface::class), service(PlanCounter::class), $activities ? service(EngagementHousekeeping::class) : null, $catalog ? service(CatalogStoreInterface::class) : null]);
+        $s->set(PipelineHousekeeping::class)->args([service(PipelineStoreInterface::class), service(CrmStoreInterface::class), service(PlanCounter::class), $activities ? service(EngagementHousekeeping::class) : null, $catalog ? service(CatalogStoreInterface::class) : null, $quotes ? service(QuoteStoreInterface::class) : null]);
         // The task port: pipeline.task_port, else the TaskBoard bridge (CrmPortsPass), else the built-in list.
         $s->set($p . 'default.task_port', BuiltInCrmTaskPort::class);
         $s->alias(CrmTaskPort::class, $p . 'default.task_port')->public();
@@ -839,10 +884,44 @@ final class ServiceDefinitions
     }
 
     /**
+     * The quotes (0.16.0, only with `quotes.enabled`, `catalog.enabled` and `pipeline.enabled`). The renderer, the
+     * brand provider, the mail sender and the signature provider are resolved by CrmPortsPass.
+     */
+    private static function quotes(ContainerConfigurator $container): void
+    {
+        $s = $container->services();
+        $p = self::P;
+        $s->set(DoctrineQuoteStore::class)->args([service(DoctrineTransactionRunner::class)]);
+        $s->alias(QuoteStoreInterface::class, DoctrineQuoteStore::class);
+        $s->set(ConfiguredCrmQuoteSettings::class);
+        $s->alias(CrmQuoteSettingsProviderInterface::class, ConfiguredCrmQuoteSettings::class)->public();
+        $s->set(CrmQuoteNumberFormatValidator::class)->public();
+        $s->set(QuoteSupport::class)->args([service(PipelineSupport::class), service(CatalogStoreInterface::class), service(QuoteStoreInterface::class), service(CrmQuoteSettingsProviderInterface::class), param($p . 'quotes.validity_days'), param($p . 'quotes.default_terms'), param($p . 'quotes.number_format'), param($p . 'quotes.link_ttl_days'), param($p . 'quotes.lost_reason')]);
+        $s->set(NeutralCrmBrandProvider::class);
+        $s->alias(CrmBrandProviderInterface::class, NeutralCrmBrandProvider::class);
+        $s->set(OwnLinkSignatureProvider::class)->args([service('router'), param($p . 'quotes.public_base_url')]);
+        $s->alias(CrmSignatureProviderInterface::class, OwnLinkSignatureProvider::class);
+        $s->set(TranslatorQuoteMailTexts::class)->args([service('translator')]);
+        $s->alias(QuoteMailTextsInterface::class, TranslatorQuoteMailTexts::class);
+        $renderer = service(self::QUOTE_RENDERER)->nullOnInvalid();
+        $mailer   = service(self::QUOTE_MAIL_SENDER)->nullOnInvalid();
+        $s->set(QuoteService::class)->args([service(QuoteSupport::class), service(QuoteMailTextsInterface::class), service(CrmSignatureProviderInterface::class), service(CrmBrandProviderInterface::class), $renderer, $mailer, service('logger')->nullOnInvalid()])->public();
+        $s->set(QuoteTotalsBySeries::class)->args([service(QuoteSupport::class)]);
+        $s->alias(CrmQuoteTotalsBySeriesInterface::class, QuoteTotalsBySeries::class)->public();
+        $s->set(QuoteReader::class)->args([service(QuoteSupport::class), service(CrmBrandProviderInterface::class), $renderer, $mailer])->public();
+        $s->set(DoctrineQuoteLinkThrottle::class)->args([service(QuoteStoreInterface::class), service(TransactionRunnerInterface::class), param($p . 'quotes.link_rate_limit')]);
+        $s->alias(QuoteLinkThrottleInterface::class, DoctrineQuoteLinkThrottle::class);
+        $s->set(QuoteAnswers::class)->args([service(QuoteSupport::class), service(TransactionRunnerInterface::class), service(CrmBrandProviderInterface::class), service($p . 'clock'), service(QuoteLinkThrottleInterface::class)])->public();
+        $s->set(QuoteHousekeeping::class)->args([service(QuoteStoreInterface::class), service(TransactionRunnerInterface::class), service($p . 'clock'), service(CrmAuditSinkInterface::class), service(CrmQuoteSettingsProviderInterface::class), param($p . 'quotes.answer_evidence_retention_days'), service('logger')->nullOnInvalid()]);
+        $s->set(QuoteLinkController::class)->args([service(QuoteAnswers::class), service('twig'), service('form.factory'), service('translator'), param($p . 'quotes.answer_csrf_token_id'), param($p . 'quotes.public_csp')])->public()->tag('controller.service_arguments');
+        $s->set(QuoteAnswerType::class)->tag('form.type');
+    }
+
+    /**
      * The API (0.3.0, only with `api.enabled`): the operations, the principal caller, the idempotency store and, with
      * `api.http.enabled`, the `/crm/v1` routes' controller and error listener.
      */
-    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false): void
+    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false, bool $quotes = false): void
     {
         $s = $container->services();
         $p = self::P;
@@ -850,7 +929,7 @@ final class ServiceDefinitions
         $s->alias(CrmApiIdempotencyStoreInterface::class, DoctrineCrmApiIdempotencyStore::class)->public();
         $s->set(PrincipalCallerFactory::class)->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service(ScopedRecordVisibility::class), service(CrmActorDirectoryInterface::class), service(CrmActorResolverInterface::class)]);
         $s->alias(CrmApiCallerFactoryInterface::class, PrincipalCallerFactory::class)->public();
-        $s->set(CrmApiOperations::class)->args([$pipeline, $catalog])->public();
+        $s->set(CrmApiOperations::class)->args([$pipeline, $catalog, $quotes])->public();
         $s->set(CrmApiGuard::class)->args([service(CrmAccess::class), service(CrmApiCallerFactoryInterface::class), service(CrmApiOperations::class)]);
         $s->set(CrmApiIdempotency::class)->args([service(CrmApiIdempotencyStoreInterface::class), service($p . 'clock'), param($p . 'api.idempotency_ttl_seconds')]);
         $s->set(CrmApiWriter::class)->args([service(CrmApiGuard::class), service(CrmApiIdempotency::class)]);
@@ -870,6 +949,8 @@ final class ServiceDefinitions
             $cat = service(CrmApiCatalog::class);
         }
         $s->set(CrmApiCatalogOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiCursorCodec::class), $cat, $pipe])->public();
+        // 0.16.0: the quote operations (404 while the quotes are off).
+        $s->set(CrmApiQuoteOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), $quotes ? service(DealReader::class) : null, $quotes ? service(QuoteReader::class) : null, $quotes ? service(QuoteService::class) : null])->public();
         $s->set(CrmApiNextActionOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), $pipe])->public();
         $s->set(ApiPurgeIdempotencyCommand::class)->args([service(CrmApiIdempotencyStoreInterface::class), service($p . 'clock')])->tag('console.command');
 
@@ -878,7 +959,7 @@ final class ServiceDefinitions
         $s->set(ConfiguredCrmApiTenantResolver::class)->args([service(CrmTenantResolverInterface::class)]);
         $s->alias(CrmApiAuthenticatorInterface::class, $p . 'api.authenticator');
         $s->alias(CrmApiTenantResolverInterface::class, $p . 'api.tenant_resolver');
-        $s->set(CrmApiController::class)->args([service(CrmApiAuthenticatorInterface::class), service(CrmApiTenantResolverInterface::class), service(CrmApiReadOperations::class), service(CrmApiRecordOperations::class), service(CrmApiRelationOperations::class), service(CrmApiDealOperations::class), service(CrmApiNextActionOperations::class), param($p . 'api.page_size'), service(CrmApiCatalogOperations::class)])->public()->tag('controller.service_arguments');
+        $s->set(CrmApiController::class)->args([service(CrmApiAuthenticatorInterface::class), service(CrmApiTenantResolverInterface::class), service(CrmApiReadOperations::class), service(CrmApiRecordOperations::class), service(CrmApiRelationOperations::class), service(CrmApiDealOperations::class), service(CrmApiNextActionOperations::class), param($p . 'api.page_size'), service(CrmApiCatalogOperations::class), service(CrmApiQuoteOperations::class)])->public()->tag('controller.service_arguments');
         $s->set(CrmApiExceptionListener::class)->args([service('nowo_transaction_doctrine.conflict_response_policy'), service('logger')->nullOnInvalid()])
             ->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 128]);
     }
@@ -886,11 +967,21 @@ final class ServiceDefinitions
     /**
      * The funnel pages (0.3.0, with `ui.enabled` and `pipeline.enabled`).
      */
-    private static function pipelineUi(ContainerConfigurator $container, bool $catalog = false): void
+    private static function pipelineUi(ContainerConfigurator $container, bool $catalog = false, bool $quotes = false): void
     {
-        $s     = $container->services();
-        $p     = self::P;
-        $block = null;
+        $s      = $container->services();
+        $p      = self::P;
+        $block  = null;
+        $quoted = null;
+        if ($quotes) {
+            // 0.16.0: the quote pages and the deal page's quotes section; their forms always open in their own dialog.
+            $s->set($p . 'quote_dialogs', PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid(), true, QuoteController::DIALOG]);
+            $s->set(QuoteDealBlock::class)->args([service(UiSupport::class), service(QuoteReader::class), service($p . 'quote_dialogs')]);
+            $s->set(QuoteController::class)->args([service(UiSupport::class), service(QuoteReader::class), service(QuoteService::class), service(DealReader::class), service(CrmReaderInterface::class), service($p . 'quote_dialogs')])->public()->tag('controller.service_arguments');
+            $s->set(QuoteType::class)->tag('form.type');
+            $s->set(QuoteSendType::class)->tag('form.type');
+            $quoted = service(QuoteDealBlock::class);
+        }
         if ($catalog) {
             // 0.14.0: the catalogue pages and the deal / funnel page parts; their forms always open in their own dialog.
             $s->set($p . 'catalog_dialogs', PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid(), true, CatalogController::DIALOG]);
@@ -901,7 +992,7 @@ final class ServiceDefinitions
             $block = service(CatalogDealBlock::class);
         }
         $s->set(PipelineForms::class)->args([service(RecordForms::class), service(CrmReaderInterface::class), param($p . 'pipeline.lost_reasons')]);
-        $s->set(PipelineController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(DealService::class), service(NextActionService::class), service(PartyStageService::class), service(PipelineForms::class), service(CrmAccess::class), service(CrmApiCursorCodec::class), service(PipelineDialogs::class), service(CrmReaderInterface::class), $block])->public()->tag('controller.service_arguments');
+        $s->set(PipelineController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(DealService::class), service(NextActionService::class), service(PartyStageService::class), service(PipelineForms::class), service(CrmAccess::class), service(CrmApiCursorCodec::class), service(PipelineDialogs::class), service(CrmReaderInterface::class), $block, $quoted])->public()->tag('controller.service_arguments');
         $s->set(PipelineAdminController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(FunnelService::class), service(FunnelStatistics::class), service(PipelineForms::class), service(CrmAccess::class), service(PipelineDialogs::class), $block])->public()->tag('controller.service_arguments');
         $s->set(PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid()]);
         $s->set(PipelineRecordBlock::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(PartyStageService::class), service(NextActionService::class), service(PipelineForms::class), service(PipelineDialogs::class)]);

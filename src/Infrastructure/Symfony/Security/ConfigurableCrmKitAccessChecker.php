@@ -10,11 +10,11 @@ use Throwable;
 /**
  * The default area checker (REQ-UI-002): granted when the security user holds **any** role of the area's list
  * (`security.access_roles`, `manage_roles`, `settings_roles`, `export_roles`, `erase_roles`, `amounts_roles`,
- * `campaigns_roles`). An empty list (allowed for `access_roles`, `manage_roles`, `amounts_roles` and `campaigns_roles`
+ * `campaigns_roles`, 0.16.0 `quotes_send_roles`). An empty list (allowed for `access_roles`, `manage_roles`, `amounts_roles` and `campaigns_roles`
  * only) means any authenticated user for that area (the firewall and the record checks still apply). Without SecurityBundle, or
  * without a user, nothing is granted (fail closed), unless the list is empty. Stateless.
  */
-final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKitAccessCheckerInterface
+final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKitAccessCheckerInterface, CrmKitQuoteAccessCheckerInterface
 {
     /**
      * @param list<string> $accessRoles
@@ -24,6 +24,7 @@ final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKi
      * @param list<string> $eraseRoles
      * @param list<string> $amountsRoles
      * @param list<string> $campaignsRoles
+     * @param list<string> $quotesSendRoles 0.16.0
      */
     public function __construct(
         private ?AuthorizationCheckerInterface $authorization = null,
@@ -34,6 +35,7 @@ final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKi
         private array $eraseRoles = ['ROLE_ADMIN'],
         private array $amountsRoles = ['ROLE_ADMIN'],
         private array $campaignsRoles = ['ROLE_ADMIN'],
+        private array $quotesSendRoles = ['ROLE_ADMIN'],
     ) {
     }
 
@@ -95,6 +97,12 @@ final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKi
     public function canSendCampaigns(?object $user, ?string $tenantKey = null): bool
     {
         return $this->any($user, $this->campaignsRoles);
+    }
+
+    /** {@inheritDoc} */
+    public function canSendQuotes(?object $user, ?string $tenantKey = null): bool
+    {
+        return $this->any($user, $this->quotesSendRoles);
     }
 
     /**

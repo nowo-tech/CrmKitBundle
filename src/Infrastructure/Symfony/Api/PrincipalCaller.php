@@ -16,6 +16,7 @@ use Nowo\CrmKitBundle\Domain\Value\AuditOrigin;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitAccessCheckerInterface;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitQuoteAccessCheckerInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmResourceAccessChecker;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\ScopedRecordVisibility;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\TenantAwareCrmKitAccessCheckerInterface;
@@ -155,6 +156,7 @@ final readonly class PrincipalCaller implements CrmCallerInterface
                 CrmPermission::Delete      => $a->canDelete($user, $t),
                 CrmPermission::AmountsView => $a->canViewAmounts($user, $t),
                 CrmPermission::Manage      => $a->canManageSettings($user, $t),
+                CrmPermission::QuotesSend  => $a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user, $t) : $a->canEdit($user, $t) && $a->canViewAmounts($user, $t),
                 default                    => true,
             };
         }
@@ -165,6 +167,7 @@ final readonly class PrincipalCaller implements CrmCallerInterface
             CrmPermission::Delete      => $a->canDelete($user),
             CrmPermission::AmountsView => $a->canViewAmounts($user),
             CrmPermission::Manage      => $a->canManageSettings($user),
+            CrmPermission::QuotesSend  => $a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user) : $a->canEdit($user) && $a->canViewAmounts($user),
             default                    => true,
         };
     }

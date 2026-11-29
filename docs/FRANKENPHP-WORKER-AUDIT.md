@@ -43,6 +43,7 @@ run with alternating tenants and actors.
 | `HubSpotToken` | its own plaintext, for the object's life | the plaintext sits in a suspended generator's frame owned by the object, created per call and collected with it; never a service property |
 | Secret boxes (`SodiumCrmSecretBox`, `DoctrineEncryptCrmSecretBox`) | the configured keys / the encryptor registry | configuration only; no plaintext and no per-tenant state between calls; `secrets:rotate` works one connection per unit |
 | `RunCrmImportHandler`, `MessengerImportRunDispatcher` | none | ids only in the messages; the handler claims the import like the resume command and dispatches the next message |
+| Quote services (`QuoteService`, `QuoteReader`, `QuoteAnswers`, `QuoteHousekeeping`), ReportKit bridge, `QuoteLinkController` | none | readonly, per-call values only; the PDF bytes, the token and the mail live in the call; bound copies (`as()`) are never assigned to a property |
 | Caches | none | the kit keeps no cache |
 
 Host ports (tenant resolver, access checker, directory, panels, resolvers) are host code: they must be stateless too

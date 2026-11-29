@@ -283,6 +283,8 @@ timeline:
     empty: Noch ist nichts passiert.
     open: Öffnen
 activity:
+    quote_sent: "Angebot gesendet von %actor%"
+    quote_answered: "Angebot vom Kunden beantwortet"
     call: "Anruf erfasst von %actor%"
     meeting: "Meeting erfasst von %actor%"
     email: "E-Mail erfasst von %actor%"
@@ -528,6 +530,9 @@ search:
     see_all: 'Alle %count% anzeigen'
 flash:
     conflict:
+        crm_quote_number_taken: "Diese Serie hat eine bereits vergebene Nummer erzeugt. Ändern Sie das Format der Serie."
+        crm_quote_locked: "Dieses Angebot wurde gesendet und kann nicht mehr geändert werden: Erstellen Sie eine neue Version."
+        crm_quote_send_unavailable: "Angebote können nicht gesendet werden: Es ist kein PDF-Renderer oder E-Mail-Versand installiert, oder das PDF konnte nicht erstellt werden. Versuchen Sie es später erneut."
         crm_mail_already_sent: 'Diese E-Mail wurde bereits gesendet. Schließen Sie den Dialog, um sie beim Kontakt zu sehen.'
         crm_hubspot_rate_limited: 'Zu viele Schlüsselprüfungen für diese Organisation. Warten Sie einige Minuten.'
         crm_stage_invalid: 'Diese Phase kann nicht verwendet werden: Sie gehört zu einem anderen Trichter, oder die Phase oder der Trichter ist archiviert oder abgeschlossen.'
@@ -540,6 +545,18 @@ flash:
         crm_settings_stale: Jemand hat die Einstellungen gleichzeitig geändert. Prüfen Sie sie und speichern Sie erneut.
         crm_write_conflict: 'Eine andere Änderung derselben Daten kam im selben Moment an. Versuchen Sie es erneut.'
 error:
+    number_format_chars: "Nur A-Z, a-z, 0-9, „/“, „.“, „_“, „-“ und die Platzhalter verwenden."
+    number_format_token: "Unbekannter Platzhalter: {YYYY}, {YY}, {MM} oder {NUM} / {NUM:n} verwenden."
+    number_format_counter: "Genau einen Zähler {NUM} oder {NUM:n} verwenden."
+    number_format_padding: "Die Zählerbreite n liegt zwischen 1 und 10."
+    number_format_month: "{MM} braucht {YYYY} oder {YY}."
+    number_format_too_long: "Eine Nummer dieses Formats kann länger als 60 Zeichen sein."
+    quote_series_unknown: "Diese Serie gibt es nicht."
+    quote_series_locked: "Ein nummeriertes Angebot behält seine Serie."
+    quote_no_lines: "Fügen Sie dem Deal Positionen hinzu, bevor Sie ein Angebot erstellen."
+    quote_limit: "Ein Deal hat höchstens 100 Angebote."
+    quote_valid_past: "Das Gültigkeitsdatum darf nicht in der Vergangenheit liegen."
+    quote_agree: "Setzen Sie das Häkchen, um das Angebot anzunehmen."
     owner_filter: 'Wähle Meine oder Ohne Verantwortliche, nicht beides.'
     hubspot_needs_person: 'Eine Person muss diesen Import fortsetzen: er hat Datensätze anderer Personen erreicht.'
     hubspot_token_invalid: 'HubSpot hat diesen Service Key (oder Private-App-Token) abgelehnt, oder er gehört zu einem anderen Konto. Fügen Sie einen gültigen ein.'
@@ -1061,3 +1078,94 @@ line_item:
         period_default: 'Wie das Produkt (einmalig bei einer freien Position)'
 actor:
     system: "%label% (automatisch)"
+quote:
+    title: "Angebote"
+    empty: "Noch kein Angebot."
+    new: "Neues Angebot"
+    new_intro: "Die Positionen des Deals werden so ins Angebot kopiert, wie sie jetzt sind."
+    edit: "Angebot bearbeiten"
+    created: "Angebot erstellt."
+    saved: "Angebot gespeichert."
+    deleted: "Angebot gelöscht."
+    refreshed: "Die Positionen des Deals wurden erneut kopiert."
+    revised: "Eine neue Version des Angebots wurde erstellt."
+    number: "Nummer"
+    revision: "Version %revision%"
+    status_label: "Status"
+    net: "Netto"
+    tax: "Steuer"
+    gross: "Gesamt"
+    lines: "Positionen"
+    sent: "Gesendet"
+    answer_label: "Antwort"
+    evidence: "Nachweis"
+    evidence_text: "Eingegebener Name: %name% · Link gesendet an %email% · IP %ip% · Browser %agent% · SHA-256 des PDF %hash%"
+    page_kicker: "Angebot · %deal%"
+    back_to_deal: "Zurück zum Deal"
+    preview: "PDF-Vorschau"
+    pdf: "Gesendetes PDF"
+    refresh: "Positionen erneut kopieren"
+    delete: "Löschen"
+    delete_confirm: "Diesen Angebotsentwurf löschen?"
+    revise: "Neue Version erstellen"
+    sent_flash: "Angebot %number% gesendet."
+    mail_failed: "Angebot %number% ist gesendet, aber die E-Mail konnte nicht verschickt werden. Senden Sie es erneut."
+    issued: "Datum"
+    customer: "Kunde"
+    document_title: "Angebot %number%"
+    status:
+        draft: "Entwurf"
+        sent: "Gesendet"
+        accepted: "Angenommen"
+        rejected: "Abgelehnt"
+        expired: "Abgelaufen"
+        superseded: "Ersetzt"
+    decision:
+        accepted: "Angenommen"
+        rejected: "Abgelehnt"
+    form:
+        series: "Nummernkreis"
+        title: "Titel"
+        valid_until: "Gültig bis"
+        terms: "Bedingungen"
+    send:
+        title: "Angebot senden"
+        again: "Erneut senden"
+        submit: "Senden"
+        intro: "Das PDF wird angehängt, und ein persönlicher Link lässt den Kunden das Angebot ohne Anmeldung annehmen oder ablehnen."
+        to: "An"
+        to_name: "Name"
+        subject: "Betreff"
+        message: "Nachricht"
+        message_help: "Der Antwortlink wird am Ende angefügt."
+        locale: "Sprache des PDF"
+    locale:
+        en: "Englisch"
+        es: "Spanisch"
+        fr: "Französisch"
+        de: "Deutsch"
+        it: "Italienisch"
+        pt: "Portugiesisch"
+        nl: "Niederländisch"
+    mail:
+        subject: "Angebot %number%: %title%"
+        message: "Guten Tag,\n\nanbei erhalten Sie das Angebot %number% (%title%), gültig bis %valid_until%.\n\nÜber den persönlichen Link unten können Sie es annehmen oder ablehnen.\n\nMit freundlichen Grüßen\n%organisation%"
+    answer:
+        typed_name: "Ihr vollständiger Name"
+        typed_name_help: "Mit der Eingabe Ihres Namens unterzeichnen Sie Ihre Antwort."
+        agree: "Ich nehme dieses Angebot und seine Bedingungen an."
+        reason: "Grund (optional)"
+    public:
+        conflict: "Gerade arbeitet jemand an diesem Angebot. Versuchen Sie es gleich noch einmal."
+        title: "Angebot"
+        pdf: "PDF herunterladen"
+        accept_title: "Annehmen"
+        accept_intro: "Ihr Name, die Uhrzeit, Ihre IP-Adresse und Ihr Browser werden mit dem angenommenen PDF gespeichert."
+        accept: "Angebot annehmen"
+        reject_title: "Ablehnen"
+        reject: "Angebot ablehnen"
+        privacy: "Ihre Antwort wird als Nachweis der Vereinbarung mit dem Angebot aufbewahrt (Rechtsgrundlage: Vertrag)."
+        done_accepted: "Vielen Dank: Angebot %number% ist angenommen."
+        done_rejected: "Vielen Dank: Ihre Antwort auf Angebot %number% wurde gespeichert."
+        gone: "Dieser Link ist nicht verfügbar."
+        limited: "Zu viele Anfragen. Warten Sie einige Minuten und versuchen Sie es erneut."

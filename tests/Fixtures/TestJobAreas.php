@@ -12,7 +12,7 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitAccessCheckerInterface;
 
 /**
- * 0.15.1: a host area checker (`security.access_checker`) that also implements the explicit-actor check of job
+ * 0.16.1: a host area checker (`security.access_checker`) that also implements the explicit-actor check of job
  * writes: every area open (demos), job writes as a person answered from the grants of {@see TestContext}.
  */
 final readonly class TestJobAreas implements CrmKitAccessCheckerInterface, CrmActorAccessCheckerInterface

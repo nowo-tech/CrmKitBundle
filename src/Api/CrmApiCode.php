@@ -57,6 +57,15 @@ final class CrmApiCode
 
     public const TASK_REFUSED = 'CRM_010';
 
+    /** 0.16.0: the quote revision is not a draft (or no longer open). */
+    public const QUOTE_LOCKED = 'CRM_011';
+
+    /** 0.16.0: quotes cannot be sent (no renderer or mail sender, or the PDF failed). */
+    public const QUOTE_SEND_UNAVAILABLE = 'CRM_012';
+
+    /** 0.16.0: the series gave a number another scope gave already. */
+    public const QUOTE_NUMBER_TAKEN = 'CRM_013';
+
     public const CONFLICT_UNCOMMITTED = 'CONFLICT_001';
 
     public const CONFLICT_COMMITTED = 'CONFLICT_002';
@@ -65,60 +74,66 @@ final class CrmApiCode
 
     /** HTTP status of each code. */
     public const STATUS = [
-        self::INPUT_MISSING        => 400,
-        self::INPUT_MALFORMED      => 400,
-        self::INPUT_CURSOR         => 400,
-        self::INPUT_REFUSED        => 422,
-        self::IDEMP_MISMATCH       => 409,
-        self::IDEMP_INVALID        => 400,
-        self::IDEMP_STORE          => 503,
-        self::IDEMP_MISSING        => 428,
-        self::VERSION_MISSING      => 428,
-        self::NOT_FOUND            => 404,
-        self::TOKEN                => 403,
-        self::DENIED               => 403,
-        self::STALE                => 409,
-        self::MERGED               => 409,
-        self::TRASHED              => 409,
-        self::LIMIT                => 409,
-        self::WRITE_CONFLICT       => 409,
-        self::HIDDEN_DUPLICATE     => 409,
-        self::LOST_REASON          => 422,
-        self::STAGE                => 409,
-        self::TASK_UNAVAILABLE     => 503,
-        self::TASK_REFUSED         => 502,
-        self::CONFLICT_UNCOMMITTED => 409,
-        self::CONFLICT_COMMITTED   => 409,
-        self::SERVER               => 500,
+        self::INPUT_MISSING          => 400,
+        self::INPUT_MALFORMED        => 400,
+        self::INPUT_CURSOR           => 400,
+        self::INPUT_REFUSED          => 422,
+        self::IDEMP_MISMATCH         => 409,
+        self::IDEMP_INVALID          => 400,
+        self::IDEMP_STORE            => 503,
+        self::IDEMP_MISSING          => 428,
+        self::VERSION_MISSING        => 428,
+        self::NOT_FOUND              => 404,
+        self::TOKEN                  => 403,
+        self::DENIED                 => 403,
+        self::STALE                  => 409,
+        self::MERGED                 => 409,
+        self::TRASHED                => 409,
+        self::LIMIT                  => 409,
+        self::WRITE_CONFLICT         => 409,
+        self::HIDDEN_DUPLICATE       => 409,
+        self::LOST_REASON            => 422,
+        self::STAGE                  => 409,
+        self::TASK_UNAVAILABLE       => 503,
+        self::TASK_REFUSED           => 502,
+        self::QUOTE_LOCKED           => 409,
+        self::QUOTE_SEND_UNAVAILABLE => 503,
+        self::QUOTE_NUMBER_TAKEN     => 409,
+        self::CONFLICT_UNCOMMITTED   => 409,
+        self::CONFLICT_COMMITTED     => 409,
+        self::SERVER                 => 500,
     ];
 
     /** Static English message of each code. */
     public const MESSAGES = [
-        self::INPUT_MISSING        => 'A required field is missing.',
-        self::INPUT_MALFORMED      => 'A field is malformed or unknown.',
-        self::INPUT_CURSOR         => 'The cursor is not valid for this list. Start the list again.',
-        self::INPUT_REFUSED        => 'The input was refused.',
-        self::IDEMP_MISMATCH       => 'The idempotency key was used with another input.',
-        self::IDEMP_INVALID        => 'The idempotency key is invalid.',
-        self::IDEMP_STORE          => 'The idempotency store is unavailable.',
-        self::IDEMP_MISSING        => 'An Idempotency-Key is required for this write.',
-        self::VERSION_MISSING      => 'The base version (If-Match) is required for this write.',
-        self::NOT_FOUND            => 'Not found.',
-        self::TOKEN                => 'The token does not grant this operation.',
-        self::DENIED               => 'You may not do this.',
-        self::STALE                => 'The record changed since it was read.',
-        self::MERGED               => 'The record was merged into another one.',
-        self::TRASHED              => 'A matching record is in the trash.',
-        self::LIMIT                => 'The plan limit is reached.',
-        self::WRITE_CONFLICT       => 'Another write stored the same row at the same moment. Retry.',
-        self::HIDDEN_DUPLICATE     => 'A matching record already exists.',
-        self::LOST_REASON          => 'A lost reason is required for a lost stage.',
-        self::STAGE                => 'The stage cannot be used here.',
-        self::TASK_UNAVAILABLE     => 'The task service is unavailable. Nothing was written.',
-        self::TASK_REFUSED         => 'The task service refused the task.',
-        self::CONFLICT_UNCOMMITTED => 'Another request holds the record. Retry.',
-        self::CONFLICT_COMMITTED   => 'A conflict happened after part of the request was saved.',
-        self::SERVER               => 'Internal error.',
+        self::INPUT_MISSING          => 'A required field is missing.',
+        self::INPUT_MALFORMED        => 'A field is malformed or unknown.',
+        self::INPUT_CURSOR           => 'The cursor is not valid for this list. Start the list again.',
+        self::INPUT_REFUSED          => 'The input was refused.',
+        self::IDEMP_MISMATCH         => 'The idempotency key was used with another input.',
+        self::IDEMP_INVALID          => 'The idempotency key is invalid.',
+        self::IDEMP_STORE            => 'The idempotency store is unavailable.',
+        self::IDEMP_MISSING          => 'An Idempotency-Key is required for this write.',
+        self::VERSION_MISSING        => 'The base version (If-Match) is required for this write.',
+        self::NOT_FOUND              => 'Not found.',
+        self::TOKEN                  => 'The token does not grant this operation.',
+        self::DENIED                 => 'You may not do this.',
+        self::STALE                  => 'The record changed since it was read.',
+        self::MERGED                 => 'The record was merged into another one.',
+        self::TRASHED                => 'A matching record is in the trash.',
+        self::LIMIT                  => 'The plan limit is reached.',
+        self::WRITE_CONFLICT         => 'Another write stored the same row at the same moment. Retry.',
+        self::HIDDEN_DUPLICATE       => 'A matching record already exists.',
+        self::LOST_REASON            => 'A lost reason is required for a lost stage.',
+        self::STAGE                  => 'The stage cannot be used here.',
+        self::TASK_UNAVAILABLE       => 'The task service is unavailable. Nothing was written.',
+        self::TASK_REFUSED           => 'The task service refused the task.',
+        self::QUOTE_LOCKED           => 'The quote was sent and cannot change: revise it.',
+        self::QUOTE_SEND_UNAVAILABLE => 'Quotes cannot be sent now. Nothing was sent.',
+        self::QUOTE_NUMBER_TAKEN     => 'The series gave a number that is already used. Change the series format.',
+        self::CONFLICT_UNCOMMITTED   => 'Another request holds the record. Retry.',
+        self::CONFLICT_COMMITTED     => 'A conflict happened after part of the request was saved.',
+        self::SERVER                 => 'Internal error.',
     ];
 
     /** Extra keys each code may carry (ints and ids only). */

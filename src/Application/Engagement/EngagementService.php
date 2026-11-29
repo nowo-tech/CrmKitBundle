@@ -419,7 +419,7 @@ final readonly class EngagementService implements EngagementServiceInterface, En
     }
 
     /**
-     * The fan-out of a job write under a source key without the companies it already shows on (0.15.1): a company is
+     * The fan-out of a job write under a source key without the companies it already shows on (0.16.1): a company is
      * dropped when an activity with the same source key, the same author and the same visibility shows on it (primary
      * or fanned out from another contact), so one message logged on two contacts of one company shows once there;
      * both contact activities stay. Another author or visibility keeps its own row (what each viewer may see never

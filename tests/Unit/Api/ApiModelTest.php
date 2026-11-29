@@ -239,18 +239,21 @@ final class ApiModelTest extends TestCase
             }
         }
         $map = [
-            CrmApiCode::NOT_FOUND        => new NotAvailableException(),
-            CrmApiCode::DENIED           => new AccessDeniedException(),
-            CrmApiCode::INPUT_REFUSED    => InvalidInputException::field('name', 'error.required'),
-            CrmApiCode::LOST_REASON      => InvalidInputException::field('lost_reason', 'error.lost_reason_required'),
-            CrmApiCode::STALE            => new ConflictException(ConflictException::STALE),
-            CrmApiCode::MERGED           => new ConflictException(ConflictException::MERGED, 'x'),
-            CrmApiCode::TRASHED          => new ConflictException(ConflictException::TRASHED),
-            CrmApiCode::LIMIT            => new ConflictException(ConflictException::LIMIT),
-            CrmApiCode::STAGE            => new ConflictException(ConflictException::STAGE_INVALID),
-            CrmApiCode::WRITE_CONFLICT   => new ConflictException(ConflictException::MERGE_STALE),
-            CrmApiCode::TASK_UNAVAILABLE => new CrmTaskRefusedException('ABC_123', true),
-            CrmApiCode::TOKEN            => new CrmTaskRefusedException('TOKEN_001'),
+            CrmApiCode::NOT_FOUND              => new NotAvailableException(),
+            CrmApiCode::DENIED                 => new AccessDeniedException(),
+            CrmApiCode::INPUT_REFUSED          => InvalidInputException::field('name', 'error.required'),
+            CrmApiCode::LOST_REASON            => InvalidInputException::field('lost_reason', 'error.lost_reason_required'),
+            CrmApiCode::STALE                  => new ConflictException(ConflictException::STALE),
+            CrmApiCode::MERGED                 => new ConflictException(ConflictException::MERGED, 'x'),
+            CrmApiCode::TRASHED                => new ConflictException(ConflictException::TRASHED),
+            CrmApiCode::LIMIT                  => new ConflictException(ConflictException::LIMIT),
+            CrmApiCode::STAGE                  => new ConflictException(ConflictException::STAGE_INVALID),
+            CrmApiCode::WRITE_CONFLICT         => new ConflictException(ConflictException::MERGE_STALE),
+            CrmApiCode::TASK_UNAVAILABLE       => new CrmTaskRefusedException('ABC_123', true),
+            CrmApiCode::TOKEN                  => new CrmTaskRefusedException('TOKEN_001'),
+            CrmApiCode::QUOTE_LOCKED           => new ConflictException(ConflictException::QUOTE_LOCKED),
+            CrmApiCode::QUOTE_SEND_UNAVAILABLE => new ConflictException(ConflictException::QUOTE_SEND_UNAVAILABLE),
+            CrmApiCode::QUOTE_NUMBER_TAKEN     => new ConflictException(ConflictException::QUOTE_NUMBER_TAKEN),
         ];
         foreach ($map as $code => $exception) {
             self::assertSame($code, $this->code(static fn (): mixed => CrmApiErrors::run(static fn (): never => throw $exception, static fn (): array => ['current_version' => 3, 'merged_into_id' => null])), $code);
@@ -264,9 +267,11 @@ final class ApiModelTest extends TestCase
     {
         self::assertFalse((new CrmApiOperations(false))->available(CrmApiOperation::DealCreate));
         self::assertTrue((new CrmApiOperations(true))->available(CrmApiOperation::DealCreate));
-        self::assertCount(count(CrmApiOperation::cases()) - 16, (new CrmApiOperations())->all());
-        self::assertCount(count(CrmApiOperation::cases()) - 8, (new CrmApiOperations(true))->all());
-        self::assertCount(count(CrmApiOperation::cases()), (new CrmApiOperations(true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 23, (new CrmApiOperations())->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 15, (new CrmApiOperations(true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 7, (new CrmApiOperations(true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()), (new CrmApiOperations(true, true, true))->all());
+        self::assertFalse((new CrmApiOperations(true, false, true))->available(CrmApiOperation::QuoteGet), 'the quotes need the catalogue');
         self::assertFalse((new CrmApiOperations(false, true))->available(CrmApiOperation::ProductGet), 'the catalogue needs the funnels');
         self::assertTrue(CrmApiOperation::LineItemAdd->catalog());
         self::assertFalse(CrmApiOperation::DealGet->catalog());

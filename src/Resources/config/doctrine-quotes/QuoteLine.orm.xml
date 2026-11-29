@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLine" table="crm_quote_line">
+        <indexes>
+            <index name="crm_quote_line_quote" columns="tenant_id,quote_id,position"/>
+        </indexes>
+        <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="quoteId" column="quote_id" type="string" length="36"/>
+        <field name="position" column="position" type="integer"/>
+        <field name="productId" column="product_id" type="string" length="36" nullable="true"/>
+        <field name="name" column="name" type="string" length="200"/>
+        <field name="sku" column="sku" type="string" length="64" nullable="true"/>
+        <field name="quantityE4" column="quantity_e4" type="bigint"/>
+        <field name="unitPriceMinor" column="unit_price_minor" type="bigint"/>
+        <field name="discountPercentE2" column="discount_percent_e2" type="integer" nullable="true"/>
+        <field name="discountMinor" column="discount_minor" type="bigint" nullable="true"/>
+        <field name="taxRateE4" column="tax_rate_e4" type="integer"/>
+        <field name="recurringPeriod" column="recurring_period" type="string" length="16" nullable="true" enum-type="Nowo\CrmKitBundle\Domain\Enum\RecurringPeriod"/>
+        <field name="netMinor" column="net_minor" type="bigint"/>
+        <field name="taxMinor" column="tax_minor" type="bigint"/>
+        <field name="grossMinor" column="gross_minor" type="bigint"/>
+    </entity>
+</doctrine-mapping>

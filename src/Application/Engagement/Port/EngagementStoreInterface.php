@@ -32,7 +32,7 @@ interface EngagementStoreInterface
 
     /**
      * The activities with this source key (exact) that show on a record through their subject rows, primary or fanned
-     * out (0.15.1): what the company fan-out of a job write is checked against.
+     * out (0.16.1): what the company fan-out of a job write is checked against.
      *
      * @return list<Engagement>
      */

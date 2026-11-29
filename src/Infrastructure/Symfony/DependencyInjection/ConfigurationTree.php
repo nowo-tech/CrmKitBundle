@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection;
 
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
 use Nowo\CrmKitBundle\Domain\Value\AffiliationPurpose;
 use Nowo\CrmKitBundle\Domain\Value\CallOutcomeKey;
 use Nowo\CrmKitBundle\Domain\Value\ConsentPurpose;
@@ -25,6 +26,7 @@ use function interface_exists;
 use function is_array;
 use function is_int;
 use function is_string;
+use function mb_strlen;
 use function preg_match;
 use function str_starts_with;
 
@@ -35,7 +37,7 @@ use function str_starts_with;
 final class ConfigurationTree
 {
     /** Phases after A: switch => release that brings it. */
-    public const LATER_PHASES = ['quotes' => '0.5.0', 'invoices' => '0.6.0', 'portal' => '0.7.0', 'campaigns' => '0.10.0', 'reports' => 'phase G (after 0.10.0)'];
+    public const LATER_PHASES = ['invoices' => 'phase D (after 0.16.0)', 'portal' => '0.7.0', 'campaigns' => '0.10.0', 'reports' => 'phase G (after 0.10.0)'];
 
     /** MailKit's template library (a literal: MailKit is optional; 0.13.0). */
     public const MAIL_KIT_LIBRARY = 'Nowo\\MailKitBundle\\Template\\Service\\TemplateLibraryInterface';
@@ -73,7 +75,7 @@ final class ConfigurationTree
         $security = $children->arrayNode('security')->addDefaultsIfNotSet()->info('REQ-UI-002: who may use the CRM. Each *_roles list grants its area to any of its roles; an empty list (access, manage, amounts, campaigns only) means any authenticated user.')->children();
         $security->arrayNode('access_roles')->info('Opening the CRM (lists, 360° pages, search); [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
         $security->scalarNode('access_checker')->defaultNull()->info('Service id of a host CrmKitAccessCheckerInterface; null = ConfigurableCrmKitAccessChecker (these role lists).')->end();
-        $security->scalarNode('actor_access_checker')->defaultNull()->info('Service id of a host CrmActorAccessCheckerInterface: what server-side job writes as a person (EngagementJobLoggerInterface::logAs with ActivityActor::person) ask (0.15.1). null = access_checker when that service implements CrmActorAccessCheckerInterface, else the application access checker (refusing every job write as a person unless it implements it).')->end();
+        $security->scalarNode('actor_access_checker')->defaultNull()->info('Service id of a host CrmActorAccessCheckerInterface: what server-side job writes as a person (EngagementJobLoggerInterface::logAs with ActivityActor::person) ask (0.16.1). null = access_checker when that service implements CrmActorAccessCheckerInterface, else the application access checker (refusing every job write as a person unless it implements it).')->end();
         $security->scalarNode('actor_resolver')->defaultNull()->info('Service id of a host CrmActorResolverInterface (the stable actor id of a signed-in person, e.g. a user UUID, and names per page); null = IdentifierActorResolver (getUserIdentifier()).')->end();
         $security->booleanNode('allow_unauthenticated')->defaultFalse()->info('DEV/DEMO only: the pages without SecurityBundle or without signing in (one shared actor "anonymous"; resource_scoping is then off). Refused when kernel.environment is prod.')->end();
         $security->arrayNode('manage_roles')->info('Create, edit, trash / restore, import; [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
@@ -82,6 +84,7 @@ final class ConfigurationTree
         $security->arrayNode('erase_roles')->info('GDPR erasure of a contact. At least one role.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->requiresAtLeastOneElement()->end();
         $security->arrayNode('amounts_roles')->info('Deal amounts, quote and invoice totals, revenue figures (phase B on); [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
         $security->arrayNode('campaigns_roles')->info('Sending informative circulars (phase E2 on); [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
+        $security->arrayNode('quotes_send_roles')->info('0.16.0: sending quotes to customers (with edit on the deal and amounts_view); [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
         $security->booleanNode('resource_scoping')->defaultFalse()->info('true: a record is open by default only to its owner (or when it has none) and to settings_roles; nowo_crm_kit.record_access_check listeners decide the rest.')->end();
         $security->end()->end();
         $children->arrayNode('feature')->addDefaultsIfNotSet()->children()
@@ -182,10 +185,13 @@ final class ConfigurationTree
         self::activities($children);
         self::templates($children);
         self::catalog($children);
+        self::quotes($children);
         self::api($children);
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'templates') && !self::on($v, 'activities'))->thenInvalid('nowo_crm_kit.templates.enabled needs activities.enabled: a sent e-mail is logged as an email activity.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'templates') && (!interface_exists(self::MAIL_KIT_LIBRARY) || !interface_exists(self::MAIL_KIT_TAGGED_ERASER)))->thenInvalid('nowo_crm_kit.templates.enabled needs nowo-tech/mail-kit-bundle >= 2.8 with nowo_mail_kit.templates.enabled: composer require nowo-tech/mail-kit-bundle.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'catalog') && !self::on($v, 'pipeline'))->thenInvalid('nowo_crm_kit.catalog.enabled needs pipeline.enabled: line items belong to deals.')->end();
+        $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'quotes') && !self::on($v, 'catalog'))->thenInvalid('nowo_crm_kit.quotes.enabled needs catalog.enabled: a quote copies the line items of its deal.')->end();
+        $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'quotes') && is_array($v['quotes'] ?? null) && is_string($v['quotes']['lost_reason'] ?? null) && !in_array($v['quotes']['lost_reason'], is_array($v['pipeline'] ?? null) && is_array($v['pipeline']['lost_reasons'] ?? null) ? $v['pipeline']['lost_reasons'] : [], true))->thenInvalid('nowo_crm_kit.quotes.lost_reason must be one of pipeline.lost_reasons (or null: the first of them).')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::hubspotOn($v) && !class_exists(HttpClient::class))->thenInvalid('nowo_crm_kit.import.hubspot.enabled needs symfony/http-client: composer require symfony/http-client.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::hubspotOn($v) && !self::hasSecretBox($v))->thenInvalid('nowo_crm_kit.import.hubspot.enabled needs a secret box: set secrets.box, or secrets.keys with secrets.current_key one of them.')->end();
         foreach (self::LATER_PHASES as $phase => $release) {
@@ -427,6 +433,49 @@ final class ConfigurationTree
         $catalog = $children->arrayNode('catalog')->addDefaultsIfNotSet()->info('0.14.0: the product catalogue (name, SKU, description, unit price in minor units of its currency, tax rate, billing period when recurring, archived), line items on deals (a product or a free line, with their own price, discount, tax and period snapshot), the funnel option "deal amount from line items", the monthly / annual recurring revenue of deals and funnel stages, and with import.hubspot.enabled the HubSpot products and line items. Needs pipeline.enabled. Tables and routes only while enabled.')->children();
         $catalog->booleanNode('enabled')->defaultFalse()->end();
         $catalog->end()->end();
+    }
+
+    /**
+     * The quotes (0.16.0, block C-2): drafts from a deal's line items, numbering, the PDF, the customer's link and
+     * answer; the article suggester port (FR-081) lives in `knowledge`.
+     */
+    private static function quotes(NodeBuilder $children): void
+    {
+        $quotes = $children->arrayNode('quotes')->addDefaultsIfNotSet()->info('0.16.0: quotes from a deal (its line items copied), versions, numbering per tenant, the branded PDF (ReportKit\'s closed PDF runner when nowo-tech/report-kit-bundle is installed), the customer\'s signed, expiring answer link (public routes nowo_crm_kit_public) with an immutable acceptance record, deal won / lost on the answer. Needs catalog.enabled. Tables and routes only while enabled.')->children();
+        $quotes->booleanNode('enabled')->defaultFalse()->end();
+        $quotes->integerNode('validity_days')->defaultValue(30)->min(1)->max(365)->info('Default validity of a new quote, in days from today.')->end();
+        $quotes->scalarNode('default_terms')->defaultNull()->info('Terms of a new quote (at most 5000 characters); null = none.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || mb_strlen($v) > 5000))->thenInvalid('quotes.default_terms is a text of at most 5000 characters or null.')->end()
+        ->end();
+        $quotes->scalarNode('number_format')->defaultValue(CrmQuoteNumberFormatValidator::DEFAULT)->info('Number format of the kit\'s default series (tokens {YYYY}, {YY}, {MM}, {NUM} / {NUM:n}; literals A-Z a-z 0-9 / . _ -); a host settings provider gives a catalogue of series per organisation.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || (new CrmQuoteNumberFormatValidator())->validate($v) !== [])->thenInvalid('quotes.number_format: exactly one {NUM} or {NUM:n} (n 1-10), {MM} only with {YYYY} or {YY}, literals A-Z a-z 0-9 / . _ -, at most 60 characters rendered; got %s.')->end()
+        ->end();
+        $quotes->scalarNode('settings_provider')->defaultNull()->info('Service id of a host CrmQuoteSettingsProviderInterface (series catalogue and evidence retention per organisation); null = the configuration.')->end();
+        $quotes->integerNode('link_ttl_days')->defaultValue(30)->min(1)->max(180)->info('A link stops at the end of the validity date, at most this many days after the send.')->end();
+        $quotes->integerNode('link_rate_limit')->defaultValue(30)->min(1)->max(1000)->info('Requests of the public quote page per client (IP) and 15 minutes in the kit\'s own window; beyond: 429 with Retry-After.')->end();
+        $quotes->scalarNode('link_rate_limiter')->defaultNull()->info('Service id of a host Symfony RateLimiterFactoryInterface for the public page (e.g. limiter.quote_link on a shared cache pool); null = the kit\'s own window (link_rate_limit).')->end();
+        $quotes->booleanNode('public_csp')->defaultTrue()->info('Send the kit\'s strict Content-Security-Policy on the public pages; false = none (the host\'s header only).')->end();
+        $quotes->scalarNode('answer_csrf_token_id')->defaultValue('submit')->info('CSRF token id of the public answer forms: list it in framework.csrf_protection.stateless_token_ids (no session).')
+            ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('/\A[a-z][a-z0-9_.-]{0,63}\z/D', $v) !== 1)->thenInvalid('quotes.answer_csrf_token_id is 1-64 characters of a-z, 0-9, "_", "." or "-", starting with a letter; got %s.')->end()
+        ->end();
+        $quotes->scalarNode('answer_evidence_retention_days')->defaultValue(1825)->info('Days after which the purge redacts the personal fields of a quote answer (name typed, e-mail, IP, user agent; decision, time, PDF hash and PDF stay); default five years; null = keep; a settings provider may give one per organisation.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_int($v) || $v < 1 || $v > 36500))->thenInvalid('quotes.answer_evidence_retention_days is a number of days from 1 to 36500, or null (keep); got %s.')->end()
+        ->end();
+        $quotes->scalarNode('lost_reason')->defaultValue('price')->info('Lost reason (a pipeline.lost_reasons key) of a deal whose quote is rejected; null = the first configured.')->end();
+        $quotes->scalarNode('public_path')->defaultValue('/quote')->info('Path of the public answer page (the host imports the nowo_crm_kit_public routes outside the CRM\'s access control).')
+            ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('#\A(/[a-z0-9-]+)+\z#D', $v) !== 1)->thenInvalid('quotes.public_path is a path of lowercase segments, e.g. /quote; got %s.')->end()
+        ->end();
+        $quotes->scalarNode('public_base_url')->defaultNull()->info('Origin of the e-mailed answer links, scheme and host only, no path (e.g. https://crm.example.com); null = the router\'s context (set framework.trusted_hosts, and router.default_uri for console or Messenger sends).')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || preg_match('#\Ahttps?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/?\z#D', $v) !== 1))->thenInvalid('quotes.public_base_url is an origin (http(s)://host[:port], no path, query or fragment), or null; got %s.')->end()
+        ->end();
+        $quotes->scalarNode('document_renderer')->defaultNull()->info('Service id of a host CrmDocumentRendererInterface; null = ReportKit\'s closed PDF runner when installed, else sending is unavailable.')->end();
+        $quotes->scalarNode('brand_provider')->defaultNull()->info('Service id of a host CrmBrandProviderInterface (a brand per organisation); null = ReportKit\'s brand resolver when installed, else the neutral brand.')->end();
+        $quotes->scalarNode('mail_sender')->defaultNull()->info('Service id of a host CrmMailSenderInterface; null = MailKit\'s mailer when installed (Symfony Mailer), else sending is unavailable.')->end();
+        $quotes->scalarNode('signature_provider')->defaultNull()->info('Service id of a host CrmSignatureProviderInterface; null = the kit\'s own answer link.')->end();
+        $quotes->end()->end();
+        $knowledge = $children->arrayNode('knowledge')->addDefaultsIfNotSet()->info('0.16.0: knowledge-base suggestions for ticket replies (block D, FR-081).')->children();
+        $knowledge->scalarNode('article_suggester')->defaultNull()->info('Service id of a host CrmArticleSuggesterInterface (search over the tenant\'s published articles); null = no suggestion.')->end();
+        $knowledge->end()->end();
     }
 
     /**

@@ -1230,7 +1230,7 @@ $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new A
 ```
 
 - **Person actor**: needs `edit` on the record, asked through `CrmActorAccessCheckerInterface::isGrantedTo($actor, …)`.
-  **(0.15.1)** The checker asked is, in this order: the service of `security.actor_access_checker`; the
+  **(0.16.1)** The checker asked is, in this order: the service of `security.actor_access_checker`; the
   `security.access_checker` service when it implements `CrmActorAccessCheckerInterface`; the application access
   checker (`CrmAccessCheckerInterface`, for example a decorator of `nowo_crm_kit.default.access_checker`) when it
   implements it. When none does, every job write as a person is refused with `AccessDeniedException` (deny by
@@ -1243,7 +1243,7 @@ $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new A
   Calls and e-mails only (`kind` error for a meeting).
 - **Idempotency**: with a source key, the same key on the same primary record returns the activity already logged
   (nothing written, its visibility kept). One message may land on several records with the same key.
-- **Company fan-out (0.15.1)**: a contact's activity also shows on the contact's companies. Log one message once per
+- **Company fan-out (0.16.1)**: a contact's activity also shows on the contact's companies. Log one message once per
   matching contact with the same source key: a company where an activity with the same key, author and visibility
   already shows (as its primary record or fanned out from another contact) gets no second row, so the company feed
   shows the message once while each contact keeps its own activity. Another author or visibility keeps its own row
@@ -1430,6 +1430,131 @@ $outcome->engagementId;   // the email activity, or null when the mail went out 
   person's own mailbox, implement `CrmMailSenderInterface` and set `templates.mail_sender`. A host sender that sends
   through Symfony Mailer must call `MailHeaders::tag($email, $mail->logTag)`: the contact's export and erasure only
   find tagged rows of MailKit's sent-mail log.
+
+## Quotes (0.16.0)
+
+With `quotes.enabled` (see CONFIGURATION "Quotes"), a deal page shows a **Quotes** section.
+
+### Make, edit, send
+
+1. *New quote* copies the deal's line items as they are now (name, SKU, quantity, unit price, discount, tax rate,
+   period) with each line's net, tax and gross, and the totals; title, validity date and terms are editable while the
+   quote is a draft. *Copy line items again* refreshes the draft from the deal.
+2. *Send* (`quotes_send`) asks for the recipient (default: the deal contact's e-mail), name, subject and message
+   (translated defaults) and the PDF language. The quote gets its number (`Q000001` by default), the PDF is rendered,
+   stored with its SHA-256 and mailed with a personal link. The quote page then offers the PDF sent, *Send again* (a new
+   link; the older one stops) and *Make a new version* (a draft with the same number; sending it replaces the older
+   version, whose link stops).
+3. The customer opens the link without signing in, reads the quote, downloads the PDF and accepts (types their name and
+   ticks the box) or rejects (optional reason). Accepted: the deal moves to its won stage and the deal's other open
+   quotes are replaced. Rejected: the deal moves to lost (`quotes.lost_reason`, the reason as note) when no other sent
+   quote of the deal is open. The answer and its evidence show on the quote page for those who may edit the deal.
+
+### In code
+
+```php
+use Nowo\CrmKitBundle\Application\Quote\QuoteInput;
+use Nowo\CrmKitBundle\Application\Quote\QuoteSendInput;
+use Nowo\CrmKitBundle\Application\Quote\QuoteService;
+use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
+
+$id      = $quotes->create($dealId, new QuoteInput('Annual plan'));
+$outcome = $quotes->send($id, new QuoteSendInput(new EmailAddress('buyer@example.com'), 'Ada', locale: 'es'));
+// $outcome->number, $outcome->documentHash, $outcome->mailed
+```
+
+`QuoteReader::quotes($dealId)`, `quote($id)` (a `QuoteDetail`) and `pdf($id, $locale)` read them.
+
+### Series, number formats and evidence retention per organisation
+
+```php
+use Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface;
+use Nowo\CrmKitBundle\Domain\Value\QuoteSeries;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+
+final class OrganisationQuoteSettings implements CrmQuoteSettingsProviderInterface
+{
+    public function seriesFor(TenantRef $tenant): array
+    {
+        return [new QuoteSeries('main', 'Quotes', 'P-{YYYY}-{NUM:4}'), new QuoteSeries('export', 'Export', 'X{YY}{MM}-{NUM:3}')];
+    }
+
+    public function defaultSeriesKey(TenantRef $tenant): ?string
+    {
+        return 'main';
+    }
+
+    public function evidenceRetentionDaysFor(TenantRef $tenant): ?int
+    {
+        return 1825; // null: quotes.answer_evidence_retention_days
+    }
+}
+```
+
+Each series counts on its own; `P-{YYYY}-{NUM:4}` restarts every year, `{YYYY}{MM}` every month, and a changed format
+starts a new counter without ever reusing a number. Check an organisation's format with
+`CrmQuoteNumberFormatValidator::validate($format)` (violation keys, empty = valid). With several series the new and
+edit dialogs show a series picker; the API takes `series_key`.
+
+### Totals by series
+
+```php
+use Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface;
+use Nowo\CrmKitBundle\Domain\Service\QuoteTotalsQuery;
+use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
+
+$rows = $totals->totals($tenant, new QuoteTotalsQuery(new DateImmutable('2026-01-01'), new DateImmutable('2026-12-31')));
+// QuoteSeriesTotals: seriesKey, seriesLabel, count, perCurrency (currency, net, tax, total; empty without amounts_view)
+```
+
+### Public routes
+
+```yaml
+# config/routes/crm_public.yaml (outside the CRM's access control)
+crm_public:
+    resource: .
+    type: nowo_crm_kit_public
+```
+
+```yaml
+# config/packages/security.yaml
+security:
+    access_control:
+        - { path: ^/quote/, roles: PUBLIC_ACCESS }
+```
+
+### Behind a proxy, links and old browsers
+
+- **Proxies.** The public page's rate limit counts per client IP (IPv6 per /64). Behind a reverse proxy or CDN set
+  `framework.trusted_proxies` (and `trusted_headers`), or every customer shares one window.
+- **Link origin.** Set `quotes.public_base_url` (e.g. `https://crm.example.com`) so the e-mailed link never depends on
+  the request's `Host`; otherwise set `framework.trusted_hosts`, and `framework.router.default_uri` for quotes sent from
+  the console or a Messenger worker (else the link reads `http://localhost`).
+- **Old browsers.** The stateless CSRF check relies on `Sec-Fetch-Site` (all current browsers send it). The page sends
+  `Referrer-Policy: no-referrer`, so a browser without `Sec-Fetch-Site` sends neither a usable `Origin` nor a `Referer`:
+  its answer is refused (422) and the customer answers from a current browser or replies by e-mail.
+
+### A brand per organisation
+
+```php
+use Nowo\CrmKitBundle\Domain\Port\CrmBrandProviderInterface;
+use Nowo\CrmKitBundle\Domain\Value\CrmBrand;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+
+final class OrganisationBrand implements CrmBrandProviderInterface
+{
+    public function brandOf(TenantRef $tenant): CrmBrand
+    {
+        return new CrmBrand('Acme Ltd', 'data:image/png;base64,…', '#0b5394', '#111111');
+    }
+}
+```
+
+## Knowledge-base suggestions (port, 0.16.0)
+
+`CrmArticleSuggesterInterface::suggest(TenantRef $tenant, string $subject, int $limit)` returns at most `$limit`
+`CrmSuggestedArticle` (title, public URL, plain excerpt) of the tenant's published knowledge base. Point
+`knowledge.article_suggester` at a host service; the default suggests nothing. Block D's ticket replies use it.
 
 ## Product catalogue and line items (0.14.0)
 

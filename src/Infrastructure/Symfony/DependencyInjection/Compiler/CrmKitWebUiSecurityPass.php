@@ -20,7 +20,7 @@ use function sprintf;
  * REQ-UI-002 after every extension is loaded: `security.allow_unauthenticated` is refused in the prod environment and
  * turns resource scoping off (one shared actor); the pages (`ui.enabled`) need SecurityBundle unless it is set; then, without SecurityBundle and without a host area
  * checker, every area is open ({@see AllowAllCrmKitAccessChecker}): no role can be asked. `security.access_checker`
- * points {@see CrmKitAccessCheckerInterface} at the host's service. **(0.15.1)** The explicit-actor checker of job
+ * points {@see CrmKitAccessCheckerInterface} at the host's service. **(0.16.1)** The explicit-actor checker of job
  * writes as a person ({@see CrmActorAccessCheckerInterface}) is `security.actor_access_checker` (refused at boot when
  * that service does not implement it), else `security.access_checker` when that service implements it, else the
  * application's access checker (which refuses every job write as a person unless it implements it: fail-closed).
@@ -57,7 +57,7 @@ final class CrmKitWebUiSecurityPass implements CompilerPassInterface
     }
 
     /**
-     * Points the explicit-actor checker of job writes (0.15.1) at `security.actor_access_checker`, else at
+     * Points the explicit-actor checker of job writes (0.16.1) at `security.actor_access_checker`, else at
      * `security.access_checker` when it implements {@see CrmActorAccessCheckerInterface}; otherwise the default alias
      * (the application's access checker) stays.
      */

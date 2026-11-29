@@ -6,6 +6,10 @@ namespace Nowo\CrmKitBundle\Application\Pipeline;
 
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Application\Catalog\Port\CatalogStoreInterface;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
+use Nowo\CrmKitBundle\Domain\Model\Contact;
+use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
+use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
 use Nowo\CrmKitBundle\Application\Engagement\EngagementHousekeeping;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\PlanCounter;
@@ -39,7 +43,7 @@ final readonly class PipelineHousekeeping
      * Wires the collaborators. **(0.14.0)** `$catalog` with `catalog.enabled`: a purged deal's line items and totals go
      * with it.
      */
-    public function __construct(private PipelineStoreInterface $store, private CrmStoreInterface $crm, private PlanCounter $counter, private ?EngagementHousekeeping $engagements = null, private ?CatalogStoreInterface $catalog = null)
+    public function __construct(private PipelineStoreInterface $store, private CrmStoreInterface $crm, private PlanCounter $counter, private ?EngagementHousekeeping $engagements = null, private ?CatalogStoreInterface $catalog = null, private ?QuoteStoreInterface $quotes = null)
     {
     }
 
@@ -56,6 +60,8 @@ final readonly class PipelineHousekeeping
         $this->engagements?->forgetRecord($tenant, SubjectType::Deal, $deal->getId());
         // 0.14.0: its line items and totals.
         $this->catalog?->deleteDealRows($tenant, $deal->getId());
+        // 0.16.0: its quotes with their lines, documents, links and answers (kept with the deal: Q-254-10).
+        $this->quotes?->deleteDealRows($tenant, $deal->getId());
         $this->crm->remove($deal); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
     }
 
@@ -77,18 +83,51 @@ final readonly class PipelineHousekeeping
     }
 
     /**
-     * What the funnels hold about a contact (GDPR export): its deals, lifecycle stages, stage history and next actions.
+     * What the funnels hold about a contact (GDPR export): its deals, lifecycle stages, stage history and next actions;
+     * **(0.16.0)** with quotes on, the quotes sent to its e-mail address and the answers to them (`quotes`).
      *
-     * @return array{deals: list<array<string, mixed>>, lifecycle: list<array<string, mixed>>, stage_history: list<array<string, mixed>>, next_actions: list<array<string, mixed>>}
+     * @return array{deals: list<array<string, mixed>>, lifecycle: list<array<string, mixed>>, stage_history: list<array<string, mixed>>, next_actions: list<array<string, mixed>>, quotes?: list<array<string, mixed>>}
      */
     public function exportContact(TenantRef $tenant, string $contactId): array
     {
-        return [
+        $data = [
             'deals'         => array_map(static fn (Deal $d): array => ['id' => $d->getId(), 'title' => $d->getTitle(), 'status' => $d->getStatus()->value, 'created_at' => $d->getCreatedAt()->format(DATE_ATOM)], $this->store->dealsOf($tenant, SubjectType::Contact, $contactId)),
             'lifecycle'     => array_map(static fn (PartyStage $p): array => ['funnel' => $p->getFunnelId(), 'stage' => $p->getStageId(), 'entered_at' => $p->getEnteredAt()->format(DATE_ATOM)], $this->store->partyStages($tenant, SubjectType::Contact, $contactId)),
             'stage_history' => array_map(static fn (StageChange $c): array => ['funnel' => $c->getFunnelId(), 'from' => $c->getFromStageId(), 'to' => $c->getToStageId(), 'occurred_at' => $c->getOccurredAt()->format(DATE_ATOM)], $this->store->stageChanges($tenant, SubjectType::Contact, $contactId, 1000)),
             'next_actions'  => array_map(static fn (NextAction $n): array => ['title' => $n->getTitle(), 'due_at' => $n->getDueAt()->format(DATE_ATOM), 'status' => $n->getStatus()->value], $this->store->nextActions($tenant, SubjectType::Contact, $contactId, false, 1000)),
         ];
+        if ($this->quotes instanceof QuoteStoreInterface) {
+            $data['quotes'] = $this->exportQuotes($tenant, $contactId, $this->quotes);
+        }
+
+        return $data;
+    }
+
+    /**
+     * The quotes sent to a contact's e-mail address and the answers to them (0.16.0, GDPR export).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function exportQuotes(TenantRef $tenant, string $contactId, QuoteStoreInterface $quotes): array
+    {
+        $contact = $this->crm->record(SubjectType::Contact, $tenant, $contactId);
+        $email   = $contact instanceof Contact ? $contact->getEmailKey() : null;
+        $rows    = $email === null ? [] : $quotes->sentTo($tenant, [$email]);
+        $answers = $quotes->answers($tenant, array_map(static fn (Quote $q): string => $q->getId(), $rows));
+
+        return array_map(static function (Quote $q) use ($answers): array {
+            $answer = $answers[$q->getId()] ?? null;
+
+            return [
+                'number'   => $q->getNumber(),
+                'revision' => $q->getRevision(),
+                'title'    => $q->getTitle(),
+                'status'   => $q->getStatus()->value,
+                'sent_to'  => $q->getSentTo(),
+                'sent_at'  => $q->getSentAt()?->format(DATE_ATOM),
+                'answer'   => $answer instanceof QuoteAnswer ? ['decision' => $answer->getDecision()->value, 'typed_name' => $answer->getTypedName(), 'email' => $answer->getEmail(), 'answered_at' => $answer->getAnsweredAt()->format(DATE_ATOM), 'ip' => $answer->getIp(), 'user_agent' => $answer->getUserAgent(), 'document_hash' => $answer->getDocumentHash(), 'reason' => $answer->getReason()] : null,
+            ];
+        }, $rows);
     }
 
     /**

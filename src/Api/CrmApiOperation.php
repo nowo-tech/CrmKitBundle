@@ -50,6 +50,13 @@ enum CrmApiOperation: string
     case LineItemAdd       = 'line_item.add';
     case LineItemUpdate    = 'line_item.update';
     case LineItemRemove    = 'line_item.remove';
+    case QuotesList        = 'quotes.list';
+    case QuoteGet          = 'quote.get';
+    case QuoteCreate       = 'quote.create';
+    case QuoteUpdate       = 'quote.update';
+    case QuoteRevise       = 'quote.revise';
+    case QuoteSend         = 'quote.send';
+    case QuoteDelete       = 'quote.delete';
 
     public const KIND_READ = 'read';
 
@@ -103,6 +110,13 @@ enum CrmApiOperation: string
             self::LineItemAdd                                       => 'crm_line_item_add',
             self::LineItemUpdate                                    => 'crm_line_item_update',
             self::LineItemRemove                                    => 'crm_line_item_remove',
+            self::QuotesList                                        => 'crm_quote_list',
+            self::QuoteGet                                          => 'crm_quote_get',
+            self::QuoteCreate                                       => 'crm_quote_create',
+            self::QuoteUpdate                                       => 'crm_quote_update',
+            self::QuoteRevise                                       => 'crm_quote_revise',
+            self::QuoteSend                                         => 'crm_quote_send',
+            self::QuoteDelete                                       => 'crm_quote_delete',
             self::LinksList, self::AffiliationsList, self::Identity => null,
         };
     }
@@ -118,8 +132,8 @@ enum CrmApiOperation: string
             self::CompanyCreate, self::ContactCreate, self::DealCreate, self::ProductCreate => CrmApiCapability::Create,
             self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd,
             self::TagAdd, self::TagRemove, self::NextActionSet, self::DealUpdate, self::DealMoveStage, self::ProductUpdate, self::LineItemAdd, self::LineItemUpdate,
-            self::LineItemRemove               => CrmApiCapability::Edit,
-            self::RecordTrash, self::DealTrash => CrmApiCapability::Trash,
+            self::LineItemRemove, self::QuoteCreate, self::QuoteUpdate, self::QuoteRevise, self::QuoteSend => CrmApiCapability::Edit,
+            self::RecordTrash, self::DealTrash, self::QuoteDelete                                         => CrmApiCapability::Trash,
             default                            => CrmApiCapability::Read,
         };
     }
@@ -134,7 +148,9 @@ enum CrmApiOperation: string
     {
         return match ($this) {
             self::CompanyGet, self::ContactGet, self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate,
-            self::ProductSearch, self::ProductGet, self::ProductCreate, self::ProductUpdate, self::LineItemsList, self::LineItemAdd, self::LineItemUpdate, self::LineItemRemove => ['amounts'],
+            self::ProductSearch, self::ProductGet, self::ProductCreate, self::ProductUpdate, self::LineItemsList, self::LineItemAdd, self::LineItemUpdate, self::LineItemRemove,
+            self::QuotesList, self::QuoteGet, self::QuoteCreate, self::QuoteUpdate, self::QuoteRevise, self::QuoteSend => ['amounts'],
+            self::QuoteDelete => ['amounts', 'destructive'],
             self::ConsentsGet                                                                                                                                                   => ['consents'],
             self::RecordTrash, self::DealTrash                                                                                                                                  => ['destructive'],
             default                                                                                                                                                             => [],
@@ -175,8 +191,8 @@ enum CrmApiOperation: string
     public function needsBaseVersion(): string
     {
         return match ($this) {
-            self::CompanyUpdate, self::ContactUpdate, self::DealUpdate, self::ProductUpdate, self::LineItemUpdate => self::VERSION_REQUIRED,
-            self::RecordTrash, self::DealTrash, self::DealMoveStage, self::LineItemRemove                         => self::VERSION_OPTIONAL,
+            self::CompanyUpdate, self::ContactUpdate, self::DealUpdate, self::ProductUpdate, self::LineItemUpdate, self::QuoteUpdate => self::VERSION_REQUIRED,
+            self::RecordTrash, self::DealTrash, self::DealMoveStage, self::LineItemRemove, self::QuoteDelete                         => self::VERSION_OPTIONAL,
             default                                                                                               => self::VERSION_NONE,
         };
     }
@@ -186,7 +202,7 @@ enum CrmApiOperation: string
      */
     public function pipeline(): bool
     {
-        return in_array($this, [self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate, self::DealMoveStage, self::DealTrash, self::FunnelsList], true) || $this->catalog();
+        return in_array($this, [self::DealSearch, self::DealGet, self::FunnelStats, self::DealCreate, self::DealUpdate, self::DealMoveStage, self::DealTrash, self::FunnelsList], true) || $this->catalog() || $this->quotes();
     }
 
     /**
@@ -196,6 +212,15 @@ enum CrmApiOperation: string
     public function catalog(): bool
     {
         return in_array($this, [self::ProductSearch, self::ProductGet, self::ProductCreate, self::ProductUpdate, self::LineItemsList, self::LineItemAdd, self::LineItemUpdate, self::LineItemRemove], true);
+    }
+
+    /**
+     * Whether the operation belongs to the quotes (0.16.0; unavailable while `quotes.enabled` is false, which needs
+     * `catalog.enabled`).
+     */
+    public function quotes(): bool
+    {
+        return in_array($this, [self::QuotesList, self::QuoteGet, self::QuoteCreate, self::QuoteUpdate, self::QuoteRevise, self::QuoteSend, self::QuoteDelete], true);
     }
 
     /**
@@ -211,7 +236,11 @@ enum CrmApiOperation: string
      */
     public function since(): string
     {
-        return $this->catalog() ? '0.14.0' : '0.3.0';
+        return match (true) {
+            $this->quotes()  => '0.16.0',
+            $this->catalog() => '0.14.0',
+            default          => '0.3.0',
+        };
     }
 
     /**
@@ -242,6 +271,8 @@ enum CrmApiOperation: string
             self::DealMoveStage => [CrmApiCode::LOST_REASON, CrmApiCode::STAGE],
             self::DealUpdate    => [CrmApiCode::STAGE],
             self::NextActionSet => [CrmApiCode::MERGED, CrmApiCode::TASK_UNAVAILABLE, CrmApiCode::TASK_REFUSED],
+            self::QuoteUpdate, self::QuoteRevise, self::QuoteDelete => [CrmApiCode::QUOTE_LOCKED],
+            self::QuoteSend     => [CrmApiCode::QUOTE_LOCKED, CrmApiCode::QUOTE_SEND_UNAVAILABLE],
             self::CompanyGet, self::ContactGet, self::Timeline, self::NotesList, self::ConsentsGet, self::LinksList, self::AffiliationsList,
             self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd, self::TagAdd, self::TagRemove, self::RecordTrash => [CrmApiCode::MERGED],
             default                                                                                                                                                  => [],

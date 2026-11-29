@@ -1,0 +1,52 @@
+{#
+  One quote revision (0.16.0): details (status, number, validity, totals, the send and the answer evidence for those
+  who may edit the deal), its lines and terms. Names, titles and terms are untrusted (printed escaped). Variables: page
+  (ShowPage), detail (QuoteDetail), rows (lines as printed), crm_dialog ({id, title} or null).
+#}
+{% extends '@NowoUiKit/page/show.html.twig' %}
+
+{% block nowo_ui_show_after %}
+    {%- set _d = 'NowoCrmKitBundle' -%}
+    {%- set _b = page.bundle -%}
+    {%- set _hidden = detail.quote.amountsHidden() -%}
+    <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-quote-lines">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            <h2 class="{{ nowo_ui_class('card_title', _b) }}" id="crm-quote-lines-title">{{ 'quote.lines'|trans({}, _d) }}</h2>
+            <div class="crm-kit-table-scroll" tabindex="0" role="region" aria-labelledby="crm-quote-lines-title">
+            <table class="{{ nowo_ui_class('table', _b) }}">
+                <thead><tr>
+                    <th scope="col">{{ 'line_item.form.name'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'line_item.form.quantity'|trans({}, _d) }}</th>
+                    {% if not _hidden %}<th scope="col">{{ 'line_item.form.unit_price'|trans({}, _d) }}</th><th scope="col">{{ 'line_item.discount'|trans({}, _d) }}</th><th scope="col">{{ 'line_item.net'|trans({}, _d) }}</th><th scope="col">{{ 'line_item.tax'|trans({}, _d) }}</th><th scope="col">{{ 'quote.gross'|trans({}, _d) }}</th>{% endif %}
+                    <th scope="col">{{ 'product.form.recurring_period'|trans({}, _d) }}</th>
+                </tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr data-testid="crm-quote-line">
+                        <th scope="row">{{ row.line.name }}{% if row.line.sku %} <small>{{ row.line.sku }}</small>{% endif %}</th>
+                        <td>{{ row.line.quantity.decimal() }}</td>
+                        {% if not _hidden %}
+                            <td>{{ row.price }}</td>
+                            <td>{{ row.discount }}</td>
+                            <td>{{ row.net }}</td>
+                            <td>{{ row.tax }} ({{ row.line.taxRate.percent() }} %)</td>
+                            <td>{{ row.gross }}</td>
+                        {% endif %}
+                        <td>{{ ('recurring.' ~ (row.line.recurringPeriod ? row.line.recurringPeriod.value : 'none'))|trans({}, _d) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </div>
+    </section>
+    {% if detail.quote.terms %}
+        <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-quote-terms">
+            <div class="{{ nowo_ui_class('card_body', _b) }}">
+                <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'quote.form.terms'|trans({}, _d) }}</h2>
+                <p class="crm-kit-pre">{{ detail.quote.terms }}</p>
+            </div>
+        </section>
+    {% endif %}
+    {{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: crm_dialog|default(null)}, false) }}
+{% endblock %}

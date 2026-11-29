@@ -84,3 +84,9 @@
     background: inherit;
     font-weight: inherit;
 }
+
+/* 0.16.0: the terms of a quote keep the line breaks typed (quote/show.html.twig). */
+.crm-kit-pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

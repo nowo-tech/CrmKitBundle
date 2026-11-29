@@ -17,6 +17,7 @@ enum CrmPermission: string
     case Manage        = 'manage';
     case AmountsView   = 'amounts_view';
     case CampaignsSend = 'campaigns_send';
+    case QuotesSend    = 'quotes_send';
     case Create        = 'create';
     case Delete        = 'delete';
     case Import        = 'import';

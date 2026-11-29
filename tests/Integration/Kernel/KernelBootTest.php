@@ -145,8 +145,8 @@ final class KernelBootTest extends KernelTestCase
     public function testLaterPhasesAreRefusedUntilTheirRelease(): void
     {
         $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessage('nowo_crm_kit.quotes arrives with 0.5.0');
-        $this->bootKernel(['quotes' => ['enabled' => true]]);
+        $this->expectExceptionMessage('nowo_crm_kit.invoices arrives with phase D (after 0.16.0)');
+        $this->bootKernel(['invoices' => ['enabled' => true]]);
     }
 
     public function testWithoutDoctrineNothingIsPrependedAndThePassRefuses(): void

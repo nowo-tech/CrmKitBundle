@@ -283,6 +283,8 @@ timeline:
     empty: Er is nog niets gebeurd.
     open: Openen
 activity:
+    quote_sent: "Offerte verzonden door %actor%"
+    quote_answered: "Offerte beantwoord door de klant"
     call: "Gesprek vastgelegd door %actor%"
     meeting: "Afspraak vastgelegd door %actor%"
     email: "E-mail vastgelegd door %actor%"
@@ -528,6 +530,8 @@ search:
     see_all: 'Alle %count% tonen'
 flash:
     conflict:
+        crm_quote_locked: "Deze offerte is verzonden en kan niet meer veranderen: maak een nieuwe versie."
+        crm_quote_send_unavailable: "Offertes kunnen niet worden verzonden: er is geen PDF-renderer of e-mailverzender geïnstalleerd, of de PDF kon niet worden gemaakt. Probeer het later opnieuw."
         crm_mail_already_sent: 'Deze e-mail is al verzonden. Sluit het venster om hem bij het contact te zien.'
         crm_hubspot_rate_limited: 'Te veel sleutelcontroles voor deze organisatie. Wacht een paar minuten.'
         crm_stage_invalid: 'Deze fase kan niet worden gebruikt: ze hoort bij een andere trechter, of de fase of de trechter is gearchiveerd of gesloten.'
@@ -540,6 +544,10 @@ flash:
         crm_settings_stale: Iemand heeft de instellingen op hetzelfde moment gewijzigd. Controleer ze en sla opnieuw op.
         crm_write_conflict: 'Een andere wijziging van dezelfde gegevens kwam op hetzelfde moment binnen. Probeer het opnieuw.'
 error:
+    quote_no_lines: "Voeg regels toe aan de deal voordat u een offerte maakt."
+    quote_limit: "Een deal heeft hoogstens 100 offertes."
+    quote_valid_past: "De geldigheidsdatum mag niet in het verleden liggen."
+    quote_agree: "Vink het vakje aan om de offerte te accepteren."
     owner_filter: 'Kies Van mij of Zonder eigenaar, niet beide.'
     hubspot_needs_person: 'Een persoon moet deze import voortzetten: hij kwam bij records van iemand anders.'
     hubspot_token_invalid: 'HubSpot heeft deze servicesleutel (of privé-app-token) geweigerd, of hij hoort bij een ander account. Plak een geldige.'
@@ -1061,3 +1069,92 @@ line_item:
         period_default: 'Zoals het product (eenmalig bij een vrije regel)'
 actor:
     system: "%label% (automatisch)"
+quote:
+    title: "Offertes"
+    empty: "Nog geen offerte."
+    new: "Nieuwe offerte"
+    new_intro: "De regels van de deal worden gekopieerd zoals ze nu zijn."
+    edit: "Offerte bewerken"
+    created: "Offerte aangemaakt."
+    saved: "Offerte opgeslagen."
+    deleted: "Offerte verwijderd."
+    refreshed: "De regels van de deal zijn opnieuw gekopieerd."
+    revised: "Er is een nieuwe versie van de offerte gemaakt."
+    number: "Nummer"
+    revision: "versie %revision%"
+    status_label: "Status"
+    net: "Netto"
+    tax: "Belasting"
+    gross: "Totaal"
+    lines: "Regels"
+    sent: "Verzonden"
+    answer_label: "Antwoord"
+    evidence: "Bewijs"
+    evidence_text: "Getypte naam: %name% · link verzonden naar %email% · IP %ip% · browser %agent% · SHA-256 van de PDF %hash%"
+    page_kicker: "Offerte · %deal%"
+    back_to_deal: "Terug naar de deal"
+    preview: "PDF-voorbeeld"
+    pdf: "Verzonden PDF"
+    refresh: "Regels opnieuw kopiëren"
+    delete: "Verwijderen"
+    delete_confirm: "Dit offerteconcept verwijderen?"
+    revise: "Nieuwe versie maken"
+    sent_flash: "Offerte %number% verzonden."
+    mail_failed: "Offerte %number% is verzonden, maar de e-mail kon niet vertrekken. Verstuur hem opnieuw."
+    issued: "Datum"
+    customer: "Klant"
+    document_title: "Offerte %number%"
+    status:
+        draft: "Concept"
+        sent: "Verzonden"
+        accepted: "Geaccepteerd"
+        rejected: "Afgewezen"
+        expired: "Verlopen"
+        superseded: "Vervangen"
+    decision:
+        accepted: "Geaccepteerd"
+        rejected: "Afgewezen"
+    form:
+        title: "Titel"
+        valid_until: "Geldig tot"
+        terms: "Voorwaarden"
+    send:
+        title: "Offerte verzenden"
+        again: "Opnieuw verzenden"
+        submit: "Verzenden"
+        intro: "De PDF wordt bijgevoegd en met een persoonlijke link kan de klant de offerte zonder inloggen accepteren of afwijzen."
+        to: "Aan"
+        to_name: "Naam"
+        subject: "Onderwerp"
+        message: "Bericht"
+        message_help: "De antwoordlink wordt aan het einde toegevoegd."
+        locale: "Taal van de PDF"
+    locale:
+        en: "Engels"
+        es: "Spaans"
+        fr: "Frans"
+        de: "Duits"
+        it: "Italiaans"
+        pt: "Portugees"
+        nl: "Nederlands"
+    mail:
+        subject: "Offerte %number%: %title%"
+        message: "Beste,\n\nIn de bijlage vindt u offerte %number% (%title%), geldig tot %valid_until%.\n\nU kunt deze accepteren of afwijzen via de persoonlijke link hieronder.\n\nMet vriendelijke groet,\n%organisation%"
+    answer:
+        typed_name: "Uw volledige naam"
+        typed_name_help: "Door uw naam te typen ondertekent u uw antwoord."
+        agree: "Ik accepteer deze offerte en de voorwaarden."
+        reason: "Reden (optioneel)"
+    public:
+        title: "Offerte"
+        pdf: "PDF downloaden"
+        accept_title: "Accepteren"
+        accept_intro: "Uw naam, het tijdstip, uw IP-adres en uw browser worden vastgelegd met de PDF die u accepteert."
+        accept: "Offerte accepteren"
+        reject_title: "Afwijzen"
+        reject: "Offerte afwijzen"
+        privacy: "Uw antwoord wordt met de offerte bewaard als bewijs van de overeenkomst (rechtsgrond: overeenkomst)."
+        done_accepted: "Dank u: offerte %number% is geaccepteerd."
+        done_rejected: "Dank u: uw antwoord op offerte %number% is vastgelegd."
+        gone: "Deze link is niet beschikbaar."
+        limited: "Te veel verzoeken. Wacht enkele minuten en probeer het opnieuw."

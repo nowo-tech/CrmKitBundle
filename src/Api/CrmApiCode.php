@@ -57,6 +57,12 @@ final class CrmApiCode
 
     public const TASK_REFUSED = 'CRM_010';
 
+    /** 0.16.0: the quote revision is not a draft (or no longer open). */
+    public const QUOTE_LOCKED = 'CRM_011';
+
+    /** 0.16.0: quotes cannot be sent (no renderer or mail sender, or the PDF failed). */
+    public const QUOTE_SEND_UNAVAILABLE = 'CRM_012';
+
     public const CONFLICT_UNCOMMITTED = 'CONFLICT_001';
 
     public const CONFLICT_COMMITTED = 'CONFLICT_002';
@@ -87,6 +93,8 @@ final class CrmApiCode
         self::STAGE                => 409,
         self::TASK_UNAVAILABLE     => 503,
         self::TASK_REFUSED         => 502,
+        self::QUOTE_LOCKED         => 409,
+        self::QUOTE_SEND_UNAVAILABLE => 503,
         self::CONFLICT_UNCOMMITTED => 409,
         self::CONFLICT_COMMITTED   => 409,
         self::SERVER               => 500,
@@ -116,6 +124,8 @@ final class CrmApiCode
         self::STAGE                => 'The stage cannot be used here.',
         self::TASK_UNAVAILABLE     => 'The task service is unavailable. Nothing was written.',
         self::TASK_REFUSED         => 'The task service refused the task.',
+        self::QUOTE_LOCKED         => 'The quote was sent and cannot change: revise it.',
+        self::QUOTE_SEND_UNAVAILABLE => 'Quotes cannot be sent now. Nothing was sent.',
         self::CONFLICT_UNCOMMITTED => 'Another request holds the record. Retry.',
         self::CONFLICT_COMMITTED   => 'A conflict happened after part of the request was saved.',
         self::SERVER               => 'Internal error.',

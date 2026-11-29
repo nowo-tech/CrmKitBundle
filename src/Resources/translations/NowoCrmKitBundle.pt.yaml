@@ -283,6 +283,8 @@ timeline:
     empty: Ainda não aconteceu nada.
     open: Abrir
 activity:
+    quote_sent: "Orçamento enviado por %actor%"
+    quote_answered: "Orçamento respondido pelo cliente"
     call: "Chamada registada por %actor%"
     meeting: "Reunião registada por %actor%"
     email: "E-mail registado por %actor%"
@@ -528,6 +530,8 @@ search:
     see_all: 'Ver os %count%'
 flash:
     conflict:
+        crm_quote_locked: "Este orçamento foi enviado e já não pode mudar: crie uma nova versão."
+        crm_quote_send_unavailable: "Não é possível enviar orçamentos: não há gerador de PDF nem remetente de e-mail instalado, ou o PDF não pôde ser criado. Tente mais tarde."
         crm_mail_already_sent: 'Este e-mail já foi enviado. Feche a janela para o ver no contacto.'
         crm_hubspot_rate_limited: 'Demasiadas verificações de chave para esta organização. Aguarde alguns minutos.'
         crm_stage_invalid: 'Esta etapa não pode ser usada: pertence a outro funil, ou a etapa ou o funil está arquivado ou fechado.'
@@ -540,6 +544,10 @@ flash:
         crm_settings_stale: Alguém alterou as definições ao mesmo tempo. Verifique-as e guarde novamente.
         crm_write_conflict: 'Outra alteração dos mesmos dados chegou ao mesmo tempo. Tente novamente.'
 error:
+    quote_no_lines: "Adicione linhas ao negócio antes de criar um orçamento."
+    quote_limit: "Um negócio tem no máximo 100 orçamentos."
+    quote_valid_past: "A data de validade não pode estar no passado."
+    quote_agree: "Marque a caixa para aceitar o orçamento."
     owner_filter: 'Escolha Meus ou Sem responsável, não ambos.'
     hubspot_needs_person: 'Uma pessoa tem de continuar esta importação: chegou a registos de outra pessoa.'
     hubspot_token_invalid: 'O HubSpot recusou esta chave de serviço (ou token de app privada), ou pertence a outra conta. Cole uma válida.'
@@ -1061,3 +1069,92 @@ line_item:
         period_default: 'Como o produto (pagamento único numa linha livre)'
 actor:
     system: "%label% (automático)"
+quote:
+    title: "Orçamentos"
+    empty: "Ainda não há orçamentos."
+    new: "Novo orçamento"
+    new_intro: "As linhas do negócio são copiadas para o orçamento tal como estão agora."
+    edit: "Editar orçamento"
+    created: "Orçamento criado."
+    saved: "Orçamento guardado."
+    deleted: "Orçamento eliminado."
+    refreshed: "As linhas do negócio foram copiadas de novo."
+    revised: "Foi criada uma nova versão do orçamento."
+    number: "Número"
+    revision: "versão %revision%"
+    status_label: "Estado"
+    net: "Valor líquido"
+    tax: "Impostos"
+    gross: "Total"
+    lines: "Linhas"
+    sent: "Enviado"
+    answer_label: "Resposta"
+    evidence: "Prova"
+    evidence_text: "Nome escrito: %name% · ligação enviada para %email% · IP %ip% · navegador %agent% · SHA-256 do PDF %hash%"
+    page_kicker: "Orçamento · %deal%"
+    back_to_deal: "Voltar ao negócio"
+    preview: "Pré-visualizar PDF"
+    pdf: "PDF enviado"
+    refresh: "Copiar as linhas de novo"
+    delete: "Eliminar"
+    delete_confirm: "Eliminar este rascunho de orçamento?"
+    revise: "Criar uma nova versão"
+    sent_flash: "Orçamento %number% enviado."
+    mail_failed: "O orçamento %number% está enviado, mas o e-mail não pôde sair. Envie-o de novo."
+    issued: "Data"
+    customer: "Cliente"
+    document_title: "Orçamento %number%"
+    status:
+        draft: "Rascunho"
+        sent: "Enviado"
+        accepted: "Aceite"
+        rejected: "Recusado"
+        expired: "Expirado"
+        superseded: "Substituído"
+    decision:
+        accepted: "Aceite"
+        rejected: "Recusado"
+    form:
+        title: "Título"
+        valid_until: "Válido até"
+        terms: "Condições"
+    send:
+        title: "Enviar orçamento"
+        again: "Enviar de novo"
+        submit: "Enviar"
+        intro: "O PDF segue em anexo e uma ligação pessoal permite ao cliente aceitar ou recusar o orçamento sem iniciar sessão."
+        to: "Para"
+        to_name: "Nome"
+        subject: "Assunto"
+        message: "Mensagem"
+        message_help: "A ligação para responder é acrescentada no fim."
+        locale: "Idioma do PDF"
+    locale:
+        en: "Inglês"
+        es: "Espanhol"
+        fr: "Francês"
+        de: "Alemão"
+        it: "Italiano"
+        pt: "Português"
+        nl: "Neerlandês"
+    mail:
+        subject: "Orçamento %number%: %title%"
+        message: "Olá,\n\nSegue em anexo o orçamento %number% (%title%), válido até %valid_until%.\n\nPode aceitá-lo ou recusá-lo com a ligação pessoal abaixo.\n\nCom os melhores cumprimentos,\n%organisation%"
+    answer:
+        typed_name: "O seu nome completo"
+        typed_name_help: "Ao escrever o seu nome assina a sua resposta."
+        agree: "Aceito este orçamento e as suas condições."
+        reason: "Motivo (opcional)"
+    public:
+        title: "Orçamento"
+        pdf: "Descarregar o PDF"
+        accept_title: "Aceitar"
+        accept_intro: "O seu nome, a hora, o seu endereço IP e o seu navegador são registados com o PDF que aceita."
+        accept: "Aceitar o orçamento"
+        reject_title: "Recusar"
+        reject: "Recusar o orçamento"
+        privacy: "A sua resposta é guardada com o orçamento como prova do acordo (fundamento jurídico: contrato)."
+        done_accepted: "Obrigado: o orçamento %number% está aceite."
+        done_rejected: "Obrigado: a sua resposta ao orçamento %number% foi registada."
+        gone: "Esta ligação não está disponível."
+        limited: "Demasiados pedidos. Aguarde alguns minutos e tente de novo."

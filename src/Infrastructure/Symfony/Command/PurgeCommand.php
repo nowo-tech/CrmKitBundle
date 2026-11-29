@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Command;
 
 use InvalidArgumentException;
 use Nowo\CrmKitBundle\Api\Port\CrmApiIdempotencyStoreInterface;
+use Nowo\CrmKitBundle\Application\Quote\QuoteHousekeeping;
 use Nowo\CrmKitBundle\Application\RecordPurger;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Psr\Clock\ClockInterface;
@@ -27,7 +28,7 @@ final class PurgeCommand extends Command
     /**
      * Wires the purger.
      */
-    public function __construct(private readonly RecordPurger $purger, private readonly ?CrmApiIdempotencyStoreInterface $idempotency = null, private readonly ?ClockInterface $clock = null)
+    public function __construct(private readonly RecordPurger $purger, private readonly ?CrmApiIdempotencyStoreInterface $idempotency = null, private readonly ?ClockInterface $clock = null, private readonly ?QuoteHousekeeping $quotes = null)
     {
         parent::__construct();
     }
@@ -57,6 +58,10 @@ final class PurgeCommand extends Command
         if ($this->idempotency instanceof CrmApiIdempotencyStoreInterface && $this->clock instanceof ClockInterface && $input->getOption('dry-run') !== true) {
             // 0.3.0: the API's expired idempotency keys, outside any write unit.
             $output->writeln(sprintf('expired idempotency keys: %d', ApiPurgeIdempotencyCommand::purge($this->idempotency, $this->clock)));
+        }
+        if ($this->quotes instanceof QuoteHousekeeping && $input->getOption('dry-run') !== true) {
+            // 0.16.0: sent quotes past their validity date become expired; the public link's rate windows are forgotten.
+            $output->writeln(sprintf('expired quotes: %d', $this->quotes->sweep($only)));
         }
         // 0.11.0: the logged activities past the timeline's retention, only when some were deleted (the line is unchanged otherwise).
         $output->writeln(sprintf('records: %d, merge tombstones: %d, timeline entries: %d, import rows: %d, merge traces: %d, deals: %d', $counts['records'], $counts['tombstones'], $counts['activities'], $counts['import_rows'], $counts['merges'], $counts['deals']) . ($counts['engagements'] > 0 ? sprintf(', logged activities: %d', $counts['engagements']) : ''));

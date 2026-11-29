@@ -38,6 +38,9 @@ final readonly class MailKitCrmMailSender implements CrmMailSenderInterface
             ->to(new Address($mail->to->value, $mail->toName))
             ->subject($mail->subject)
             ->text($mail->text);
+        foreach ($mail->attachments as $attachment) {
+            $email->attach($attachment->bytes, $attachment->filename, $attachment->contentType);
+        }
         if ($mail->replyTo instanceof EmailAddress) {
             $email->replyTo(new Address($mail->replyTo->value));
         }

@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineAdminController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\QuoteController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\RecordController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\RecordPartsController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\TemplateController;
@@ -41,7 +42,7 @@ final class UiRouteLoader extends Loader
     /**
      * Wires the settings.
      */
-    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false)
+    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false, private readonly bool $quotes = false)
     {
         parent::__construct();
     }
@@ -109,6 +110,9 @@ final class UiRouteLoader extends Loader
         if ($this->pipeline && $this->catalog) {
             $this->catalog($routes, $base, $id);
         }
+        if ($this->pipeline && $this->catalog && $this->quotes) {
+            $this->quotes($routes, $base, $id);
+        }
         if ($this->activities) {
             $this->activities($routes, $base, $id, $seg);
         }
@@ -149,6 +153,25 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'stage_new', $base . '/admin/funnels/{id}/stages/new', $f . 'stageNew', ['GET', 'POST'], $id);
         $this->add($routes, 'stage_edit', $base . '/admin/stages/{id}', $f . 'stage', ['GET', 'POST'], $id);
         $this->add($routes, 'stage_move', $base . '/admin/stages/{id}/move/{direction}', $f . 'moveStage', ['POST'], $id + ['direction' => 'up|down']);
+    }
+
+    /**
+     * The quotes (0.16.0, `quotes.enabled` with the catalogue): a new draft from a deal, the quote page, its forms, its
+     * actions and its PDF (the customer's page is a public route: {@see PublicRouteLoader}).
+     *
+     * @param array<string, string> $id
+     */
+    private function quotes(RouteCollection $routes, string $base, array $id): void
+    {
+        $c = QuoteController::class . '::';
+        $this->add($routes, 'quote_new', $base . '/deals/{id}/quotes/new', $c . 'create', ['GET', 'POST'], $id);
+        $this->add($routes, 'quote_show', $base . '/quotes/{id}', $c . 'show', ['GET'], $id);
+        $this->add($routes, 'quote_edit', $base . '/quotes/{id}/edit', $c . 'edit', ['GET', 'POST'], $id);
+        $this->add($routes, 'quote_send', $base . '/quotes/{id}/send', $c . 'send', ['GET', 'POST'], $id);
+        $this->add($routes, 'quote_refresh', $base . '/quotes/{id}/refresh', $c . 'refresh', ['POST'], $id);
+        $this->add($routes, 'quote_delete', $base . '/quotes/{id}/delete', $c . 'delete', ['POST'], $id);
+        $this->add($routes, 'quote_revise', $base . '/quotes/{id}/revise', $c . 'revise', ['POST'], $id);
+        $this->add($routes, 'quote_pdf', $base . '/quotes/{id}/pdf', $c . 'pdf', ['GET'], $id);
     }
 
     /**

@@ -91,7 +91,7 @@ deptrac:
     - name: BridgedPackages
       collectors:
         - type: classLike
-          value: '^Nowo\\(SearchKitBundle|TaskBoardBundle|DoctrineEncryptBundle|OutboundUrlGuardBundle|NotifyKitBundle|MailKitBundle)\\'
+          value: '^Nowo\\(SearchKitBundle|TaskBoardBundle|DoctrineEncryptBundle|OutboundUrlGuardBundle|NotifyKitBundle|MailKitBundle|ReportKitBundle|Brand)\\'
   ruleset:
     Domain:
       - Psr

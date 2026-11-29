@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\CrmKitBundle\Domain\Model\Quote\Quote" table="crm_quote">
+        <unique-constraints>
+            <unique-constraint name="crm_quote_number" columns="tenant_id,number,revision"/>
+        </unique-constraints>
+        <indexes>
+            <index name="crm_quote_deal" columns="tenant_id,deal_id,created_at"/>
+            <index name="crm_quote_status" columns="tenant_id,status,valid_until"/>
+        </indexes>
+        <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="dealId" column="deal_id" type="string" length="36"/>
+        <field name="number" column="number" type="string" length="32" nullable="true"/>
+        <field name="revision" column="revision" type="integer"/>
+        <field name="revisesId" column="revises_id" type="string" length="36" nullable="true"/>
+        <field name="status" column="status" type="string" length="16" enum-type="Nowo\CrmKitBundle\Domain\Enum\QuoteStatus"/>
+        <field name="title" column="title" type="string" length="200"/>
+        <field name="currency" column="currency" type="string" length="3"/>
+        <field name="validUntil" column="valid_until" type="date_immutable"/>
+        <field name="terms" column="terms" type="text" nullable="true"/>
+        <field name="netMinor" column="net_minor" type="bigint"/>
+        <field name="taxMinor" column="tax_minor" type="bigint"/>
+        <field name="grossMinor" column="gross_minor" type="bigint"/>
+        <field name="lineCount" column="line_count" type="integer"/>
+        <field name="sentTo" column="sent_to" type="string" length="254" nullable="true"/>
+        <field name="sentAt" column="sent_at" type="nowo_crm_utc_datetime" nullable="true"/>
+        <field name="answeredAt" column="answered_at" type="nowo_crm_utc_datetime" nullable="true"/>
+        <field name="documentHash" column="document_hash" type="string" length="64" nullable="true"/>
+        <field name="version" column="version" type="integer" version="true"/>
+        <field name="createdAt" column="created_at" type="nowo_crm_utc_datetime"/>
+        <field name="updatedAt" column="updated_at" type="nowo_crm_utc_datetime_micro"/>
+    </entity>
+</doctrine-mapping>

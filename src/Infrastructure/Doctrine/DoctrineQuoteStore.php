@@ -1,0 +1,352 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\CrmKitBundle\Infrastructure\Doctrine;
+
+use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
+use Nowo\CrmKitBundle\Application\Quote\Port\QuoteStoreInterface;
+use Nowo\CrmKitBundle\Domain\Enum\QuoteStatus;
+use Nowo\CrmKitBundle\Domain\Model\Counter;
+use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
+use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
+use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteFile;
+use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLine;
+use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteLink;
+use Nowo\CrmKitBundle\Domain\Model\Quote\Sequence;
+use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcMicroDateTimeImmutableType;
+
+use function array_map;
+use function count;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function method_exists;
+
+/**
+ * {@see QuoteStoreInterface} on the bundle's entity manager (0.16.0). Every query names the tenant, and every result is
+ * re-checked with `===` against it (REQ-SEC-006 rule 2), except the link lookup by token hash (re-checked by the
+ * caller). The sequence moves only by SQL under its row's lock; the answer-link windows live in `crm_counter` under the
+ * pseudo-tenant {@see self::LINK_TENANT}. Stateless: the entity manager comes from the runner on every call.
+ *
+ * @internal
+ */
+final readonly class DoctrineQuoteStore implements QuoteStoreInterface
+{
+    /** Pseudo-tenant of the answer-link rate windows (never a host tenant: the `__` prefix). */
+    public const LINK_TENANT = '__quote_link__';
+
+    /**
+     * Wires the runner.
+     */
+    public function __construct(private DoctrineTransactionRunner $runner)
+    {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function quote(TenantRef $tenant, string $id, bool $lock = false): ?Quote
+    {
+        if ($lock) {
+            $rows = $this->em()->createQueryBuilder()->select('q')->from(Quote::class, 'q')->where('q.id = :id')->andWhere('q.tenantId = :tenant')
+                ->setParameter('id', $id)->setParameter('tenant', $tenant->value)
+                ->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->setHint(Query::HINT_REFRESH, true)->getResult();
+            $row = $this->exact($rows, Quote::class, $tenant)[0] ?? null;
+        } else {
+            $row = $this->em()->find(Quote::class, $id);
+        }
+
+        return $row instanceof Quote && $row->getTenantId() === $tenant->value && $row->getId() === $id ? $row : null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function quotesOfDeal(TenantRef $tenant, string $dealId): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('q')->from(Quote::class, 'q')
+            ->where('q.tenantId = :tenant')->andWhere('q.dealId = :deal')
+            ->setParameter('tenant', $tenant->value)->setParameter('deal', $dealId)
+            ->orderBy('q.createdAt', 'DESC')->addOrderBy('q.revision', 'DESC')->addOrderBy('q.id', 'DESC')->setMaxResults(self::MAX_PER_DEAL)
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+        $kept = [];
+        foreach ($this->exact($rows, Quote::class, $tenant) as $quote) {
+            if ($quote->getDealId() === $dealId) {
+                $kept[] = $quote;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function lines(TenantRef $tenant, string $quoteId): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('l')->from(QuoteLine::class, 'l')
+            ->where('l.tenantId = :tenant')->andWhere('l.quoteId = :quote')
+            ->setParameter('tenant', $tenant->value)->setParameter('quote', $quoteId)
+            ->orderBy('l.position')->addOrderBy('l.id')->getQuery()->getResult();
+        $kept = [];
+        foreach ($this->exact($rows, QuoteLine::class, $tenant) as $line) {
+            if ($line->getQuoteId() === $quoteId) {
+                $kept[] = $line;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function deleteLines(TenantRef $tenant, string $quoteId): int
+    {
+        $lines = $this->lines($tenant, $quoteId);
+        foreach ($lines as $line) {
+            $this->em()->remove($line); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        }
+
+        return count($lines);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function file(TenantRef $tenant, string $quoteId): ?QuoteFile
+    {
+        $file = $this->em()->find(QuoteFile::class, $quoteId);
+
+        return $file instanceof QuoteFile && $file->getTenantId() === $tenant->value && $file->getQuoteId() === $quoteId ? $file : null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function answers(TenantRef $tenant, array $quoteIds): array
+    {
+        if ($quoteIds === []) {
+            return [];
+        }
+        $rows = $this->em()->createQueryBuilder()->select('a')->from(QuoteAnswer::class, 'a')
+            ->where('a.tenantId = :tenant')->andWhere('a.quoteId IN (:ids)')
+            ->setParameter('tenant', $tenant->value)->setParameter('ids', $quoteIds, ArrayParameterType::STRING)->getQuery()->getResult();
+        $kept = [];
+        foreach ($this->exact($rows, QuoteAnswer::class, $tenant) as $answer) {
+            $kept[$answer->getQuoteId()] = $answer;
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function linkByHash(string $tokenHash, bool $lock = false): ?QuoteLink
+    {
+        $query = $this->em()->createQueryBuilder()->select('k')->from(QuoteLink::class, 'k')->where('k.tokenHash = :hash')
+            ->setParameter('hash', $tokenHash)->setMaxResults(1)->getQuery()->setHint(Query::HINT_REFRESH, true);
+        if ($lock) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        }
+        $rows = $query->getResult();
+        $link = is_array($rows) ? ($rows[0] ?? null) : null;
+
+        // The token hash is compared byte for byte (binary collation); re-checked here all the same.
+        return $link instanceof QuoteLink && $link->getTokenHash() === $tokenHash ? $link : null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function links(TenantRef $tenant, string $quoteId): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('k')->from(QuoteLink::class, 'k')
+            ->where('k.tenantId = :tenant')->andWhere('k.quoteId = :quote')
+            ->setParameter('tenant', $tenant->value)->setParameter('quote', $quoteId)->orderBy('k.createdAt')->addOrderBy('k.id')
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+        $kept = [];
+        foreach ($this->exact($rows, QuoteLink::class, $tenant) as $link) {
+            if ($link->getQuoteId() === $quoteId) {
+                $kept[] = $link;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function nextValue(TenantRef $tenant, string $resource): int
+    {
+        $db    = $this->db();
+        $table = $this->table(Sequence::class);
+        $sql   = 'SELECT next_value FROM ' . $table . " WHERE tenant_id = ? AND resource = ? AND series_key = '' AND period_key = ''" . ($db->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE');
+        $value = $db->fetchOne($sql, [$tenant->value, $resource]);
+        if (!is_numeric($value)) {
+            $platform = $db->getDatabasePlatform();
+            $insert   = match (true) {
+                $platform instanceof AbstractMySQLPlatform => 'INSERT IGNORE INTO ' . $table . " (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, '', '', 1)",
+                $platform instanceof PostgreSQLPlatform    => 'INSERT INTO ' . $table . " (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, '', '', 1) ON CONFLICT DO NOTHING",
+                default                                    => 'INSERT OR IGNORE INTO ' . $table . " (tenant_id, resource, series_key, period_key, next_value) VALUES (?, ?, '', '', 1)",
+            };
+            $db->executeStatement($insert, [$tenant->value, $resource]);
+            $value = $db->fetchOne($sql, [$tenant->value, $resource]);
+        }
+        $next = is_numeric($value) ? (int) $value : 1;
+        $db->executeStatement('UPDATE ' . $table . " SET next_value = ? WHERE tenant_id = ? AND resource = ? AND series_key = '' AND period_key = ''", [$next + 1, $tenant->value, $resource], [0 => ParameterType::INTEGER]);
+
+        return $next;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function takeLinkAttempt(string $clientKey, DateTimeImmutable $now, int $limit, int $interval): bool
+    {
+        return (new DoctrineCounterWindow($this->runner))->take(new TenantRef(self::LINK_TENANT), $now, $limit, $interval, 'qw_' . $clientKey, 'qc_' . $clientKey);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function clearLinkAttempts(): int
+    {
+        return (int) $this->db()->executeStatement('DELETE FROM ' . $this->table(Counter::class) . ' WHERE tenant_id = ?', [self::LINK_TENANT]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function expire(TenantRef $tenant, DateImmutable $today, DateTimeImmutable $now): int
+    {
+        return (int) $this->db()->executeStatement(
+            'UPDATE ' . $this->table(Quote::class) . ' SET status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND status = ? AND valid_until < ?',
+            [QuoteStatus::Expired->value, $now, $tenant->value, QuoteStatus::Sent->value, $today->toDateTime()],
+            [1 => UtcMicroDateTimeImmutableType::NAME, 4 => Types::DATE_IMMUTABLE],
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function tenantsToExpire(DateImmutable $today, int $limit): array
+    {
+        $db   = $this->db();
+        $rows = $db->fetchFirstColumn(
+            $db->getDatabasePlatform()->modifyLimitQuery('SELECT DISTINCT tenant_id FROM ' . $this->table(Quote::class) . ' WHERE status = ? AND valid_until < ? ORDER BY tenant_id', $limit),
+            [QuoteStatus::Sent->value, $today->toDateTime()],
+            [1 => Types::DATE_IMMUTABLE],
+        );
+        $kept = [];
+        foreach ($rows as $row) {
+            if (is_string($row)) {
+                $kept[] = $row;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function sentTo(TenantRef $tenant, array $emailKeys): array
+    {
+        if ($emailKeys === []) {
+            return [];
+        }
+        $rows = $this->em()->createQueryBuilder()->select('q')->from(Quote::class, 'q')
+            ->where('q.tenantId = :tenant')->andWhere('LOWER(q.sentTo) IN (:keys)')
+            ->setParameter('tenant', $tenant->value)->setParameter('keys', $emailKeys, ArrayParameterType::STRING)
+            ->orderBy('q.sentAt')->addOrderBy('q.id')->setMaxResults(1000)->getQuery()->getResult();
+
+        return $this->exact($rows, Quote::class, $tenant);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function deleteDealRows(TenantRef $tenant, string $dealId): int
+    {
+        $db  = $this->db();
+        $ids = array_map(static fn (mixed $id): string => is_string($id) ? $id : '', $db->fetchFirstColumn('SELECT id FROM ' . $this->table(Quote::class) . ' WHERE tenant_id = ? AND deal_id = ?', [$tenant->value, $dealId]));
+        if ($ids === []) {
+            return 0;
+        }
+        $deleted = 0;
+        foreach ([QuoteLine::class, QuoteFile::class, QuoteLink::class, QuoteAnswer::class] as $class) {
+            $deleted += (int) $db->executeStatement('DELETE FROM ' . $this->table($class) . ' WHERE tenant_id = ? AND quote_id IN (?)', [$tenant->value, $ids], [1 => ArrayParameterType::STRING]);
+        }
+
+        return $deleted + (int) $db->executeStatement('DELETE FROM ' . $this->table(Quote::class) . ' WHERE tenant_id = ? AND deal_id = ?', [$tenant->value, $dealId]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function deleteDraft(TenantRef $tenant, Quote $quote): void
+    {
+        if ($quote->getTenantId() !== $tenant->value || $quote->getStatus() !== QuoteStatus::Draft) {
+            return;
+        }
+        $this->deleteLines($tenant, $quote->getId());
+        $this->em()->remove($quote); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+    }
+
+    /**
+     * The rows of the class whose tenant matches byte for byte.
+     *
+     * @template T of object
+     *
+     * @param class-string<T> $class
+     *
+     * @return list<T>
+     */
+    private function exact(mixed $rows, string $class, TenantRef $tenant): array
+    {
+        $kept = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if ($row instanceof $class && method_exists($row, 'getTenantId') && $row->getTenantId() === $tenant->value) {
+                $kept[] = $row;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The (prefixed) table of an entity.
+     *
+     * @param class-string $class
+     */
+    private function table(string $class): string
+    {
+        return $this->em()->getClassMetadata($class)->getTableName();
+    }
+
+    private function db(): Connection
+    {
+        return $this->em()->getConnection();
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return $this->runner->manager();
+    }
+}

@@ -1,0 +1,7 @@
+{#
+  After the customer's answer (0.16.0). Variables: decision (accepted / rejected), brand, document, locale.
+#}
+{% extends '@NowoCrmKit/quote/_public_layout.html.twig' %}
+{% block body %}
+    <h1 data-testid="crm-public-done" data-decision="{{ decision }}">{{ ('quote.public.done_' ~ decision)|trans({'%number%': document.quote.number ?? ''}, 'NowoCrmKitBundle', locale) }}</h1>
+{% endblock %}

@@ -67,6 +67,9 @@ final class NowoCrmKitBundle extends AbstractBundle
     /** Doctrine mapping name of the product catalogue and the line items (0.14.0; only with `catalog.enabled`). */
     public const CATALOG_MAPPING_NAME = 'NowoCrmKitBundleCatalog';
 
+    /** Doctrine mapping name of the quotes (0.16.0; only with `quotes.enabled`). */
+    public const QUOTES_MAPPING_NAME = 'NowoCrmKitBundleQuotes';
+
     /** Doctrine mapping name of the HubSpot import (0.10.0; only with `import.hubspot.enabled`). */
     public const HUBSPOT_MAPPING_NAME = 'NowoCrmKitBundleHubSpot';
 
@@ -140,6 +143,7 @@ final class NowoCrmKitBundle extends AbstractBundle
         $active   = false;
         $mails    = false;
         $catalog  = false;
+        $quotes   = false;
         foreach ($builder->getExtensionConfig(self::ALIAS) as $config) {
             if (is_array($config) && is_array($config['activities'] ?? null) && array_key_exists('enabled', $config['activities'])) {
                 $active = $config['activities']['enabled'] === true;
@@ -149,6 +153,9 @@ final class NowoCrmKitBundle extends AbstractBundle
             }
             if (is_array($config) && is_array($config['catalog'] ?? null) && array_key_exists('enabled', $config['catalog'])) {
                 $catalog = $config['catalog']['enabled'] === true;
+            }
+            if (is_array($config) && is_array($config['quotes'] ?? null) && array_key_exists('enabled', $config['quotes'])) {
+                $quotes = $config['quotes']['enabled'] === true;
             }
             $doctrine = is_array($config) && is_array($config['doctrine'] ?? null) ? $config['doctrine'] : [];
             if (array_key_exists('entity_manager', $doctrine)) {
@@ -191,6 +198,10 @@ final class NowoCrmKitBundle extends AbstractBundle
         if ($catalog && $pipeline) {
             // 0.14.0: the products, line items, deal totals and funnel amount options only while `catalog.enabled`.
             $mappings[self::CATALOG_MAPPING_NAME] = ['type' => 'xml', 'dir' => __DIR__ . '/Resources/config/doctrine-catalog', 'prefix' => 'Nowo\\CrmKitBundle\\Domain\\Model\\Catalog', 'is_bundle' => false];
+        }
+        if ($quotes && $catalog && $pipeline) {
+            // 0.16.0: the quotes, their lines, documents, links, answers and the numbering sequences only while `quotes.enabled`.
+            $mappings[self::QUOTES_MAPPING_NAME] = ['type' => 'xml', 'dir' => __DIR__ . '/Resources/config/doctrine-quotes', 'prefix' => 'Nowo\\CrmKitBundle\\Domain\\Model\\Quote', 'is_bundle' => false];
         }
         if ($hubspot) {
             // 0.10.0: the HubSpot connection and external reference tables only while `import.hubspot.enabled`.

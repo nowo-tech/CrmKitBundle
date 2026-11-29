@@ -55,6 +55,8 @@ final class CrmApiErrors
                 ConflictException::LIMIT         => CrmApiCode::LIMIT,
                 ConflictException::STAGE_INVALID => CrmApiCode::STAGE,
                 ConflictException::DEDUPE_REUSED => CrmApiCode::IDEMP_MISMATCH,
+                ConflictException::QUOTE_LOCKED  => CrmApiCode::QUOTE_LOCKED,
+                ConflictException::QUOTE_SEND_UNAVAILABLE => CrmApiCode::QUOTE_SEND_UNAVAILABLE,
                 default                          => CrmApiCode::WRITE_CONFLICT,
             };
             $values = $extra === null ? [] : $extra($e);

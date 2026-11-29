@@ -86,16 +86,47 @@ final class CrmApiRouteLoader extends Loader
         'line_item_remove'    => ['DELETE', '/deals/{id}/line-items/{itemId}', 'lineItemRemove', CrmApiOperation::LineItemRemove],
     ];
 
+    /**
+     * The quote routes (0.16.0), apart from {@see self::ROUTES} so each table keeps its exact type.
+     *
+     * @var array<string, array{0: string, 1: string, 2: string, 3: CrmApiOperation}>
+     */
+    public const QUOTE_ROUTES = [
+        'quotes'              => ['GET', '/deals/{id}/quotes', 'quotes', CrmApiOperation::QuotesList],
+        'quote_create'        => ['POST', '/deals/{id}/quotes', 'quoteCreate', CrmApiOperation::QuoteCreate],
+        'quote_get'           => ['GET', '/quotes/{id}', 'quote', CrmApiOperation::QuoteGet],
+        'quote_update'        => ['PATCH', '/quotes/{id}', 'quoteUpdate', CrmApiOperation::QuoteUpdate],
+        'quote_revise'        => ['POST', '/quotes/{id}/revisions', 'quoteRevise', CrmApiOperation::QuoteRevise],
+        'quote_send'          => ['POST', '/quotes/{id}/send', 'quoteSend', CrmApiOperation::QuoteSend],
+        'quote_delete'        => ['DELETE', '/quotes/{id}', 'quoteDelete', CrmApiOperation::QuoteDelete],
+    ];
+
     /** Route name prefix. */
     public const NAME_PREFIX = 'nowo_crm_kit_api_';
 
     /**
      * @param string $path `nowo_crm_kit.api_path`, e.g. `/api/crm/v1`
      * @param bool $catalog `catalog.enabled` (0.14.0: the catalogue routes)
+     * @param bool $quotes `quotes.enabled` (0.16.0: the quote routes)
      */
-    public function __construct(private readonly bool $enabled, private readonly string $path, private readonly bool $pipeline = false, private readonly bool $catalog = false)
+    public function __construct(private readonly bool $enabled, private readonly string $path, private readonly bool $pipeline = false, private readonly bool $catalog = false, private readonly bool $quotes = false)
     {
         parent::__construct();
+    }
+
+    /**
+     * Every route of both tables.
+     *
+     * @return array<string, array{0: string, 1: string, 2: string, 3: CrmApiOperation, 4?: array<string, string>}>
+     */
+    public static function routes(): array
+    {
+        $routes = self::ROUTES;
+        foreach (self::QUOTE_ROUTES as $name => $route) {
+            $routes[$name] = $route;
+        }
+
+        return $routes;
     }
 
     /**
@@ -115,9 +146,9 @@ final class CrmApiRouteLoader extends Loader
         if (!$this->enabled) {
             return $routes;
         }
-        foreach (self::ROUTES as $name => $route) {
+        foreach (self::routes() as $name => $route) {
             [$method, $path, $action, $operation] = $route;
-            if ((!$this->pipeline && self::needsPipeline($path, $operation)) || (!$this->catalog && $operation->catalog())) {
+            if ((!$this->pipeline && self::needsPipeline($path, $operation)) || (!$this->catalog && $operation->catalog()) || (!$this->quotes && $operation->quotes())) {
                 continue;
             }
             $defaults = ['_controller' => CrmApiController::class . '::' . $action, '_format' => 'json', self::ROUTE_ATTRIBUTE => true, self::OPERATION_ATTRIBUTE => $operation->value] + ($route[4] ?? []);

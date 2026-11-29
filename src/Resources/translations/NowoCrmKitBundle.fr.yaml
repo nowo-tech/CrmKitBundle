@@ -283,6 +283,8 @@ timeline:
     empty: Rien ne s'est encore passé.
     open: Ouvrir
 activity:
+    quote_sent: "Devis envoyé par %actor%"
+    quote_answered: "Devis répondu par le client"
     call: "Appel consigné par %actor%"
     meeting: "Réunion consignée par %actor%"
     email: "E-mail consigné par %actor%"
@@ -528,6 +530,8 @@ search:
     see_all: 'Voir les %count%'
 flash:
     conflict:
+        crm_quote_locked: "Ce devis a été envoyé et ne peut plus changer : créez-en une nouvelle version."
+        crm_quote_send_unavailable: "Les devis ne peuvent pas être envoyés : aucun générateur de PDF ou d'e-mails n'est installé, ou le PDF n'a pas pu être créé. Réessayez plus tard."
         crm_mail_already_sent: 'Cet e-mail a déjà été envoyé. Fermez la fenêtre pour le voir sur le contact.'
         crm_hubspot_rate_limited: 'Trop de vérifications de clé pour cette organisation. Patientez quelques minutes.'
         crm_stage_invalid: 'Cette étape ne peut pas être utilisée : elle appartient à un autre entonnoir, ou l’étape ou l’entonnoir est archivé ou clos.'
@@ -540,6 +544,10 @@ flash:
         crm_settings_stale: Quelqu'un a modifié les paramètres au même moment. Vérifiez-les et enregistrez à nouveau.
         crm_write_conflict: 'Une autre modification des mêmes données est arrivée au même moment. Réessayez.'
 error:
+    quote_no_lines: "Ajoutez des lignes à l'affaire avant de créer un devis."
+    quote_limit: "Une affaire compte au plus 100 devis."
+    quote_valid_past: "La date de validité ne peut pas être passée."
+    quote_agree: "Cochez la case pour accepter le devis."
     owner_filter: 'Choisissez Les miens ou Sans responsable, pas les deux.'
     hubspot_needs_person: 'Une personne doit poursuivre cet import : il a atteint des fiches d’autres personnes.'
     hubspot_token_invalid: 'HubSpot a refusé cette clé de service (ou ce jeton d’app privée), ou elle appartient à un autre compte. Collez-en une valide.'
@@ -1061,3 +1069,92 @@ line_item:
         period_default: 'Comme le produit (ponctuel pour une ligne libre)'
 actor:
     system: "%label% (automatique)"
+quote:
+    title: "Devis"
+    empty: "Aucun devis pour l'instant."
+    new: "Nouveau devis"
+    new_intro: "Les lignes de l'affaire sont copiées dans le devis telles qu'elles sont maintenant."
+    edit: "Modifier le devis"
+    created: "Devis créé."
+    saved: "Devis enregistré."
+    deleted: "Devis supprimé."
+    refreshed: "Les lignes de l'affaire ont été recopiées."
+    revised: "Une nouvelle version du devis a été créée."
+    number: "Numéro"
+    revision: "version %revision%"
+    status_label: "Statut"
+    net: "Montant HT"
+    tax: "Taxes"
+    gross: "Total TTC"
+    lines: "Lignes"
+    sent: "Envoyé"
+    answer_label: "Réponse"
+    evidence: "Preuve"
+    evidence_text: "Nom saisi : %name% · lien envoyé à %email% · IP %ip% · navigateur %agent% · SHA-256 du PDF %hash%"
+    page_kicker: "Devis · %deal%"
+    back_to_deal: "Retour à l'affaire"
+    preview: "Aperçu du PDF"
+    pdf: "PDF envoyé"
+    refresh: "Recopier les lignes"
+    delete: "Supprimer"
+    delete_confirm: "Supprimer ce brouillon de devis ?"
+    revise: "Créer une nouvelle version"
+    sent_flash: "Devis %number% envoyé."
+    mail_failed: "Le devis %number% est envoyé, mais l'e-mail n'a pas pu partir. Renvoyez-le."
+    issued: "Date"
+    customer: "Client"
+    document_title: "Devis %number%"
+    status:
+        draft: "Brouillon"
+        sent: "Envoyé"
+        accepted: "Accepté"
+        rejected: "Refusé"
+        expired: "Expiré"
+        superseded: "Remplacé"
+    decision:
+        accepted: "Accepté"
+        rejected: "Refusé"
+    form:
+        title: "Titre"
+        valid_until: "Valable jusqu'au"
+        terms: "Conditions"
+    send:
+        title: "Envoyer le devis"
+        again: "Renvoyer"
+        submit: "Envoyer"
+        intro: "Le PDF est joint et un lien personnel permet au client d'accepter ou de refuser le devis sans se connecter."
+        to: "À"
+        to_name: "Nom"
+        subject: "Objet"
+        message: "Message"
+        message_help: "Le lien de réponse est ajouté à la fin."
+        locale: "Langue du PDF"
+    locale:
+        en: "Anglais"
+        es: "Espagnol"
+        fr: "Français"
+        de: "Allemand"
+        it: "Italien"
+        pt: "Portugais"
+        nl: "Néerlandais"
+    mail:
+        subject: "Devis %number% : %title%"
+        message: "Bonjour,\n\nVeuillez trouver ci-joint le devis %number% (%title%), valable jusqu'au %valid_until%.\n\nVous pouvez l'accepter ou le refuser avec le lien personnel ci-dessous.\n\nCordialement,\n%organisation%"
+    answer:
+        typed_name: "Votre nom complet"
+        typed_name_help: "Saisir votre nom signe votre réponse."
+        agree: "J'accepte ce devis et ses conditions."
+        reason: "Motif (facultatif)"
+    public:
+        title: "Devis"
+        pdf: "Télécharger le PDF"
+        accept_title: "Accepter"
+        accept_intro: "Votre nom, l'heure, votre adresse IP et votre navigateur sont enregistrés avec le PDF que vous acceptez."
+        accept: "Accepter le devis"
+        reject_title: "Refuser"
+        reject: "Refuser le devis"
+        privacy: "Votre réponse est conservée avec le devis comme preuve de l'accord (base légale : contrat)."
+        done_accepted: "Merci : le devis %number% est accepté."
+        done_rejected: "Merci : votre réponse au devis %number% a été enregistrée."
+        gone: "Ce lien n'est pas disponible."
+        limited: "Trop de demandes. Attendez quelques minutes et réessayez."

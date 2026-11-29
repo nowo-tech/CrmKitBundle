@@ -9,11 +9,15 @@ use Nowo\CrmKitBundle\Bridge\DoctrineEncrypt\DoctrineEncryptCrmSecretBox;
 use Nowo\CrmKitBundle\Bridge\MailKit\MailKitCrmMailSender;
 use Nowo\CrmKitBundle\Bridge\NotifyKit\NotifyKitCrmNotifier;
 use Nowo\CrmKitBundle\Bridge\OutboundUrlGuard\GuardedHubSpotRequestOptions;
+use Nowo\CrmKitBundle\Bridge\ReportKit\ReportKitCrmBrandProvider;
+use Nowo\CrmKitBundle\Bridge\ReportKit\ReportKitQuoteRenderer;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\CrmTaskBoardUserResolverInterface;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\TaskBoardCrmTaskPort;
+use Nowo\CrmKitBundle\Application\Quote\QuoteService;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorEmailLookupInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmAuditSinkInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmBrandProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmFeatureGateInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmHostActivitySourceInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmMailSenderInterface;
@@ -21,6 +25,7 @@ use Nowo\CrmKitBundle\Domain\Port\CrmNotifierInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmPlanLimitsInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmRecordAudienceInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmSecretBoxInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmSignatureProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmTaskPort;
 use Nowo\CrmKitBundle\Domain\Port\CrmTenantResolverInterface;
 use Nowo\CrmKitBundle\Infrastructure\HubSpot\HttpHubSpotReader;
@@ -30,9 +35,12 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\ServiceDefiniti
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\CrmKitEvents;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Http\ConflictFallbackListener;
 use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistry;
+use Nowo\MailKitBundle\Mailer\MailHeaders;
 use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistryInterface;
 use Nowo\NotifyKitBundle\Contract\NotifierInterface;
 use Nowo\OutboundUrlGuardBundle\Guard\OutboundUrlGuard;
+use Nowo\ReportKitBundle\Contract\PdfDocumentRendererInterface;
+use Nowo\ReportKitBundle\Contract\ReportBrandResolverInterface;
 use Nowo\TaskBoardBundle\Api\Operation\TaskApiReadOperations;
 use Nowo\TaskBoardBundle\Api\Operation\TaskApiTaskOperations;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
@@ -116,6 +124,9 @@ final class CrmPortsPass implements CompilerPassInterface
         if ($container->hasParameter($p . 'templates.enabled') && $container->getParameter($p . 'templates.enabled') === true) {
             $this->templates($container);
         }
+        if ($container->hasParameter($p . 'quotes.enabled') && $container->getParameter($p . 'quotes.enabled') === true && $container->has(QuoteService::class)) {
+            $this->quotes($container);
+        }
         if ($container->getParameter($p . 'import.messenger.enabled') === true && !$container->has('messenger.default_bus')) {
             throw new LogicException('nowo_crm_kit.import.messenger.enabled needs symfony/messenger with a default bus (framework.messenger).');
         }
@@ -182,6 +193,45 @@ final class CrmPortsPass implements CompilerPassInterface
         }
         $container->setDefinition(MailKitCrmMailSender::class, (new Definition(MailKitCrmMailSender::class))->setArguments([new Reference(MailerInterface::class)]));
         $container->setAlias(CrmMailSenderInterface::class, MailKitCrmMailSender::class);
+    }
+
+    /**
+     * The quotes (0.16.0): the document renderer is `quotes.document_renderer` or ReportKit's closed PDF runner (as is,
+     * when its service exists), else none; the brand provider is `quotes.brand_provider` or ReportKit's brand
+     * resolver, else the neutral brand; the mail sender is `quotes.mail_sender`, else the templates' sender (0.13.0),
+     * else the MailKit bridge on Symfony Mailer, else none; the signature provider is `quotes.signature_provider` or the
+     * kit's own link. Without a renderer or a sender, sending is unavailable (FR-Q1).
+     */
+    private function quotes(ContainerBuilder $container): void
+    {
+        $p        = ServiceDefinitions::P;
+        $renderer = $container->getParameter($p . 'quotes.document_renderer');
+        if (is_string($renderer) && $renderer !== '') {
+            $container->setAlias(ServiceDefinitions::QUOTE_RENDERER, $renderer);
+        } elseif (interface_exists(PdfDocumentRendererInterface::class) && $container->has(PdfDocumentRendererInterface::class)) {
+            $container->setDefinition(ReportKitQuoteRenderer::class, (new Definition(ReportKitQuoteRenderer::class))->setArguments([new Reference(PdfDocumentRendererInterface::class)]));
+            $container->setAlias(ServiceDefinitions::QUOTE_RENDERER, ReportKitQuoteRenderer::class);
+        }
+        $brand = $container->getParameter($p . 'quotes.brand_provider');
+        if (is_string($brand) && $brand !== '') {
+            $container->setAlias(CrmBrandProviderInterface::class, $brand);
+        } elseif (interface_exists(ReportBrandResolverInterface::class) && $container->has(ReportBrandResolverInterface::class)) {
+            $container->setDefinition(ReportKitCrmBrandProvider::class, (new Definition(ReportKitCrmBrandProvider::class))->setArguments([new Reference(ReportBrandResolverInterface::class)]));
+            $container->setAlias(CrmBrandProviderInterface::class, ReportKitCrmBrandProvider::class);
+        }
+        $sender = $container->getParameter($p . 'quotes.mail_sender');
+        if (is_string($sender) && $sender !== '') {
+            $container->setAlias(ServiceDefinitions::QUOTE_MAIL_SENDER, $sender);
+        } elseif ($container->has(CrmMailSenderInterface::class)) {
+            $container->setAlias(ServiceDefinitions::QUOTE_MAIL_SENDER, CrmMailSenderInterface::class);
+        } elseif (class_exists(MailHeaders::class) && $container->has(MailerInterface::class)) {
+            $container->setDefinition(MailKitCrmMailSender::class, (new Definition(MailKitCrmMailSender::class))->setArguments([new Reference(MailerInterface::class)]));
+            $container->setAlias(ServiceDefinitions::QUOTE_MAIL_SENDER, MailKitCrmMailSender::class);
+        }
+        $signatures = $container->getParameter($p . 'quotes.signature_provider');
+        if (is_string($signatures) && $signatures !== '') {
+            $container->setAlias(CrmSignatureProviderInterface::class, $signatures);
+        }
     }
 
     /**

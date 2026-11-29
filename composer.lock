@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "65d2f571f27311a678b7c150b53815ea",
+    "content-hash": "b38cde64c4ab2575e87fd7e528aacf62",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -7132,6 +7132,84 @@
             "time": "2026-09-13T18:51:52+00:00"
         },
         {
+            "name": "nowo-tech/brand-contracts",
+            "version": "v1.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/nowo-tech/BrandContracts.git",
+                "reference": "04a49280238775022cf4064f3d85a5058e462d20"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/nowo-tech/BrandContracts/zipball/04a49280238775022cf4064f3d85a5058e462d20",
+                "reference": "04a49280238775022cf4064f3d85a5058e462d20",
+                "shasum": ""
+            },
+            "require": {
+                "ext-mbstring": "*",
+                "php": ">=8.2 <8.6",
+                "symfony/translation-contracts": "^3.4"
+            },
+            "require-dev": {
+                "friendsofphp/php-cs-fixer": "^3.0",
+                "igor-php/igor-php": "^0.10.1",
+                "nowo-tech/phpstan-frankenphp": "^1.0",
+                "phpstan/phpstan": "^2.0",
+                "phpunit/phpunit": "^11.5",
+                "rector/rector": "^2.0"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "1.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Nowo\\Brand\\Contract\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Héctor Franco Aceituno",
+                    "email": "hectorfranco@nowo.tech",
+                    "homepage": "https://github.com/HecFranco",
+                    "role": "Maintainer"
+                },
+                {
+                    "name": "Nowo.tech",
+                    "homepage": "https://nowo.tech"
+                }
+            ],
+            "description": "Shared brand contract for PHP apps and nowo-tech bundles: brand name, colours and logo assets a host provides, plus colour math for emails and PDFs. Framework-free.",
+            "homepage": "https://github.com/nowo-tech/BrandContracts",
+            "keywords": [
+                "brand",
+                "branding",
+                "colors",
+                "contracts",
+                "frankenphp",
+                "logo",
+                "nowo",
+                "php",
+                "theme",
+                "wcag",
+                "white-label"
+            ],
+            "support": {
+                "changelog": "https://github.com/nowo-tech/BrandContracts/blob/main/docs/CHANGELOG.md",
+                "docs": "https://github.com/nowo-tech/BrandContracts/tree/main/docs",
+                "issues": "https://github.com/nowo-tech/BrandContracts/issues",
+                "source": "https://github.com/nowo-tech/BrandContracts"
+            },
+            "time": "2026-11-10T09:27:19+00:00",
+            "published-time": "2026-11-10T09:28:00+00:00"
+        },
+        {
             "name": "nowo-tech/controller-kit-bundle",
             "version": "v2.4.1",
             "source": {
@@ -7648,6 +7726,154 @@
                 }
             ],
             "time": "2026-11-15T02:26:27+00:00"
+        },
+        {
+            "name": "nowo-tech/report-kit-bundle",
+            "version": "v0.3.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/nowo-tech/ReportKitBundle.git",
+                "reference": "745eeb51471901c73d38737f99b54c780d083484"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/nowo-tech/ReportKitBundle/zipball/745eeb51471901c73d38737f99b54c780d083484",
+                "reference": "745eeb51471901c73d38737f99b54c780d083484",
+                "shasum": ""
+            },
+            "require": {
+                "doctrine/dbal": "^3.9 || ^4.0",
+                "doctrine/orm": "^3.3",
+                "doctrine/persistence": "^3.4 || ^4.0",
+                "nowo-tech/brand-contracts": "^1.1",
+                "nowo-tech/form-kit-bundle": "^2.24",
+                "nowo-tech/migrations-kit-contracts": "^1.0",
+                "nowo-tech/transaction-contract": "^1.0",
+                "nowo-tech/transaction-doctrine": "^1.9",
+                "nowo-tech/ui-kit-bundle": "^2.68",
+                "php": ">=8.2 <8.6",
+                "psr/clock": "^1.0",
+                "psr/log": "^2.0 || ^3.0",
+                "symfony/clock": "^7.4 || ^8.0",
+                "symfony/config": "^7.4 || ^8.0",
+                "symfony/console": "^7.4 || ^8.0",
+                "symfony/dependency-injection": "^7.4 || ^8.0",
+                "symfony/event-dispatcher": "^7.4 || ^8.0",
+                "symfony/form": "^7.4 || ^8.0",
+                "symfony/http-foundation": "^7.4 || ^8.0",
+                "symfony/http-kernel": "^7.4 || ^8.0",
+                "symfony/rate-limiter": "^7.4 || ^8.0",
+                "symfony/routing": "^7.4 || ^8.0",
+                "symfony/security-core": "^7.4 || ^8.0",
+                "symfony/translation": "^7.4 || ^8.0",
+                "symfony/translation-contracts": "^3.5",
+                "symfony/twig-bundle": "^7.4 || ^8.0",
+                "symfony/uid": "^7.4 || ^8.0",
+                "twig/extra-bundle": "^3.21",
+                "twig/string-extra": "^3.21",
+                "twig/twig": "^3.21"
+            },
+            "conflict": {
+                "dompdf/dompdf": "<3.1",
+                "nowo-tech/controller-kit-bundle": "<2.3.1",
+                "openspout/openspout": "<4.28"
+            },
+            "require-dev": {
+                "doctrine/doctrine-bundle": "^2.13 || ^3.0",
+                "dompdf/dompdf": "^3.1",
+                "dragonmantank/cron-expression": "^3.4",
+                "friendsofphp/php-cs-fixer": "^3.0",
+                "igor-php/igor-php": "^0.10.1 || ^0.11.0",
+                "nowo-tech/controller-kit-bundle": "^2.3.1",
+                "nowo-tech/phpstan-frankenphp": "^1.3",
+                "openspout/openspout": "^4.28 || ^5.0",
+                "phpstan/extension-installer": "^1.4",
+                "phpstan/phpstan": "^2.0",
+                "phpstan/phpstan-phpunit": "^2.0",
+                "phpstan/phpstan-symfony": "^2.0",
+                "phpunit/phpunit": "^11.5",
+                "rector/rector": "^2.0",
+                "smalot/pdfparser": "^2.12",
+                "symfony/filesystem": "^7.4 || ^8.0",
+                "symfony/framework-bundle": "^7.4 || ^8.0",
+                "symfony/mailer": "^7.4 || ^8.0",
+                "symfony/messenger": "^7.4 || ^8.0",
+                "symfony/phpunit-bridge": "^7.4 || ^8.0",
+                "symfony/scheduler": "^7.4 || ^8.0",
+                "symfony/security-bundle": "^7.4 || ^8.0",
+                "symfony/twig-bridge": "^7.4 || ^8.0",
+                "symfony/yaml": "^7.4 || ^8.0"
+            },
+            "suggest": {
+                "dompdf/dompdf": "^3.1: PDF exports and PdfDocumentRendererInterface (Q-O3)",
+                "dragonmantank/cron-expression": "^3.4: the Symfony Scheduler recipe of schedule.enabled (contract §9)",
+                "nowo-tech/controller-kit-bundle": "^2.3.1: CSV formula guard shared with ControllerKit (Q-O4)",
+                "nowo-tech/mail-kit-bundle": "Mail readiness of the scheduled runs (an unready mailer skips the run, Q-O9)",
+                "nowo-tech/migrations-kit-bundle": "nowo:migrations:check-key-collations asserts the binary NO PAD collation of the identifier columns (REQ-SEC-006)",
+                "openspout/openspout": "^4.28 || ^5.0: XLSX exports (Q-O3)",
+                "symfony/flex": "For automatic recipe installation",
+                "symfony/mailer": "^7.4 || ^8.0: the default mailer of the scheduled reports (contract §6.3)",
+                "symfony/messenger": "^7.4 || ^8.0: run the scheduled reports on a worker (contract §9)",
+                "symfony/scheduler": "^7.4 || ^8.0: the schedule nowo_report_kit (schedule.enabled)"
+            },
+            "type": "symfony-bundle",
+            "extra": {
+                "symfony": {
+                    "bundle": "Nowo\\ReportKitBundle\\NowoReportKitBundle"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Nowo\\ReportKitBundle\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Héctor Franco Aceituno",
+                    "email": "hectorfranco@nowo.tech",
+                    "homepage": "https://github.com/HecFranco",
+                    "role": "Developer"
+                },
+                {
+                    "name": "Nowo.tech",
+                    "homepage": "https://nowo.tech"
+                }
+            ],
+            "description": "Reports and scheduled exports for Symfony: report types with parameter schemas, PDF / XLSX / CSV / JSON renderers, server-side SVG charts, on-screen report pages and per-owner scheduled e-mail subscriptions.",
+            "homepage": "https://github.com/nowo-tech/ReportKitBundle",
+            "keywords": [
+                "charts",
+                "csv",
+                "ddd",
+                "exports",
+                "frankenphp",
+                "nowo",
+                "pdf",
+                "php",
+                "reports",
+                "scheduler",
+                "symfony",
+                "symfony-bundle",
+                "xlsx"
+            ],
+            "support": {
+                "changelog": "https://github.com/nowo-tech/ReportKitBundle/blob/main/docs/CHANGELOG.md",
+                "docs": "https://github.com/nowo-tech/ReportKitBundle/tree/main/docs",
+                "issues": "https://github.com/nowo-tech/ReportKitBundle/issues",
+                "source": "https://github.com/nowo-tech/ReportKitBundle"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/HecFranco",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-11-23T10:58:19+00:00",
+            "published-time": "2026-11-23T11:09:52+00:00"
         },
         {
             "name": "phar-io/manifest",

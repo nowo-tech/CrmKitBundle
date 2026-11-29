@@ -1,0 +1,8 @@
+{#
+  The one page of every refusal of the public quote link (0.16.0): unknown, expired, used, answered, hidden — the same
+  text, so nothing can be told apart; `limited`: too many requests. Variables: locale, limited (optional).
+#}
+{% extends '@NowoCrmKit/quote/_public_layout.html.twig' %}
+{% block body %}
+    <h1 data-testid="crm-public-gone">{{ (limited|default(false) ? 'quote.public.limited' : 'quote.public.gone')|trans({}, 'NowoCrmKitBundle', locale) }}</h1>
+{% endblock %}

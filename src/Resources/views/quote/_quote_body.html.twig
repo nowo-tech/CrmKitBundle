@@ -1,0 +1,46 @@
+{#
+  The body of a quote shared by the PDF and the customer's page (0.16.0): number, dates, customer, lines with net, tax
+  and gross per line, the totals and the terms. Every text is untrusted and printed escaped. Variables: document
+  (QuoteDocument), locale.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+{%- set q = document.quote -%}
+<table class="crm-quote-meta">
+    <tr><th>{{ 'quote.number'|trans({}, _d, locale) }}</th><td>{{ q.number ?? '—' }}{% if q.revision > 1 %} · {{ 'quote.revision'|trans({'%revision%': q.revision}, _d, locale) }}{% endif %}</td></tr>
+    <tr><th>{{ 'quote.issued'|trans({}, _d, locale) }}</th><td>{{ document.issuedAt|date('Y-m-d') }}</td></tr>
+    <tr><th>{{ 'quote.form.valid_until'|trans({}, _d, locale) }}</th><td>{{ q.validUntil.value }}</td></tr>
+    {% if document.customerName %}<tr><th>{{ 'quote.customer'|trans({}, _d, locale) }}</th><td>{{ document.customerName }}</td></tr>{% endif %}
+</table>
+<table class="crm-quote-lines">
+    <thead><tr>
+        <th>{{ 'line_item.form.name'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'line_item.form.quantity'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'line_item.form.unit_price'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'line_item.discount'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'line_item.net'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'line_item.tax'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'quote.gross'|trans({}, _d, locale) }}</th>
+    </tr></thead>
+    <tbody>
+    {% for line in document.lines %}
+        <tr>
+            <td>{{ line.name }}{% if line.sku %} <small>({{ line.sku }})</small>{% endif %}{% if line.recurringPeriod %}<br><small>{{ ('recurring.' ~ line.recurringPeriod.value)|trans({}, _d, locale) }}</small>{% endif %}</td>
+            <td class="num">{{ line.quantity.decimal() }}</td>
+            <td class="num">{{ line.unitPrice ? line.unitPrice.decimal() : '' }}</td>
+            <td class="num">{% if line.discount and line.discount.percentE2 %}{{ line.discount.percentText() }} %{% elseif line.discount and line.discount.minor %}{{ line.discount.minor }}{% endif %}</td>
+            <td class="num">{{ line.net ? line.net.decimal() : '' }}</td>
+            <td class="num">{{ line.tax ? line.tax.decimal() : '' }} <small>({{ line.taxRate.percent() }} %)</small></td>
+            <td class="num">{{ line.gross ? line.gross.decimal() : '' }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+<table class="crm-quote-totals">
+    <tr><th>{{ 'quote.net'|trans({}, _d, locale) }}</th><td class="num">{{ q.net ? q.net.decimal() : '' }} {{ q.currency }}</td></tr>
+    <tr><th>{{ 'quote.tax'|trans({}, _d, locale) }}</th><td class="num">{{ q.tax ? q.tax.decimal() : '' }} {{ q.currency }}</td></tr>
+    <tr class="crm-quote-grand"><th>{{ 'quote.gross'|trans({}, _d, locale) }}</th><td class="num">{{ q.gross ? q.gross.decimal() : '' }} {{ q.currency }}</td></tr>
+</table>
+{% if q.terms %}
+    <h2>{{ 'quote.form.terms'|trans({}, _d, locale) }}</h2>
+    <p class="crm-quote-terms">{{ q.terms|nl2br }}</p>
+{% endif %}

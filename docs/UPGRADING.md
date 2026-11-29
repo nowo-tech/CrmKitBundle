@@ -50,6 +50,10 @@ No BC break, no schema change.
   id (or let your `security.access_checker` service implement `CrmActorAccessCheckerInterface`). The decoration keeps
   working. A service set in `security.actor_access_checker` that does not implement the interface now fails the
   container build.
+- **Both a decorator and an area checker** (audit ZET-I1): when your `security.access_checker` service also implements
+  `CrmActorAccessCheckerInterface`, it now decides job writes as a person, and it wins over a decorator of
+  `nowo_crm_kit.default.access_checker` that implements the interface too (that decorator is no longer asked for job
+  writes). Set `security.actor_access_checker` to the service you want to decide them before you drop either one.
 - **Company fan-out of job writes**: `logAs()` with a source key adds no second row on a company where an activity
   with the same key, author and visibility already shows. When that activity is deleted, re-scoped or goes with its
   contact, a twin on another contact of the company shows there instead. Rows written before 0.16.1 stay as they are;

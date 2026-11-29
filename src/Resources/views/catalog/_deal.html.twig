@@ -8,11 +8,12 @@
 {%- set _b = bundle -%}
 <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-line-items"{% if catalog.items.amountFromItems %} data-amount-from-items="1"{% endif %}>
     <div class="{{ nowo_ui_class('card_body', _b) }}">
-        <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'line_item.title'|trans({}, _d) }}</h2>
+        <h2 class="{{ nowo_ui_class('card_title', _b) }}" id="crm-line-items-title">{{ 'line_item.title'|trans({}, _d) }}</h2>
         {% if catalog.items.amountFromItems %}<p data-testid="crm-line-items-amount">{{ 'line_item.amount_from_items'|trans({}, _d) }}</p>{% endif %}
         {% if catalog.rows is empty %}
             <p data-testid="crm-line-items-empty">{{ 'line_item.empty'|trans({}, _d) }}</p>
         {% else %}
+            <div class="crm-kit-table-scroll" tabindex="0" role="region" aria-labelledby="crm-line-items-title">
             <table class="{{ nowo_ui_class('table', _b) }}">
                 <thead><tr>
                     <th scope="col">{{ 'line_item.form.name'|trans({}, _d) }}</th>
@@ -24,7 +25,7 @@
                 <tbody>
                 {% for row in catalog.rows %}
                     <tr data-testid="crm-line-item">
-                        <td>{{ row.item.name }}{% if row.item.sku %} <small>{{ row.item.sku }}</small>{% endif %}</td>
+                        <th scope="row">{{ row.item.name }}{% if row.item.sku %} <small>{{ row.item.sku }}</small>{% endif %}</th>
                         <td>{{ row.item.quantity.decimal() }}</td>
                         {% if not catalog.items.amountsHidden %}
                             <td>{{ row.price }}</td>
@@ -38,6 +39,7 @@
                 {% endfor %}
                 </tbody>
             </table>
+            </div>
             {% if catalog.total %}
                 <dl data-testid="crm-line-items-totals">
                     <dt>{{ 'line_item.total'|trans({}, _d) }}</dt><dd data-testid="crm-line-items-total">{{ catalog.total }}</dd>

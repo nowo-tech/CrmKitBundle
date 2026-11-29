@@ -361,6 +361,8 @@ import:
             activities_help: 'Notes, calls, meetings and tasks (as next actions) of records imported from this account, now or in an earlier run.'
             lists: 'Lists (their members get a tag)'
             lists_help: 'At most 50.'
+            catalog: 'Catalogue'
+            catalog_help: 'Products, and the line items of the deals an earlier import brought in. Needs the read scopes crm.objects.products.read and crm.objects.line_items.read.'
         object:
             companies: 'Companies'
             contacts: 'Contacts'
@@ -412,6 +414,16 @@ import:
         activities_off: 'Not imported: activities are switched off.'
         tasks_off: 'Not imported: next actions (funnels) are switched off.'
         no_record: 'No imported company or contact of this account to attach it to.'
+        catalog:
+            products: 'Products'
+            line_items: 'Line items'
+        catalog_off: 'The catalogue is switched off: products and line items were not imported.'
+        catalog_invalid: 'A value of this item cannot be read (name, price, quantity, discount or billing period).'
+        sku_taken: 'Imported without its SKU: another product already has it.'
+        line_item_no_deal: 'This line item belongs to no deal.'
+        deal_not_imported: 'Its deal was not imported.'
+        deal_hidden: 'You may not change its deal.'
+        line_item_refused: 'Its deal refused it (another currency, too large a total or too many line items).'
     steps: 'Import steps'
     step:
         file: 'File'
@@ -597,6 +609,7 @@ error:
     total_too_large: 'The amount is too large.'
     line_items_limit: 'A deal holds at most 200 line items.'
     amount_from_items: 'This deal takes its amount from its line items: change the line items instead.'
+    hubspot_catalog_off: 'The catalogue is switched off.'
 role:
     customer: 'Customer'
     supplier: 'Supplier'

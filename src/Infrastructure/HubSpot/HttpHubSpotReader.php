@@ -9,8 +9,11 @@ use JsonException;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotException;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotReaderInterface;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotAssociation;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogItem;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagement;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagementPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotIdPage;
@@ -82,6 +85,9 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
         'crm.schemas.companies.read' => ['GET', '/crm/v3/properties/companies', []],
         'crm.schemas.contacts.read'  => ['GET', '/crm/v3/properties/contacts', []],
         'crm.lists.read'             => ['POST', '/crm/v3/lists/search', []],
+        // 0.14.0: the catalogue (optional scopes, probed so a service key can offer them).
+        'crm.objects.products.read'   => ['GET', '/crm/v3/objects/products', ['limit' => '1', 'archived' => 'false']],
+        'crm.objects.line_items.read' => ['GET', '/crm/v3/objects/line_items', ['limit' => '1', 'archived' => 'false']],
     ];
 
     /**
@@ -157,7 +163,7 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
     /**
      * {@inheritDoc}
      */
-    public function count(HubSpotToken $token, HubSpotObject|HubSpotActivity $object): int
+    public function count(HubSpotToken $token, HubSpotObject|HubSpotActivity|HubSpotCatalog $object): int
     {
         $data  = $this->call($token, 'POST', '/crm/v3/objects/' . rawurlencode($object->value) . '/search', [], ['limit' => 1, 'properties' => ['hs_object_id']]);
         $total = $data['total'] ?? null;
@@ -228,6 +234,39 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
         }
 
         return new HubSpotEngagementPage($engagements, $this->next($data));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function currency(HubSpotToken $token): string
+    {
+        $currency = $this->call($token, 'GET', '/account-info/v3/details')['companyCurrency'] ?? null;
+
+        return is_string($currency) && preg_match('/\A[A-Z]{3}\z/', $currency) === 1 ? $currency : throw new HubSpotException(HubSpotException::BAD_RESPONSE, 200);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function catalog(HubSpotToken $token, HubSpotCatalog $kind, ?HubSpotCursor $after, int $limit): HubSpotCatalogPage
+    {
+        $names = $kind->properties();
+        $query = ['limit' => (string) $limit, 'archived' => 'false', 'properties' => implode(',', $names)];
+        if ($kind === HubSpotCatalog::LineItem) {
+            $query['associations'] = 'deals';
+        }
+        if ($after instanceof HubSpotCursor) {
+            $query['after'] = $after->value;
+        }
+        $data  = $this->call($token, 'GET', '/crm/v3/objects/' . rawurlencode($kind->value), $query);
+        $items = [];
+        foreach ($this->results($data) as $row) {
+            $associations = is_array($row['associations'] ?? null) ? $row['associations'] : [];
+            $items[]      = new HubSpotCatalogItem($this->objectId($row['id'] ?? null), $this->values($row, $names), array_slice($this->associated($associations['deals'] ?? null), 0, self::MAX_ASSOCIATED));
+        }
+
+        return new HubSpotCatalogPage($items, $this->next($data));
     }
 
     /**

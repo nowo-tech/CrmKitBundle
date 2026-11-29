@@ -718,6 +718,18 @@ final readonly class AffectedCustomersJob
 }
 ```
 
+### Deals of a roll-up (0.14.0)
+
+`CrmDealBatchLookupInterface` (public alias of the same service; a separate interface so that hosts implementing
+`CrmBatchLookupInterface` keep working) has the same system-API rules:
+
+| Method | Result |
+| --- | --- |
+| `companiesOfDeals(TenantRef, list<string> $dealIds)` | `array<dealId, list<SubjectRef>>`: the deal's company (with its owner) when it is active, else an empty list. Only the tenant's deals that exist and are not in the trash are keys: an unknown, foreign or trashed deal, or an id that is not a lowercase UUID, is **absent** (never an error). One query per 500 deals (a 200-deal roll-up is one query). `[]` without `pipeline.enabled`. |
+
+The tenant is a `TenantRef` like every other method of the batch lookups (built from the job's own trusted organisation
+id), not a bare string.
+
 ## Errors
 
 | Exception (`Domain\Exception`, or `Application\Shared`) | Meaning | HTTP on the bundle's routes |
@@ -934,6 +946,8 @@ their own.
 | `crm.schemas.companies.read` | H1 | The company properties offered in the mapping step | `GET /crm/v3/properties/companies` |
 | `crm.schemas.contacts.read` | H1 | The contact properties offered in the mapping step | `GET /crm/v3/properties/contacts` |
 | `crm.lists.read` | H1, only to import lists | Lists and their members (→ tags) | `POST /crm/v3/lists/search`, `GET /crm/v3/lists/{id}/memberships` |
+| `crm.objects.products.read` | 0.14.0, only to import products (`catalog.enabled`) | Products (→ catalogue) | `GET /crm/v3/objects/products`, `POST /crm/v3/objects/products/search` (counts) |
+| `crm.objects.line_items.read` | 0.14.0, only to import line items (`catalog.enabled`) | Line items and their deal associations | `GET /crm/v3/objects/line_items?associations=deals`, `POST /crm/v3/objects/line_items/search` (counts) |
 | `crm.objects.deals.read` | H2 | Deals | not called by H1 |
 | `crm.schemas.deals.read` | H2 | Deal properties | not called by H1 |
 
@@ -1330,6 +1344,72 @@ $outcome->engagementId;   // the email activity, or null when the mail went out 
   person's own mailbox, implement `CrmMailSenderInterface` and set `templates.mail_sender`. A host sender that sends
   through Symfony Mailer must call `MailHeaders::tag($email, $mail->logTag)`: the contact's export and erasure only
   find tagged rows of MailKit's sent-mail log.
+
+## Product catalogue and line items (0.14.0)
+
+Opt in with `catalog.enabled: true` next to `pipeline.enabled: true` and create the tables (UPGRADING "To 0.14.0").
+
+### Products
+
+```php
+use Nowo\CrmKitBundle\Application\Catalog\{ProductInput, ProductReader, ProductService};
+use Nowo\CrmKitBundle\Domain\Enum\RecurringPeriod;
+use Nowo\CrmKitBundle\Domain\Value\{MinorMoney, TaxRate};
+
+$price = MinorMoney::parse('49.90', 'EUR');                     // 4990 cents; never a float; null when malformed
+$id    = $products->create(new ProductInput('Seat', 'SEAT-1', null, $price, TaxRate::parse('21'), RecurringPeriod::Monthly));
+$view  = $reader->product($id);                                   // unitPrice null without amounts_view
+$products->update($id, new ProductInput(archived: true, fields: ['archived']), $view->version);
+```
+
+Amounts are integer minor units of the currency's ISO 4217 decimals (`MinorMoney::exponent()`: JPY 0, EUR 2, KWD 3);
+`MinorMoney::decimal()` prints them, `toMoney()` gives the 0.3.0 `Money` of a deal. A SKU is unique per organisation
+(`error.sku_taken`). Archived products are not offered for new line items; lines keep their snapshot whatever happens to
+the product.
+
+### Line items
+
+```php
+use Nowo\CrmKitBundle\Application\Catalog\{LineItemInput, LineItemReader, LineItemService};
+use Nowo\CrmKitBundle\Domain\Value\{Discount, Quantity};
+
+$lines->add($dealId, new LineItemInput($productId, quantity: Quantity::parse('3'), discount: Discount::parsePercent('10'), fields: ['quantity', 'discount']));
+$lines->add($dealId, new LineItemInput(null, 'Setup', null, MinorMoney::parse('500', 'EUR'), fields: ['name', 'unit_price']));
+$items = $itemReader->items($dealId);   // lines, total, tax, mrr, arr (null without amounts_view), amountFromItems
+```
+
+A product line takes the product's name, SKU, price, currency, tax rate and period for every field not listed in
+`fields`; a free line needs `name` and `unit_price`. Net = round(quantity × unit price) − discount, half up, in minor
+units, never below 0 (`error.discount_too_large`). One currency per deal (`error.line_currency_mismatch`), at most 200
+lines, a deal total of at most 99 999 999 999 999 minor units.
+
+**MRR / ARR.** A recurring line counts its net divided by the months of its period (yearly 12, quarterly 3…); the deal's
+MRR is that sum rounded once, its ARR twelve times the sum: a yearly line of 100.00 gives 8.33 a month and 100.00 a year.
+They are on `DealView::$mrr` / `$arr` and per stage in `FunnelStatistics::stats()` (`StageStats::$recurring`).
+
+**Deal amount from line items.** `FunnelAmountService::set($funnelId, true)` (`manage`) makes every deal of the funnel
+with lines take their net total as its amount, at once and on every line change; `DealService::update()` then refuses
+a typed amount (`error.amount_from_items`) while the deal has lines. Removing the last line leaves the amount as it was
+(typed from then on). Off again, amounts are typed.
+
+### Pages
+
+The Products tab (`/crm/products`), the "Line items" section of a deal page (add / edit dialogs, remove) and the
+"Deal amounts" section of a deal funnel's page. Every form is its own page loaded on demand into one UiKit remote dialog
+(`crm-catalog-dialog`).
+
+### Through the API and MCP
+
+`product.search`, `product.get`, `product.create`, `product.update`, `line_items.list`, `line_item.add`,
+`line_item.update`, `line_item.remove` ([API.md](API.md#operations)). Amounts are decimal strings with a `currency`
+(`{"unit_price": "49.90", "currency": "EUR"}`), never JSON numbers.
+
+### HubSpot products and line items
+
+With `import.hubspot.enabled` the start step offers *Products* and *Line items* (scopes `crm.objects.products.read`,
+`crm.objects.line_items.read`; never the deprecated `e-commerce` scope). Products take the account's company currency;
+line items attach to the deals an import brought in (their HubSpot `deal` reference, written by the deals import), with
+the tax rate of their product. Starting such an import needs `manage` and `amounts_view`.
 
 ## SearchKit
 

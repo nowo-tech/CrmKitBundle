@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Domain\Value;
 
 use InvalidArgumentException;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 
@@ -19,7 +20,8 @@ use function substr;
  * What a HubSpot import reads (0.10.0): the objects (at least one; contacts imply companies, which are read first so
  * that a contact's company resolves) and up to 50 lists whose members get a tag. 0.12.0: the engagements too (notes,
  * calls, meetings, tasks), read after the objects; an import may read engagements only (they attach to records an
- * earlier run imported).
+ * earlier run imported). 0.14.0: the catalogue (products, then line items) after the engagements; an import may read
+ * the catalogue only.
  */
 final readonly class HubSpotImportScope
 {
@@ -35,14 +37,18 @@ final readonly class HubSpotImportScope
     /** @var list<HubSpotActivity> in reading order (0.12.0) */
     public array $activities;
 
+    /** @var list<HubSpotCatalog> in reading order (0.14.0: products first) */
+    public array $catalog;
+
     /**
      * @param list<HubSpotObject> $objects
      * @param list<HubSpotObjectId> $lists distinct list ids
      * @param list<HubSpotActivity> $activities 0.12.0: the engagements to read
+     * @param list<HubSpotCatalog> $catalog 0.14.0: the catalogue objects to read
      */
-    public function __construct(array $objects, array $lists = [], array $activities = [])
+    public function __construct(array $objects, array $lists = [], array $activities = [], array $catalog = [])
     {
-        if ($objects === [] && $activities === []) {
+        if ($objects === [] && $activities === [] && $catalog === []) {
             throw new InvalidArgumentException('A HubSpot import reads at least one object.');
         }
         if (count($lists) > self::MAX_LISTS) {
@@ -70,6 +76,13 @@ final readonly class HubSpotImportScope
         $this->objects    = $ordered;
         $this->lists      = array_values($lists);
         $this->activities = $kinds;
+        $ordered          = [];
+        foreach (HubSpotCatalog::cases() as $kind) {
+            if (in_array($kind, $catalog, true)) {
+                $ordered[] = $kind;
+            }
+        }
+        $this->catalog = $ordered;
     }
 
     /**
@@ -89,7 +102,8 @@ final readonly class HubSpotImportScope
     }
 
     /**
-     * The scope as the import's `columns`: the object values, then `list:<id>`, then `activity:<kind>` (0.12.0).
+     * The scope as the import's `columns`: the object values, then `list:<id>`, then `activity:<kind>` (0.12.0), then
+     * `catalog:<kind>` (0.14.0).
      *
      * @return list<string>
      */
@@ -104,6 +118,9 @@ final readonly class HubSpotImportScope
         }
         foreach ($this->activities as $activity) {
             $columns[] = 'activity:' . $activity->value;
+        }
+        foreach ($this->catalog as $kind) {
+            $columns[] = 'catalog:' . $kind->value;
         }
 
         return $columns;
@@ -121,6 +138,7 @@ final readonly class HubSpotImportScope
         $objects    = [];
         $lists      = [];
         $activities = [];
+        $catalog    = [];
         foreach ($columns as $column) {
             if (str_starts_with($column, 'list:')) {
                 $lists[] = new HubSpotObjectId(substr($column, 5));
@@ -132,9 +150,14 @@ final readonly class HubSpotImportScope
 
                 continue;
             }
+            if (str_starts_with($column, 'catalog:')) {
+                $catalog[] = HubSpotCatalog::tryFrom(substr($column, 8)) ?? throw new InvalidArgumentException('Unknown HubSpot catalogue object.');
+
+                continue;
+            }
             $objects[] = HubSpotObject::tryFrom($column) ?? throw new InvalidArgumentException('Unknown HubSpot object.');
         }
 
-        return new self($objects, $lists, $activities);
+        return new self($objects, $lists, $activities, $catalog);
     }
 }

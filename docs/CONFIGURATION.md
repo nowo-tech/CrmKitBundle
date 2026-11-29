@@ -138,6 +138,8 @@ nowo_crm_kit:
         send_rate_limit:
             limit: 30              # Write e-mail sends per person and window
             interval: 300          # seconds (60-86400, rounded up to minutes)
+    catalog:                       # 0.14.0: products, line items, deal amount from line items, MRR / ARR (see "Product catalogue")
+        enabled: false             # needs pipeline.enabled
     api:                           # 0.3.0: see API.md
         enabled: false             # the Api\Operation layer and the idempotency table (an MCP host needs only this)
         page_size: 25              # 10..100: default page of the keyset lists
@@ -680,6 +682,31 @@ transaction when `nowo_mail_kit.templates.connection` is the CRM's connection; o
 of its own, and when it fails the listener's exception still rolls MailKit's delete back).
 
 The consent purposes offered for a template are `gdpr.purposes` (labels `consent.purpose.<key>`).
+
+## Product catalogue (0.14.0)
+
+`catalog.enabled: true` (Beacon spec 254, C-1; needs `pipeline.enabled: true`, otherwise the configuration is refused)
+maps four tables (mapping group `NowoCrmKitBundleCatalog`: `crm_product`, `crm_line_item`, `crm_deal_totals`,
+`crm_funnel_amount`; see UPGRADING "To 0.14.0"), registers the catalogue services, the API operations (with
+`api.enabled`), and, with `ui.enabled`, the Products page (`/crm/products`, area tab "Products", icon `tabler:package`),
+the line items section of the deal page and the "Deal amounts" switch of a deal funnel's page; with
+`import.hubspot.enabled` the HubSpot start step offers products and line items. With it off nothing of it exists.
+
+```yaml
+nowo_crm_kit:
+    pipeline:
+        enabled: true
+    catalog:
+        enabled: true
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `catalog.enabled` | `false` | The product catalogue, line items on deals, the funnel option "deal amount from line items", MRR / ARR, the HubSpot products and line items |
+
+Permissions: products are written with `manage` and `amounts_view`; line items with `edit` on the deal and
+`amounts_view`; the funnel option with `manage`; prices, nets, totals and the recurring revenue are shown only with
+`amounts_view` (a Beacon host maps `crm.manage` and `crm.amounts.view`).
 
 ## Later phases
 

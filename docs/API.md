@@ -96,9 +96,21 @@ Reads answer a tombstone instead. The services check again inside the write unit
 | `record.trash` | `crm_record_trash` | trash | destructive | optional |
 | `deal.trash` | `crm_deal_trash` (QA-4) | trash | destructive | optional |
 | `links.list`, `affiliations.list`, `identity` | — (JSON API only) | read | read | — |
+| `product.search` / `product.get` (0.14.0) | `crm_product_search` / `crm_product_get` | read (+ amounts for prices) | read | — |
+| `product.create` / `product.update` (0.14.0) | `crm_product_create` / `crm_product_update` | create / edit + manage_reach + write_amounts | additive | — / required |
+| `line_items.list` (0.14.0) | `crm_line_item_list` | read (+ amounts) | read | — |
+| `line_item.add` / `line_item.update` / `line_item.remove` (0.14.0) | `crm_line_item_add` / `crm_line_item_update` / `crm_line_item_remove` | edit + write_amounts | additive | — / required / optional |
 
 `CrmApiOperations::available($operation)` tells whether an operation can work on this install. The deal operations
-need `pipeline.enabled`.
+need `pipeline.enabled`; the catalogue operations (0.14.0, `catalog: true` in the contract) need `catalog.enabled`.
+
+**Catalogue** (0.14.0): amounts are decimal strings with a `currency` (`"unit_price": "49.90", "currency": "EUR"`,
+at most the currency's decimals; stored in minor units), never JSON numbers; a discount is `discount_percent` or
+`discount_amount` (with `currency`). Product writes need the token's `manage` level and the person's `manage`; line
+writes need `edit` on the deal; all of them the amounts tick and `amounts_view`. A line write answers the deal's lines
+and sums (`line_items`) and moves the deal's version; the line's own `version` is the base of `line_item.update` /
+`line_item.remove`. The routes are `/products`, `/products/{id}`, `/deals/{id}/line-items` and
+`/deals/{id}/line-items/{itemId}`.
 
 **Creates check for duplicates first (design §6.5).** The check runs inside the write unit, after the plan counter row
 is locked, and its read is a locking one. The first rule that matches decides:

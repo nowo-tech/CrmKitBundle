@@ -88,12 +88,12 @@ final readonly class CatalogController
                     'sku'       => $product->sku ?? '',
                     'price'     => $product->unitPrice instanceof MinorMoney ? $product->unitPrice->decimal() . ' ' . $product->unitPrice->currency : '',
                     'tax'       => $product->taxRate->percent() . ' %',
-                    'recurring' => $this->ui->trans('recurring.' . ($product->recurringPeriod?->value ?? 'none')),
+                    'recurring' => $this->ui->trans('recurring.' . ($product->recurringPeriod instanceof RecurringPeriod ? $product->recurringPeriod->value : 'none')),
                     'status'    => $product->archived ? $this->ui->trans('product.archived') : '',
                     'row'       => $product,
                 ];
             }
-            $create = $manage ? [$this->dialogs->opener('create', 'product.new', 'nowo_crm_kit_product_new', [], 'crm-product-new', 'primary')] : [];
+            $create   = $manage ? [$this->dialogs->opener('create', 'product.new', 'nowo_crm_kit_product_new', [], 'crm-product-new', 'primary')] : [];
             $create[] = new Action('filter', UiSupport::label($archived ? 'product.hide_archived' : 'product.show_archived'), $this->ui->url('nowo_crm_kit_products', $archived ? [] : ['archived' => '1']), variant: 'secondary', attributes: ['data-testid' => 'crm-products-archived']);
 
             return $this->ui->render('@NowoCrmKit/catalog/products.html.twig', [
@@ -203,9 +203,9 @@ final readonly class CatalogController
     {
         return $this->ui->guard(function () use ($request, $id): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $this->ui->require(CrmPermission::AmountsView);
-            $deal  = $request->query->get('deal');
-            $line  = $this->line(is_string($deal) ? $deal : '', $id);
-            $form  = $this->ui->form(LineItemType::class, [
+            $deal = $request->query->get('deal');
+            $line = $this->line(is_string($deal) ? $deal : '', $id);
+            $form = $this->ui->form(LineItemType::class, [
                 'name'             => $line->name,
                 'quantity'         => $line->quantity->decimal(),
                 'unit_price'       => $line->unitPrice?->decimal(),
@@ -307,6 +307,7 @@ final readonly class CatalogController
         if (!$form->isValid()) {
             return Response::HTTP_UNPROCESSABLE_ENTITY;
         }
+
         return $this->dialogs->attempt($request, $form, static function () use ($save): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             try {
                 return $save();

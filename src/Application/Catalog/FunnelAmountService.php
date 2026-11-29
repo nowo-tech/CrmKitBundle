@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Application\Catalog;
 
-use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
 use Nowo\CrmKitBundle\Application\Pipeline\PipelineSupport;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
@@ -31,16 +30,6 @@ final readonly class FunnelAmountService
      */
     public function __construct(private CatalogSupport $catalog, private LineItemTotals $totals)
     {
-    }
-
-    /**
-     * A copy bound to `$caller` for one call; never assigned to a property.
-     *
-     * @internal
-     */
-    public function as(CrmCallerInterface $caller): self
-    {
-        return new self($this->catalog->as($caller), $this->totals);
     }
 
     /**

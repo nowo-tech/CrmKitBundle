@@ -168,10 +168,4 @@ class LineItem
         $this->netMinor          = $netMinor;
         $this->updatedAt         = $now;
     }
-
-    /** Forgets the product (it was purged); the snapshot stays. */
-    public function forgetProduct(): void
-    {
-        $this->productId = null;
-    }
 }

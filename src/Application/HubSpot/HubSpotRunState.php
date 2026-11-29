@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Application\HubSpot;
 use InvalidArgumentException;
 use JsonException;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotAccountId;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotCursor;
@@ -21,6 +22,7 @@ use function is_array;
 use function is_int;
 use function is_string;
 use function json_encode;
+use function preg_match;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -29,7 +31,7 @@ use const JSON_THROW_ON_ERROR;
  * token and page number, the owner map (HubSpot owner id ⇒ actor id), the lists and their member kinds, the records
  * read per object and the skipped associations. Ids and counts only, never a value from a record. Advanced in the same
  * unit that settles the page, compared before (compare-and-set under the import row's lock). 0.12.0: the engagement
- * kinds are stages after the objects.
+ * kinds are stages after the objects; 0.14.0: the catalogue objects after them.
  *
  * @internal
  */
@@ -49,6 +51,8 @@ final readonly class HubSpotRunState
      * @param array<string, string> $owners HubSpot owner id => actor id
      * @param list<array{id: string, object: string}> $lists
      * @param array<string, int> $seen object => records read
+     * @param string|null $currency 0.14.0: the account's company currency (the products' price currency), read at the
+     *                              start when the import reads products
      */
     public function __construct(
         public string $account,
@@ -62,8 +66,9 @@ final readonly class HubSpotRunState
         public array $seen = [],
         public int $skipped = 0,
         public int $tagged = 0,
+        public ?string $currency = null,
     ) {
-        if (!HubSpotAccountId::isValid($account) || ($stage !== self::DONE && !in_array($stage, $stages, true)) || ($after !== null && !HubSpotCursor::isValid($after))) {
+        if (($currency !== null && preg_match('/\A[A-Z]{3}\z/', $currency) !== 1) || !HubSpotAccountId::isValid($account) || ($stage !== self::DONE && !in_array($stage, $stages, true)) || ($after !== null && !HubSpotCursor::isValid($after))) {
             throw new InvalidArgumentException('Not a HubSpot run cursor.');
         }
     }
@@ -73,7 +78,7 @@ final readonly class HubSpotRunState
      *
      * @param array<array-key, HubSpotObject|null> $listObjects list id => member kind
      */
-    public static function start(HubSpotAccountId $account, HubSpotImportScope $scope, array $listObjects): self
+    public static function start(HubSpotAccountId $account, HubSpotImportScope $scope, array $listObjects, ?string $currency = null): self
     {
         $stages = [self::OWNERS];
         foreach ($scope->objects as $object) {
@@ -82,6 +87,10 @@ final readonly class HubSpotRunState
         foreach ($scope->activities as $activity) {
             // 0.12.0: the engagements after the records they attach to.
             $stages[] = $activity->value;
+        }
+        foreach ($scope->catalog as $kind) {
+            // 0.14.0: products, then line items (they name their product and their deal).
+            $stages[] = $kind->value;
         }
         $lists = [];
         foreach ($scope->lists as $list) {
@@ -94,7 +103,7 @@ final readonly class HubSpotRunState
             $stages[] = self::LISTS;
         }
 
-        return new self($account->value, $stages, self::OWNERS, lists: $lists);
+        return new self($account->value, $stages, self::OWNERS, lists: $lists, currency: $currency);
     }
 
     /**
@@ -141,6 +150,7 @@ final readonly class HubSpotRunState
             $seen,
             is_int($data['skipped'] ?? null) ? $data['skipped'] : 0,
             is_int($data['tagged'] ?? null) ? $data['tagged'] : 0,
+            is_string($data['currency'] ?? null) ? $data['currency'] : null,
         );
     }
 
@@ -163,7 +173,7 @@ final readonly class HubSpotRunState
             'seen'    => $this->seen,
             'skipped' => $this->skipped,
             'tagged'  => $this->tagged,
-        ];
+        ] + ($this->currency === null ? [] : ['currency' => $this->currency]);
     }
 
     /**
@@ -190,6 +200,14 @@ final readonly class HubSpotRunState
     public function activity(): ?HubSpotActivity
     {
         return HubSpotActivity::tryFrom($this->stage);
+    }
+
+    /**
+     * The stage's catalogue object, or null (0.14.0).
+     */
+    public function catalog(): ?HubSpotCatalog
+    {
+        return HubSpotCatalog::tryFrom($this->stage);
     }
 
     /**
@@ -233,7 +251,7 @@ final readonly class HubSpotRunState
             }
         }
 
-        return new self($this->account, $this->stages, $stage, $next?->value, $next instanceof HubSpotCursor ? $this->page + 1 : 0, $owners + $this->owners, $this->lists, $list, $seen, $this->skipped + $skipped, $this->tagged + $tagged);
+        return new self($this->account, $this->stages, $stage, $next?->value, $next instanceof HubSpotCursor ? $this->page + 1 : 0, $owners + $this->owners, $this->lists, $list, $seen, $this->skipped + $skipped, $this->tagged + $tagged, $this->currency);
     }
 
     /**

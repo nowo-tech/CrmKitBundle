@@ -62,3 +62,25 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+/* 0.14.0: the line items of a deal (catalog/_deal.html.twig) scroll inside their own region on narrow cards, the
+   header row and the line names stay visible. */
+.crm-kit-table-scroll {
+    overflow: auto;
+    max-inline-size: 100%;
+}
+
+.crm-kit-table-scroll thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: inherit;
+}
+
+.crm-kit-table-scroll tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: inherit;
+    font-weight: inherit;
+}

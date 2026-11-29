@@ -145,10 +145,7 @@ final readonly class DoctrineCatalogStore implements CatalogStoreInterface
      */
     public function totalsOf(TenantRef $tenant, array $dealIds): array
     {
-        if ($dealIds === []) {
-            return [];
-        }
-        $rows = $this->em()->createQueryBuilder()->select('t')->from(DealTotals::class, 't')
+        $rows = $dealIds === [] ? [] : $this->em()->createQueryBuilder()->select('t')->from(DealTotals::class, 't')
             ->where('t.tenantId = :tenant')->andWhere('t.id IN (:ids)')
             ->setParameter('tenant', $tenant->value)->setParameter('ids', $dealIds, ArrayParameterType::STRING)->getQuery()->getResult();
         $kept = [];

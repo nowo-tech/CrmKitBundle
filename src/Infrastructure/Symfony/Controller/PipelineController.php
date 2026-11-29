@@ -374,7 +374,7 @@ final readonly class PipelineController
                 'forms'   => $forms,
                 'buttons' => $buttons,
                 // 0.9.0 (`ui.pipeline_forms: dialog`): the openers of the move and next action dialogs and the shell.
-                'openers'    => $openers,
+                'openers' => $openers,
                 // 0.14.0 (`catalog.enabled`): the line items section with its own dialog.
                 'catalog'    => $this->catalog?->deal($deal->id, $edit),
                 'crm_dialog' => $openers !== [] || ($open && $delete) || (!$open && $this->access->can(CrmPermission::Manage, $subject)) ? $dialogs?->shell('deal.move.title') : null,

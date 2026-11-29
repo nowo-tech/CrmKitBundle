@@ -38,6 +38,12 @@ final class TranslationCatalogueTest extends TestCase
      */
     private const ALLOWED_IDENTICAL = [
         'de' => [
+            'stats.csv.mrr',
+            'stats.csv.arr',
+            'product.status',
+            'product.form.name',
+            'product.form.sku',
+            'line_item.form.name',
             'template.scope.shared',
             'template.form.name',
             'template.form.text',
@@ -91,6 +97,9 @@ final class TranslationCatalogueTest extends TestCase
             'type.deal',
         ],
         'es' => [
+            'stats.csv.mrr',
+            'stats.csv.arr',
+            'product.form.sku',
             'activity_log.minutes',
             'notify.category.crm',
             'consent.source.api',
@@ -103,6 +112,13 @@ final class TranslationCatalogueTest extends TestCase
             'value.no',
         ],
         'fr' => [
+            'import.hubspot.form.catalog',
+            'stats.csv.mrr',
+            'stats.csv.arr',
+            'product.form.sku',
+            'product.form.description',
+            'line_item.net',
+            'line_item.actions',
             'template.scope.shared',
             'mail.form.text',
             'activity_log.minutes',
@@ -144,6 +160,9 @@ final class TranslationCatalogueTest extends TestCase
             'type.contact',
         ],
         'it' => [
+            'stats.csv.mrr',
+            'stats.csv.arr',
+            'product.form.sku',
             'activity_log.minutes',
             'activity_log.kind.email',
             'notify.category.crm',
@@ -164,6 +183,11 @@ final class TranslationCatalogueTest extends TestCase
             'value.no',
         ],
         'nl' => [
+            'stats.csv.mrr',
+            'stats.csv.arr',
+            'product.status',
+            'product.form.sku',
+            'line_item.form.product',
             'mail.form.deal',
             'activity_log.minutes',
             'activity_log.kind.email',
@@ -217,6 +241,9 @@ final class TranslationCatalogueTest extends TestCase
             'type.deal',
         ],
         'pt' => [
+            'stats.csv.mrr',
+            'stats.csv.arr',
+            'product.form.sku',
             'activity_log.minutes',
             'activity_log.kind.email',
             'activity_log.filter.kind_email',

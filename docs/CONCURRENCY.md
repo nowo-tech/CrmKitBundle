@@ -264,6 +264,23 @@ Template classification: written after MailKit stored the row, in a CRM unit (`c
 concurrent first classification of the same id ends as a stale-row conflict, 409). The delete listener runs one
 `DELETE` statement inside MailKit's delete transaction when the connection is shared.
 
+## Catalogue (0.14.0)
+
+- **Line items.** `LineItemService::add|update|remove()` is one write unit that locks the deal `FOR UPDATE` (the lock
+  every deal write takes), reads the deal's lines again under it (refreshed), compares the line's version
+  (`crm_record_stale`), writes the line, rewrites `crm_deal_totals` and, when the funnel takes amounts from the lines,
+  the deal's amount, and touches the deal. Two writers of the same deal are serialised by the lock; the totals are
+  always the sum of the committed lines.
+- **Funnel option.** `FunnelAmountService::set()` locks the funnel and the option row `FOR UPDATE`, then each deal of the
+  funnel that has lines, in id order (the order of every multi-deal path), and gives it the net total. A line write on
+  one of them waits for the switch (or the switch for it); the line write re-reads the option under its deal lock.
+- **Products.** Versioned (`crm_record_stale`); the SKU is checked in the unit and kept by the unique key
+  `crm_product_sku` against a racing writer (`DuplicateRowException` → `error.sku_taken`).
+- **HubSpot.** A catalogue page is settled in one unit under the import row's lock (as every page): the deals of its line
+  items are locked first in id order, then lines, totals and references are written.
+- Deadlocks are replayed by the write unit (transaction-doctrine); lock waits answer 409 with `CONFLICT_001` and
+  `Retry-After` through the API (rule 6); the host's entity manager is never cleared, reset or closed.
+
 ## Isolation and locks
 
 The bundle assumes READ COMMITTED (REQ-DB-003) and short lock waits. Row locks are taken in a fixed order (two records

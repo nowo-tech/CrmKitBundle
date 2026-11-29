@@ -10,6 +10,7 @@ use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\Event\LifecycleEventArgs;
 use Nowo\CrmKitBundle\Domain\Model\Affiliation;
+use Nowo\CrmKitBundle\Domain\Model\Catalog\Product;
 use Nowo\CrmKitBundle\Domain\Model\Contact;
 use Nowo\CrmKitBundle\Domain\Model\CrmRecord;
 use Nowo\CrmKitBundle\Domain\Model\CrmSettings;
@@ -103,6 +104,10 @@ final class RaceInjector
 
             throw new DeadlockException(new class('Deadlock found when trying to get lock.') extends AbstractException {}, null);
         }
+        if ($object instanceof Product && ($this->context->races['ProductSku'] ?? 0) > 0) {
+            --$this->context->races['ProductSku'];
+            $this->insertTwin($args->getObjectManager(), $object);
+        }
         if ($object instanceof Tag && ($this->context->races['TagRename'] ?? 0) > 0) {
             --$this->context->races['TagRename'];
             $this->insertTwin($args->getObjectManager(), $object);
@@ -151,7 +156,9 @@ final class RaceInjector
             $object instanceof HubSpotConnection => ['id' => $id, 'tenant_id' => $object->getTenantId(), 'kind' => 'private_app', 'status' => 'active', 'account_id' => '1', 'label' => 'Racer', 'token_last4' => 'abcd', 'token_key_id' => 'k1', 'token_sealed' => 'AAAA', 'scopes' => '[]', 'scopes_verified' => 1, 'validated_at' => $at, 'created_at' => $at, 'updated_at' => $at, 'version' => 1],
             // 0.13.0: another person's first classification of the same template.
             $object instanceof TemplatePurpose => ['id' => $object->getId(), 'tenant_id' => $object->getTenantId(), 'purpose' => null, 'version' => $object->getVersion(), 'updated_at' => $at],
-            default                            => null,
+            // 0.14.0: another manager's product with the same SKU.
+            $object instanceof Product => ['id' => $id, 'tenant_id' => $object->getTenantId(), 'name' => 'Racer', 'sku' => $object->getSku(), 'unit_price_minor' => 1, 'currency' => 'EUR', 'tax_rate_e4' => 0, 'archived' => 0, 'version' => 1, 'created_at' => $at, 'updated_at' => $at . '.000000'],
+            default                    => null,
         };
         if ($row !== null) {
             $em->getConnection()->insert($table, $row);

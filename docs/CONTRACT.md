@@ -1305,3 +1305,33 @@ templates (MailKit contract C1–C12; owner D-20261127-02). Full requirements:
 - **Deviations.** No `MergeField` value object (MailKit owns the grammar); contacts only, plain text, one recipient
   (spec 248's composer in Beacon covers the rest); the CRM's form edits the text body only.
 
+## 29. Addendum: product catalogue and line items (C-1, 0.14.0)
+
+Contract revision of Beacon spec 254 block C part 1 (task T020, FR-030 / FR-031, FR-100 C), built as 0.14.0 (the
+roadmap's 0.17.0, moved up). Full requirements: [`specs/005-catalog/spec.md`](../specs/005-catalog/spec.md);
+configuration: [CONFIGURATION.md](CONFIGURATION.md#product-catalogue-0140); usage:
+[USAGE.md](USAGE.md#product-catalogue-and-line-items-0140).
+
+- **Switch.** `catalog.enabled` (default false; needs `pipeline.enabled`): four tables (`crm_product`, `crm_line_item`,
+  `crm_deal_totals`, `crm_funnel_amount`), services, operations, routes and menu entries only while on. The deal and
+  funnel tables are unchanged.
+- **Services.** `ProductService` (`create`, `update`), `ProductReader` (`products`, `product`), `LineItemService`
+  (`add`, `update`, `remove`), `LineItemReader` (`items`), `FunnelAmountService` (`fromItems`, `set`). Values
+  `MinorMoney`, `Sku`, `TaxRate`, `Quantity`, `Discount`, enum `RecurringPeriod`, read models `ProductView`,
+  `ProductPage`, `LineItemView`, `DealLineItems`; `DealView::$mrr` / `$arr`, `StageStats::$recurring`.
+- **Money.** Integer minor units of the ISO 4217 currency in every new column (`bigint`), never floats; the deal amount
+  stays `decimal(18,4)` (`Money`) and receives the exact decimal of the minor units.
+- **Snapshot.** A line copies name, SKU, unit price, currency, tax rate and period from its product; a quote (C-2) copies
+  the line's columns as they are.
+- **Access.** Products: `manage` + `amounts_view` to write; lines: `edit` on the deal + `amounts_view`; the funnel
+  option: `manage`; prices and sums only with `amounts_view`; a hidden or trashed deal is a 404.
+- **Concurrency (REQ-RUNTIME-003).** Every line write locks the deal `FOR UPDATE` first and rewrites the totals in the
+  same unit; versions on products, lines and the funnel option; the funnel switch locks the funnel option row, then each
+  deal in id order; the SKU's unique key backs the in-unit check (CONCURRENCY.md "Catalogue").
+- **API.** `product.search|get|create|update`, `line_items.list`, `line_item.add|update|remove` (`since` 0.14.0).
+- **HubSpot.** Products and line items (read-only scopes), line items only on deals with a HubSpot `deal` reference.
+- **GDPR.** No personal data (no actor columns); nothing joins a contact's export or erasure.
+- **Batch lookups.** `CrmDealBatchLookupInterface::companiesOfDeals()` (Beacon specs 250 / 251).
+- **Deviations.** No `DealTotals` value object for the pages (the read model `DealLineItems` carries the sums); a
+  `TaxRate` is a snapshot (no tax engine); `Quantity` has four decimals; one currency per deal.
+

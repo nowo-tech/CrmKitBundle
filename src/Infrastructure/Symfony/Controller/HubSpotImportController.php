@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Controller;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Enum\DuplicatePolicy;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
@@ -54,6 +55,8 @@ final readonly class HubSpotImportController
      * Wires the collaborators.
      *
      * @param list<string> $activities 0.12.0: the engagement kinds the start step offers (empty: none)
+     * @param list<string> $catalog 0.14.0: the catalogue objects the start step offers (`catalog.enabled`: products and
+     *                              line items; empty: none)
      */
     public function __construct(
         private UiSupport $ui,
@@ -62,6 +65,7 @@ final readonly class HubSpotImportController
         private ImportServiceInterface $runs,
         private int $syncChunks = 5,
         private array $activities = [],
+        private array $catalog = [],
     ) {
     }
 
@@ -163,7 +167,7 @@ final readonly class HubSpotImportController
             } catch (InvalidInputException $e) {
                 $alert = $this->firstError($e);
             }
-            $form = $this->ui->form(HubSpotStartType::class, ['objects' => ['companies', 'contacts'], 'activities' => [], 'policy' => 'skip'], ['lists' => $lists, 'activities' => $this->activities], 'crm_hubspot_start');
+            $form = $this->ui->form(HubSpotStartType::class, ['objects' => ['companies', 'contacts'], 'activities' => [], 'catalog' => [], 'policy' => 'skip'], ['lists' => $lists, 'activities' => $this->activities, 'catalog' => $this->catalog], 'crm_hubspot_start');
             $form->handleRequest($request);
             $status = $alert === null ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY;
             if ($form->isSubmitted()) {
@@ -336,11 +340,19 @@ final readonly class HubSpotImportController
             }
         }
 
-        if ($objects === [] && $activities === []) {
+        $catalog = [];
+        foreach (is_array($data['catalog'] ?? null) ? $data['catalog'] : [] as $value) {
+            $kind = is_string($value) ? HubSpotCatalog::tryFrom($value) : null;
+            if ($kind instanceof HubSpotCatalog) {
+                $catalog[] = $kind;
+            }
+        }
+
+        if ($objects === [] && $activities === [] && $catalog === []) {
             throw InvalidInputException::field('objects', 'error.required');
         }
 
-        return new HubSpotImportScope($objects, $lists, $activities);
+        return new HubSpotImportScope($objects, $lists, $activities, $catalog);
     }
 
     /**

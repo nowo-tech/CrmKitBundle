@@ -3,6 +3,8 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.14.0](#to-0140)
+  - [Product catalogue and line items (0.14.0, opt-in)](#product-catalogue-and-line-items-0140-opt-in)
 - [To 0.13.0](#to-0130)
   - [E-mail templates (0.13.0, opt-in)](#e-mail-templates-0130-opt-in)
 - [To 0.12.1](#to-0121)
@@ -30,6 +32,121 @@
 
 ## Unreleased
 
+## To 0.14.0
+
+From **0.13.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+Planned as **0.14.0** (Beacon spec 254, C-1 product catalogue and line items). No BC break: everything new is behind
+`catalog.enabled` (default `false`); with it off there is no schema change and nothing to do. These apply to every host:
+
+- New interface only: `CrmDealBatchLookupInterface` (`companiesOfDeals()`), a public alias of the `CrmBatchLookup`
+  service; `CrmBatchLookupInterface` is unchanged.
+- `DealView` and `StageStats` gain optional trailing constructor arguments (`mrr`, `arr`; `recurring`), null without the
+  catalogue; the API's deal answer gains `recurring` and the statistics' stages `recurring` (both null without it).
+- `HubSpotImportScope` takes an optional fourth argument (`list<HubSpotCatalog>`); `HubSpotReaderInterface` (internal)
+  gains `catalog()` and `currency()`.
+- `sku` columns are compared exactly (binary collation on MySQL / MariaDB): only the new `crm_product` /
+  `crm_line_item` have one.
+
+### Product catalogue and line items (0.14.0, opt-in)
+
+With `catalog.enabled: true` (and `pipeline.enabled: true`, which it needs):
+
+1. **Schema.** Four tables (mapping group `NowoCrmKitBundleCatalog`; the binary collations come from the kit's listener;
+   no change to `crm_deal` or `crm_funnel`). Generate a migration with `doctrine:migrations:diff` on the bundle's entity
+   manager, or apply (default prefix `nowo_`):
+
+   ```sql
+   -- MySQL 8.4
+    CREATE TABLE nowo_crm_product (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+       name VARCHAR(200) NOT NULL, sku VARCHAR(64) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`,
+       description VARCHAR(2000) DEFAULT NULL, unit_price_minor BIGINT NOT NULL, currency VARCHAR(3) CHARACTER SET
+       utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, tax_rate_e4 INT NOT NULL, recurring_period VARCHAR(16) DEFAULT
+       NULL, archived TINYINT NOT NULL, version INT DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at
+       DATETIME(6) NOT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, UNIQUE INDEX
+       nowo_crm_product_sku (tenant_id, sku), INDEX nowo_crm_product_list (tenant_id, archived, name, id), PRIMARY KEY
+       (id)) DEFAULT CHARACTER SET utf8mb4;
+    CREATE TABLE nowo_crm_funnel_amount (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
+       `utf8mb4_0900_bin`, from_items TINYINT NOT NULL, version INT DEFAULT 1 NOT NULL, updated_at DATETIME(6) NOT
+       NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, PRIMARY KEY (id)) DEFAULT
+       CHARACTER SET utf8mb4;
+    CREATE TABLE nowo_crm_deal_totals (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
+       `utf8mb4_0900_bin`, currency VARCHAR(3) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, item_count
+       INT NOT NULL, total_minor BIGINT NOT NULL, mrr_minor BIGINT NOT NULL, arr_minor BIGINT NOT NULL, updated_at
+       DATETIME(6) NOT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, PRIMARY KEY
+       (id)) DEFAULT CHARACTER SET utf8mb4;
+    CREATE TABLE nowo_crm_line_item (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+       deal_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, product_id VARCHAR(36) CHARACTER
+       SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, name VARCHAR(200) NOT NULL, sku VARCHAR(64) CHARACTER SET
+       utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, quantity_e4 BIGINT NOT NULL, unit_price_minor BIGINT NOT NULL,
+       currency VARCHAR(3) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, discount_percent_e2 INT DEFAULT
+       NULL, discount_minor BIGINT DEFAULT NULL, tax_rate_e4 INT NOT NULL, recurring_period VARCHAR(16) DEFAULT NULL,
+       net_minor BIGINT NOT NULL, position INT NOT NULL, version INT DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL,
+       updated_at DATETIME(6) NOT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX
+       nowo_crm_line_item_deal (tenant_id, deal_id, position), INDEX nowo_crm_line_item_product (tenant_id,
+       product_id), PRIMARY KEY (id)) DEFAULT CHARACTER SET utf8mb4;
+   -- MariaDB 11.4: the same with COLLATE `utf8mb4_nopad_bin` instead of `utf8mb4_0900_bin`
+   -- PostgreSQL 16
+    CREATE TABLE nowo_crm_product (tenant_id VARCHAR(128) NOT NULL, name VARCHAR(200) NOT NULL, sku VARCHAR(64) DEFAULT
+       NULL, description VARCHAR(2000) DEFAULT NULL, unit_price_minor BIGINT NOT NULL, currency VARCHAR(3) NOT NULL,
+       tax_rate_e4 INT NOT NULL, recurring_period VARCHAR(16) DEFAULT NULL, archived BOOLEAN NOT NULL, version INT
+       DEFAULT 1 NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, updated_at TIMESTAMP(6) WITHOUT TIME
+       ZONE NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+    CREATE INDEX nowo_crm_product_list ON nowo_crm_product (tenant_id, archived, name, id);
+    CREATE UNIQUE INDEX nowo_crm_product_sku ON nowo_crm_product (tenant_id, sku);
+    CREATE TABLE nowo_crm_funnel_amount (tenant_id VARCHAR(128) NOT NULL, from_items BOOLEAN NOT NULL, version INT
+       DEFAULT 1 NOT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY
+       (id));
+    CREATE TABLE nowo_crm_deal_totals (tenant_id VARCHAR(128) NOT NULL, currency VARCHAR(3) NOT NULL, item_count INT
+       NOT NULL, total_minor BIGINT NOT NULL, mrr_minor BIGINT NOT NULL, arr_minor BIGINT NOT NULL, updated_at
+       TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+    CREATE TABLE nowo_crm_line_item (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, product_id
+       VARCHAR(36) DEFAULT NULL, name VARCHAR(200) NOT NULL, sku VARCHAR(64) DEFAULT NULL, quantity_e4 BIGINT NOT NULL,
+       unit_price_minor BIGINT NOT NULL, currency VARCHAR(3) NOT NULL, discount_percent_e2 INT DEFAULT NULL,
+       discount_minor BIGINT DEFAULT NULL, tax_rate_e4 INT NOT NULL, recurring_period VARCHAR(16) DEFAULT NULL,
+       net_minor BIGINT NOT NULL, position INT NOT NULL, version INT DEFAULT 1 NOT NULL, created_at TIMESTAMP(0)
+       WITHOUT TIME ZONE NOT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY
+       KEY (id));
+    CREATE INDEX nowo_crm_line_item_deal ON nowo_crm_line_item (tenant_id, deal_id, position);
+    CREATE INDEX nowo_crm_line_item_product ON nowo_crm_line_item (tenant_id, product_id);
+   -- SQLite
+    CREATE TABLE nowo_crm_product (tenant_id VARCHAR(128) NOT NULL, name VARCHAR(200) NOT NULL, sku VARCHAR(64) DEFAULT
+       NULL, description VARCHAR(2000) DEFAULT NULL, unit_price_minor BIGINT NOT NULL, currency VARCHAR(3) NOT NULL,
+       tax_rate_e4 INTEGER NOT NULL, recurring_period VARCHAR(16) DEFAULT NULL, archived BOOLEAN NOT NULL, version
+       INTEGER DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL,
+       PRIMARY KEY (id));
+    CREATE INDEX nowo_crm_product_list ON nowo_crm_product (tenant_id, archived, name, id);
+    CREATE UNIQUE INDEX nowo_crm_product_sku ON nowo_crm_product (tenant_id, sku);
+    CREATE TABLE nowo_crm_funnel_amount (tenant_id VARCHAR(128) NOT NULL, from_items BOOLEAN NOT NULL, version INTEGER
+       DEFAULT 1 NOT NULL, updated_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+    CREATE TABLE nowo_crm_deal_totals (tenant_id VARCHAR(128) NOT NULL, currency VARCHAR(3) NOT NULL, item_count
+       INTEGER NOT NULL, total_minor BIGINT NOT NULL, mrr_minor BIGINT NOT NULL, arr_minor BIGINT NOT NULL, updated_at
+       DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+    CREATE TABLE nowo_crm_line_item (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, product_id
+       VARCHAR(36) DEFAULT NULL, name VARCHAR(200) NOT NULL, sku VARCHAR(64) DEFAULT NULL, quantity_e4 BIGINT NOT NULL,
+       unit_price_minor BIGINT NOT NULL, currency VARCHAR(3) NOT NULL, discount_percent_e2 INTEGER DEFAULT NULL,
+       discount_minor BIGINT DEFAULT NULL, tax_rate_e4 INTEGER NOT NULL, recurring_period VARCHAR(16) DEFAULT NULL,
+       net_minor BIGINT NOT NULL, position INTEGER NOT NULL, version INTEGER DEFAULT 1 NOT NULL, created_at DATETIME
+       NOT NULL, updated_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+    CREATE INDEX nowo_crm_line_item_deal ON nowo_crm_line_item (tenant_id, deal_id, position);
+    CREATE INDEX nowo_crm_line_item_product ON nowo_crm_line_item (tenant_id, product_id);
+   ```
+
+2. **Permissions.** Products need `manage` and `amounts_view`; line items `edit` on the deal and `amounts_view`; the
+   funnel option `manage`. Prices, totals and MRR / ARR show only with `amounts_view`.
+3. **API / MCP** (with `api.enabled`): eight new operations and their routes (`/products`, `/deals/{id}/line-items`);
+   an MCP host mirrors `tests/Contract/crm-api-v1.json` (`catalog: true`, `since: 0.14.0`).
+4. **HubSpot** (with `import.hubspot.enabled`): add the read scopes `crm.objects.products.read` and
+   `crm.objects.line_items.read` to the credential (a service key is probed again when it is saved again) to offer
+   products and line items. Line items attach only to deals with a HubSpot `deal` reference (the deals import writes
+   them).
+5. **Keep it on once used**: with `catalog.enabled: false` the four tables are not mapped, so a purged deal leaves its
+   lines behind. Export and drop the tables (`nowo_crm_product`, `nowo_crm_line_item`, `nowo_crm_deal_totals`,
+   `nowo_crm_funnel_amount`) if you switch it off for good. The catalogue holds no personal data.
 ## To 0.13.0
 
 From **0.12.1**:

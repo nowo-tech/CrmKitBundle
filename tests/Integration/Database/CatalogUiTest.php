@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
 use Nowo\CrmKitBundle\Application\Catalog\LineItemInput;
+use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
+use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
 use Nowo\CrmKitBundle\Domain\Enum\RecurringPeriod;
+use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
 
@@ -109,6 +112,9 @@ final class CatalogUiTest extends CatalogTestCase
         $this->client->request('GET', '/crm/funnels/' . $funnel . '/stats.csv');
         self::assertStringContainsString('"MRR","ARR"', (string) $this->client->getResponse()->getContent());
 
+        // A lifecycle funnel has no amount switch.
+        $party = $this->service(FunnelService::class)->create(FunnelKind::Party, SubjectType::Company, 'Customers');
+        self::assertCount(0, $this->client->request('GET', '/crm/admin/funnels/' . $party)->filter('[data-testid="crm-funnel-amount-source"]'));
         // Remove; a forged token is refused.
         $page  = $this->client->request('GET', '/crm/deals/' . $deal);
         $line  = $this->lineReader()->items($deal)->items[0];

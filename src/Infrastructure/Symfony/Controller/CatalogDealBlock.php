@@ -37,16 +37,16 @@ final readonly class CatalogDealBlock
      */
     public function deal(string $dealId, bool $edit): array
     {
-        $items   = $this->lineItems->items($dealId);
-        $writes  = $edit && !$items->amountsHidden && $this->ui->can(CrmPermission::AmountsView);
-        $token   = $this->ui->actionToken();
-        $rows    = [];
+        $items  = $this->lineItems->items($dealId);
+        $writes = $edit && !$items->amountsHidden && $this->ui->can(CrmPermission::AmountsView);
+        $token  = $this->ui->actionToken();
+        $rows   = [];
         foreach ($items->items as $item) {
             $rows[] = [
-                'item'    => $item,
-                'price'   => self::money($item->unitPrice),
-                'net'     => self::money($item->net),
-                'tax'     => self::money($item->tax),
+                'item'     => $item,
+                'price'    => self::money($item->unitPrice),
+                'net'      => self::money($item->net),
+                'tax'      => self::money($item->tax),
                 'discount' => match (true) {
                     $item->discount?->percentE2 !== null && $item->discount->percentE2 > 0 => $item->discount->percentText() . ' %',
                     $item->discount?->minor !== null && $item->discount->minor > 0         => self::money(new MinorMoney($item->discount->minor, $item->currency)),

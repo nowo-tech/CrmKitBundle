@@ -43,6 +43,7 @@ use Nowo\CrmKitBundle\Application\Engagement\Mentions;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\FieldService;
 use Nowo\CrmKitBundle\Application\HostLinkService;
+use Nowo\CrmKitBundle\Application\HubSpot\HubSpotCatalogWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotConnectionService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotEngagementWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotImportService;
@@ -100,6 +101,7 @@ use Nowo\CrmKitBundle\Bridge\SearchKit\CrmEngagementSearchDefinition;
 use Nowo\CrmKitBundle\Bridge\SearchKit\CrmRecordSearchDefinition;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\CrmMeetingCalendarSource;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Event\NoteMentioned;
 use Nowo\CrmKitBundle\Domain\Port\CrmAccessCheckerInterface;
@@ -175,10 +177,10 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\SecretsRotateCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityRecordBlock;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
-use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
-use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogDealBlock;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineAdminController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineDialogs;
@@ -196,8 +198,6 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\AdminFilterType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\AffiliationType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ConsentType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\DealFilterType;
-use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\LineItemType;
-use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ProductType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\DealType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\EmailTemplateType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\EngagementType;
@@ -212,10 +212,12 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\HubSpotStartType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ImportConfirmType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ImportUploadType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\LifecycleType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\LineItemType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\MergePickType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\MergeType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\NextActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\NoteType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ProductType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\RecordType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\SettingsType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\StageMoveType;
@@ -499,7 +501,7 @@ final class ServiceDefinitions
             self::templates($container, $pipeline);
         }
         if ($hubspot) {
-            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline));
+            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline), $catalog);
         }
         if ($messenger) {
             $s->set(ImportRunDispatcherInterface::class, MessengerImportRunDispatcher::class)->args([service('messenger.default_bus'), $clock]);
@@ -527,7 +529,7 @@ final class ServiceDefinitions
             self::templatesUi($container, $pipeline);
         }
         if ($ui && $hubspot) {
-            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline)])->public()->tag('controller.service_arguments');
+            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline), $catalog ? [HubSpotCatalog::Product->value, HubSpotCatalog::LineItem->value] : []])->public()->tag('controller.service_arguments');
             foreach ([HubSpotConnectType::class, HubSpotStartType::class, HubSpotMappingType::class] as $type) {
                 $s->set($type)->tag('form.type');
             }
@@ -608,8 +610,9 @@ final class ServiceDefinitions
      *
      * @param array<string, mixed> $config
      * @param list<string> $activities the engagement kinds imported
+     * @param bool $catalog 0.14.0: `catalog.enabled` (products and line items imported)
      */
-    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = []): void
+    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = [], bool $catalog = false): void
     {
         $s       = $container->services();
         $p       = self::P;
@@ -633,6 +636,9 @@ final class ServiceDefinitions
             $activities === [] ? null : service(EngagementStoreInterface::class),
             in_array(HubSpotActivity::Task->value, $activities, true) ? service(PipelineStoreInterface::class) : null,
         ]);
+        if ($catalog) {
+            $s->set(HubSpotCatalogWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(CatalogStoreInterface::class), service(PipelineStoreInterface::class), service(LineItemTotals::class), service(HubSpotRecordWriter::class)]);
+        }
         $s->set(HubSpotRunner::class)->args([
             service(WriteSupport::class),
             service(HubSpotStoreInterface::class),
@@ -648,10 +654,11 @@ final class ServiceDefinitions
             param($p . 'import.hubspot.rate_limit.max_attempts'),
             param($p . 'import.hubspot.rate_limit.max_retry_after'),
             service(HubSpotEngagementWriter::class),
+            $catalog ? service(HubSpotCatalogWriter::class) : null,
         ]);
         $s->set(HubSpotConnectionService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(CrmSecretBoxInterface::class), param($p . 'import.hubspot.connect_rate_limit.limit'), param($p . 'import.hubspot.connect_rate_limit.interval'), service('logger')->nullOnInvalid()]);
         $s->alias(HubSpotConnectionServiceInterface::class, HubSpotConnectionService::class)->public();
-        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities]);
+        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities, $catalog]);
         $s->alias(HubSpotImportServiceInterface::class, HubSpotImportService::class)->public();
         $s->set(SecretsRotateCommand::class)->args([service(HubSpotStoreInterface::class), service(CrmSecretBoxInterface::class), service(TransactionRunnerInterface::class), $clock, service('logger')->nullOnInvalid()])->tag('console.command');
     }
@@ -867,8 +874,8 @@ final class ServiceDefinitions
      */
     private static function pipelineUi(ContainerConfigurator $container, bool $catalog = false): void
     {
-        $s = $container->services();
-        $p = self::P;
+        $s     = $container->services();
+        $p     = self::P;
         $block = null;
         if ($catalog) {
             // 0.14.0: the catalogue pages and the deal / funnel page parts; their forms always open in their own dialog.

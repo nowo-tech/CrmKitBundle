@@ -218,12 +218,11 @@ final readonly class DoctrineCrmBatchLookupStore implements CrmBatchLookupStoreI
         $result = [];
         foreach ($rows as $row) {
             $deal = $row['deal_id'];
-            if (!is_string($deal) || !isset($asked[$deal]) || $row['deal_tenant'] !== $tenant->value) {
-                continue;
+            if (is_string($deal) && isset($asked[$deal]) && $row['deal_tenant'] === $tenant->value) {
+                $result[$deal] = is_string($row['company_id']) && $row['company_tenant'] === $tenant->value
+                    ? [SubjectRef::of(SubjectType::Company, $row['company_id'], is_string($row['owner_id']) ? $row['owner_id'] : null)]
+                    : [];
             }
-            $result[$deal] = is_string($row['company_id']) && $row['company_tenant'] === $tenant->value
-                ? [SubjectRef::of(SubjectType::Company, $row['company_id'], is_string($row['owner_id']) ? $row['owner_id'] : null)]
-                : [];
         }
 
         return $result;

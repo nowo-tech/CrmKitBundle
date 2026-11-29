@@ -129,17 +129,15 @@ final readonly class LineItemService
             if ($line->getVersion() !== $expectedVersion) {
                 throw new ConflictException(ConflictException::STALE, $id);
             }
+            // A given name was checked by checkName(): never empty here.
             $name     = $input->has('name') ? trim($input->name ?? '') : $line->getName();
             $quantity = $input->has('quantity') && $input->quantity instanceof Quantity ? $input->quantity : $line->getQuantity();
             $price    = $input->has('unit_price') && $input->unitPrice instanceof MinorMoney ? $input->unitPrice : $line->getUnitPrice();
             $discount = $input->has('discount') ? ($input->discount ?? Discount::none()) : $line->getDiscount();
             $rate     = $input->has('tax_rate') ? ($input->taxRate ?? new TaxRate(0)) : $line->getTaxRate();
             $period   = $input->has('recurring_period') ? $input->recurringPeriod : $line->getRecurringPeriod();
-            if ($name === '') {
-                throw InvalidInputException::field('name', 'error.required');
-            }
-            $net     = $this->net($items, $line, $quantity, $price, $discount, $input->discountCurrency);
-            $changed = $name !== $line->getName() || $quantity->e4 !== $line->getQuantity()->e4 || !$price->equals($line->getUnitPrice())
+            $net      = $this->net($items, $line, $quantity, $price, $discount, $input->discountCurrency);
+            $changed  = $name !== $line->getName() || $quantity->e4 !== $line->getQuantity()->e4 || !$price->equals($line->getUnitPrice())
                 || $discount->percentE2 !== $line->getDiscount()->percentE2 || $discount->minor !== $line->getDiscount()->minor
                 || $rate->e4 !== $line->getTaxRate()->e4 || $period !== $line->getRecurringPeriod();
             if (!$changed) {

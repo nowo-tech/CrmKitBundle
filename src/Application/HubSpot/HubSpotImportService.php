@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Application\WriteSupport;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Enum\DuplicatePolicy;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Enum\ImportFormat;
 use Nowo\CrmKitBundle\Domain\Enum\ImportStatus;
@@ -71,6 +72,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
      * @param LoggerInterface|null $logger where an unavailable secret key is reported (0.10.1, audit ZAW-I2)
      * @param list<string> $activities 0.12.0: the engagement kinds the configuration imports (`notes`, `calls`,
      *                                 `meetings` with `activities.enabled`; `tasks` with `pipeline.enabled` too)
+     * @param bool $catalog 0.14.0: `catalog.enabled` (products and line items may be imported)
      */
     public function __construct(
         private WriteSupport $support,
@@ -82,6 +84,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
         private int $browseInterval = 600,
         private ?LoggerInterface $logger = null,
         private array $activities = [],
+        private bool $catalog = false,
     ) {
     }
 
@@ -122,6 +125,17 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             }
             $scopes = [...$scopes, ...$activity->scopes()];
         }
+        if ($scope->catalog !== []) {
+            // 0.14.0: catalogue writes need `manage` and `amounts_view` of the person who starts the import.
+            if (!$this->catalog) {
+                throw InvalidInputException::field('catalog', 'error.hubspot_catalog_off');
+            }
+            $this->support->access->require($context, CrmPermission::Manage);
+            $this->support->access->require($context, CrmPermission::AmountsView);
+            foreach ($scope->catalog as $kind) {
+                $scopes = [...$scopes, ...$kind->scopes()];
+            }
+        }
         if ($scope->lists !== []) {
             $scopes[] = self::LISTS_SCOPE;
         }
@@ -133,10 +147,11 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
 
         try {
             $total = 0;
-            foreach ([...$scope->objects, ...$scope->activities] as $object) {
+            foreach ([...$scope->objects, ...$scope->activities, ...$scope->catalog] as $object) {
                 $total += $this->reader->count($token, $object);
             }
-            $kinds = [];
+            $currency = in_array(HubSpotCatalog::Product, $scope->catalog, true) ? $this->reader->currency($token) : null;
+            $kinds    = [];
             foreach ($scope->lists === [] ? [] : $this->reader->lists($token, $scope->lists) as $list) {
                 $kinds[$list->id->value] = $list->object;
             }
@@ -152,7 +167,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
                 throw InvalidInputException::field('lists', 'error.hubspot_list_unknown');
             }
         }
-        $state = HubSpotRunState::start($connection->getAccountId(), $scope, $kinds);
+        $state = HubSpotRunState::start($connection->getAccountId(), $scope, $kinds, $currency);
 
         return $this->support->write(function (Effects $effects) use ($context, $connection, $scope, $policy, $total, $defaults, $state): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
             // Under the connection row's lock: two starts of the tenant are serialised, the second sees the first.
@@ -168,7 +183,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             $import->startCursor($state->toArray());
             $import->choosePolicy($policy);
             $this->support->store->add($import); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            $this->support->audit($effects, $context, 'crm.hubspot.import_started', $scope->subjectType(), $id, ['objects' => count($scope->objects), 'activities' => count($scope->activities), 'lists' => count($scope->lists), 'rows' => $total]);
+            $this->support->audit($effects, $context, 'crm.hubspot.import_started', $scope->subjectType(), $id, ['objects' => count($scope->objects), 'activities' => count($scope->activities), 'catalog' => count($scope->catalog), 'lists' => count($scope->lists), 'rows' => $total]);
 
             return $id;
         });

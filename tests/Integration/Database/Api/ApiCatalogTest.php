@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Tests\Integration\Database\Api;
 
+use JsonSerializable;
 use Nowo\CrmKitBundle\Api\CrmApiCode;
 use Nowo\CrmKitBundle\Api\CrmApiLevel;
 use Nowo\CrmKitBundle\Api\CrmApiOperation;
@@ -21,8 +22,6 @@ use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
 use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
-
-use JsonSerializable;
 
 use function is_array;
 use function is_int;
@@ -65,7 +64,7 @@ final class ApiCatalogTest extends ApiTestCase
         $items  = self::facts($added->result);
         self::assertSame(['amount' => '25.00', 'currency' => 'EUR'], $items['total'] ?? null);
         self::assertSame(['amount' => '25.00', 'currency' => 'EUR'], $items['mrr'] ?? null);
-        $line = is_array($items['items'] ?? null) && is_array($items['items'][0] ?? null) ? $items['items'][0] : [];
+        $line   = is_array($items['items'] ?? null) && is_array($items['items'][0] ?? null) ? $items['items'][0] : [];
         $lineId = $line['id'] ?? null;
         self::assertIsString($lineId);
         $this->refused(CrmApiCode::INPUT_REFUSED, fn () => $ops->add($this->principal(), $this->acme(), $this->key(), new RecordId($deal), CrmApiLineItemDraft::fromArray(['name' => 'X', 'unit_price' => '1', 'currency' => 'USD'])));
@@ -102,7 +101,7 @@ final class ApiCatalogTest extends ApiTestCase
         $deal   = $this->service(DealService::class)->create(new DealInput('D', $funnel, null, $this->company('Acme')));
         $added  = $this->api('POST', '/deals/' . $deal . '/line-items', ['name' => 'Work', 'unit_price' => '100', 'currency' => 'EUR', 'recurring_period' => 'yearly'], ['Idempotency-Key' => 'k4']);
         self::assertSame(201, $this->httpCode());
-        $item = is_array($added['items'] ?? null) && is_array($added['items'][0] ?? null) ? $added['items'][0] : [];
+        $item   = is_array($added['items'] ?? null) && is_array($added['items'][0] ?? null) ? $added['items'][0] : [];
         $lineId = is_string($item['id'] ?? null) ? $item['id'] : '';
         $listed = $this->api('GET', '/deals/' . $deal . '/line-items');
         self::assertSame([200, '"' . (is_int($listed['deal_version'] ?? null) ? $listed['deal_version'] : '') . '"'], [$this->httpCode(), $this->header('ETag')]);

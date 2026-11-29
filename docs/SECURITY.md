@@ -330,6 +330,24 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   build logs a warning.
 - Mention notifications carry no record name and no note text.
 
+## Product catalogue and line items (0.14.0)
+
+- **Deny by default.** Products are written with `manage` and `amounts_view`, line items with `edit` on the deal and
+  `amounts_view`, the funnel option with `manage`; a hidden or trashed deal is a 404 on every line route and operation.
+  Prices, nets, tax, totals and MRR / ARR are hidden without `amounts_view` on pages, in the API (and without the token's
+  amounts tick) and in the statistics CSV.
+- **Tenant isolation.** Every query names the tenant and every row is re-checked with `===` (REQ-SEC-006); a line of
+  another deal, a product of another tenant or an unknown id is a 404 (or an input error naming the field, never the
+  row).
+- **Input.** Amounts are parsed as decimal strings into integer minor units (never floats); bounds keep every product,
+  line and deal total inside 99 999 999 999 999 minor units; names, SKUs and descriptions are tenant text, printed
+  escaped. CSRF tokens on every form (`nowo_crm_kit_product`, `nowo_crm_kit_line_item`) and action.
+- **HubSpot.** Read-only scopes only (`crm.objects.products.read`, `crm.objects.line_items.read`; never `e-commerce`);
+  tombstones are never revived; line items only on deals an import made, with the importer's `edit` (or the owner rule
+  unattended).
+- **GDPR.** The catalogue tables hold no personal data: no actor ids, no contact data. A contact's export and erasure
+  are unchanged; a purged deal deletes its lines and totals.
+
 ## E-mail templates and Write e-mail (0.13.0)
 
 - **Closed placeholders, no evaluation.** Templates are MailKit's rows; `{{ ns.name }}` is pure substitution by

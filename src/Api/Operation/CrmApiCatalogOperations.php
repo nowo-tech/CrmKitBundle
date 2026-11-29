@@ -34,6 +34,7 @@ use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
+use function array_column;
 use function array_map;
 use function is_string;
 
@@ -69,12 +70,8 @@ final readonly class CrmApiCatalogOperations
         $call->require(CrmApiCapability::Read);
         $filter = CrmApiCursorCodec::filterHash($query->filters());
         $key    = $query->page->cursor instanceof CrmApiCursor ? $this->cursors->open($query->page->cursor, CrmApiOperation::ProductSearch, $filter) : null;
-        if ($key !== null && (!is_string($key['id'] ?? null) || !is_string($key['v'] ?? null))) {
-            throw CrmApiRefusal::of(CrmApiCode::INPUT_CURSOR);
-        }
-        /** @var array{v: string, id: string}|null $after */
-        $after = $key === null ? null : ['v' => $key['v'], 'id' => $key['id']];
-        $page  = CrmApiErrors::run(static fn (): ProductPage => $catalog->products->as($call->caller)->products($query->text, $query->archived, $after, $query->page->limit));
+        $after  = $key === null ? null : (is_string($key['id'] ?? null) && is_string($key['v'] ?? null) ? ['v' => $key['v'], 'id' => $key['id']] : throw CrmApiRefusal::of(CrmApiCode::INPUT_CURSOR));
+        $page   = CrmApiErrors::run(static fn (): ProductPage => $catalog->products->as($call->caller)->products($query->text, $query->archived, $after, $query->page->limit));
 
         return new CrmApiPage(array_map($this->product($call), $page->products), $page->next === null ? null : $this->cursors->seal(CrmApiOperation::ProductSearch, $filter, $page->next));
     }
@@ -323,17 +320,11 @@ final readonly class CrmApiCatalogOperations
      */
     private function stale(CrmApiCall $call, string $dealId, string $id): callable
     {
+        // The line services only conflict on a stale version (lock conflicts are not domain conflicts).
         return function (ConflictException $e) use ($call, $dealId, $id): array { // @igor-ignore - a per-call closure; nothing is kept on the service
-            if ($e->errorCode !== ConflictException::STALE) {
-                return [];
-            }
-            foreach ($this->catalog()->lineItems->as($call->caller)->items($dealId)->items as $item) {
-                if ($item->id === $id) {
-                    return ['current_version' => $item->version];
-                }
-            }
+            $versions = array_column(array_map(static fn (LineItemView $i): array => ['id' => $i->id, 'version' => $i->version], $this->catalog()->lineItems->as($call->caller)->items($dealId)->items), 'version', 'id');
 
-            return [];
+            return isset($versions[$id]) ? ['current_version' => $versions[$id]] : [];
         };
     }
 }

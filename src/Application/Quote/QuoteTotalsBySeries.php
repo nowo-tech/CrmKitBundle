@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Application\Quote;
 
-use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Read\Quote\QuoteCurrencyTotals;
@@ -25,16 +24,6 @@ final readonly class QuoteTotalsBySeries implements CrmQuoteTotalsBySeriesInterf
      */
     public function __construct(private QuoteSupport $quotes)
     {
-    }
-
-    /**
-     * A copy bound to `$caller` for one call; never assigned to a property.
-     *
-     * @internal
-     */
-    public function as(CrmCallerInterface $caller): self
-    {
-        return new self($this->quotes->as($caller));
     }
 
     /**

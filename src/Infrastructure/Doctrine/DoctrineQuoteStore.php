@@ -395,10 +395,9 @@ final readonly class DoctrineQuoteStore implements QuoteStoreInterface
             $where[]  = 'q.deal_id = ?';
             $params[] = $query->dealId;
         }
-        if ($owners !== null) {
-            $where[] = $owners === [] ? 'd.owner_id IS NULL' : '(d.owner_id IS NULL OR d.owner_id IN (' . $in($owners) . '))';
-        }
-        $rows = $this->db()->fetchAllAssociative(
+        // The visible owners' deals and the deals without an owner, as the lists (null: every deal).
+        $where[] = $owners === null ? '1 = 1' : ($owners === [] ? 'd.owner_id IS NULL' : '(d.owner_id IS NULL OR d.owner_id IN (' . $in($owners) . '))');
+        $rows    = $this->db()->fetchAllAssociative(
             'SELECT q.tenant_id AS tenant, q.series_key AS series, MAX(q.series_label) AS label, q.currency AS currency, COUNT(*) AS n, SUM(q.net_minor) AS net, SUM(q.tax_minor) AS tax, SUM(q.gross_minor) AS gross'
             . ' FROM ' . $this->table(Quote::class) . ' q INNER JOIN ' . $this->table(Deal::class) . ' d ON d.id = q.deal_id AND d.tenant_id = q.tenant_id'
             . ' WHERE ' . implode(' AND ', $where) . ' GROUP BY q.tenant_id, q.series_key, q.currency ORDER BY q.series_key, q.currency',

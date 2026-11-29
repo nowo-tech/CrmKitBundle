@@ -35,6 +35,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Job writes as a person could not be allowed by configuration** (`EngagementJobLoggerInterface::logAs()` with
+  `ActivityActor::person()`): the explicit-actor check (`CrmActorAccessCheckerInterface::isGrantedTo()`) was always
+  asked of the kit's own session checker, which does not implement it, so every such write was refused unless the host
+  decorated `nowo_crm_kit.default.access_checker`. New key `security.actor_access_checker` (service id of a
+  `CrmActorAccessCheckerInterface`; the container build fails when the service does not implement it); without it, a
+  `security.access_checker` service that implements `CrmActorAccessCheckerInterface` is used for job writes too; else
+  the application access checker as before. Still deny by default: nothing implementing the interface refuses every
+  job write as a person. A host decorating `nowo_crm_kit.default.access_checker` keeps working.
+- **One message logged on two contacts of one company showed twice on the company.** `logAs()` with a source key no
+  longer adds a company fan-out row when an activity with the same source key, the same author and the same visibility
+  already shows on that company (as its primary record, or fanned out from another of its contacts). Both contact
+  activities stay; another author or visibility keeps its own row, so what each viewer sees is unchanged; different
+  keys still show separately; `removeBySource()` removes them all. The companies are locked (`FOR UPDATE`, by id)
+  before the check, so two concurrent writes for two contacts of one company check and write one after the other (a
+  lock conflict answers 409 `CONFLICT_001` with Retry-After at an HTTP edge, as before). Pages (`log()`) are unchanged.
+
 ## [0.15.0] - 2026-11-29
 
 Planned as **0.15.0** (requests 2026-11-29: activities from a mail linker, catalogue product paging; owner decision

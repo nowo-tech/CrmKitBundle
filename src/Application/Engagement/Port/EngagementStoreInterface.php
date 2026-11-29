@@ -31,6 +31,14 @@ interface EngagementStoreInterface
     public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement;
 
     /**
+     * The activities with this source key (exact) that show on a record through their subject rows, primary or fanned
+     * out (0.15.1): what the company fan-out of a job write is checked against.
+     *
+     * @return list<Engagement>
+     */
+    public function bySourceShownOn(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): array;
+
+    /**
      * One page of the job-written activities of the tenant whose source key matches exactly (0.15.0), optionally of one
      * author (`===`), by id after `$after`, locked for update (inside a write unit): at most `$limit` rows read; `next`
      * is the last id read when the page was full (null at the end), so a caller pages on what was read, never on what

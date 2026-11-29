@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Tests\Integration\Kernel;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use LogicException;
+use Nowo\CrmKitBundle\Domain\Port\CrmAccessCheckerInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler\CrmKitWebUiSecurityPass;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler\PrivateEntityManagerPass;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Http\ConflictFallbackListener;
@@ -14,6 +15,8 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\AllowAllCrmKitAccessChecke
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\ConfigurableCrmKitAccessChecker;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitAccessCheckerInterface;
 use Nowo\CrmKitBundle\NowoCrmKitBundle;
+use Nowo\CrmKitBundle\Tests\Fixtures\TestJobAreas;
+use Nowo\CrmKitBundle\Tests\Fixtures\TestPorts;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestServices;
 use Nowo\TransactionDoctrine\WriteUnit\WriteUnit;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,6 +29,7 @@ use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\Yaml\Yaml;
 
 use function dirname;
+use function str_starts_with;
 
 /**
  * The kernel boots on every host kind, the configuration reaches the container, the bundle keeps to its entity
@@ -127,6 +131,34 @@ final class KernelBootTest extends KernelTestCase
         (new CrmKitWebUiSecurityPass())->process($builder);
     }
 
+    public function testTheExplicitActorCheckerOfJobWritesIsConfigurable(): void
+    {
+        // Nothing configured, or an area checker without the explicit-actor check: the application access checker
+        // (fail-closed unless it implements it). A pass run without the 0.15.1 parameter keeps the default too.
+        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias([]));
+        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias(['security.access_checker' => 'app.areas'], ['app.areas' => AllowAllCrmKitAccessChecker::class]));
+        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias(['security.access_checker' => 'app.missing']));
+        self::assertSame(CrmAccessCheckerInterface::class, self::actorAlias(['security.actor_access_checker' => null]));
+        // An area checker that implements it is used for job writes too; the explicit key wins.
+        self::assertSame('app.areas', self::actorAlias(['security.access_checker' => 'app.areas'], ['app.areas' => TestJobAreas::class]));
+        self::assertSame('app.jobs', self::actorAlias(['security.access_checker' => 'app.areas', 'security.actor_access_checker' => 'app.jobs'], ['app.areas' => TestJobAreas::class, 'app.jobs' => TestPorts::class]));
+        self::assertSame('app.later', self::actorAlias(['security.actor_access_checker' => 'app.later']), 'a service not (yet) defined: the container build reports it');
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('nowo_crm_kit.security.actor_access_checker: the service "app.areas"');
+        self::actorAlias(['security.actor_access_checker' => 'app.areas'], ['app.areas' => AllowAllCrmKitAccessChecker::class]);
+    }
+
+    public function testTheExplicitActorCheckerResolvesParameterClasses(): void
+    {
+        $builder = new ContainerBuilder();
+        foreach (['ui.enabled' => false, 'security.allow_unauthenticated' => false, 'security.access_checker' => 'app.areas', 'security.actor_access_checker' => null, 'app.class' => TestJobAreas::class] as $key => $value) {
+            $builder->setParameter(str_starts_with($key, 'app.') ? $key : 'nowo_crm_kit.' . $key, $value);
+        }
+        $builder->register('app.areas', '%app.class%');
+        (new CrmKitWebUiSecurityPass())->process($builder);
+        self::assertSame('app.areas', (string) $builder->getAlias('nowo_crm_kit.actor_access_checker'));
+    }
+
     public function testAnonymousUseIsRefusedInProdAndTurnsScopingOff(): void
     {
         $builder = new ContainerBuilder();
@@ -159,5 +191,26 @@ final class KernelBootTest extends KernelTestCase
         self::assertSame([], $builder->getExtensionConfig('doctrine'));
         $this->expectException(LogicException::class);
         (new PrivateEntityManagerPass())->process($builder);
+    }
+
+    /**
+     * The explicit-actor checker alias after the pass on a bare container.
+     *
+     * @param array<string, string|null> $security
+     * @param array<string, class-string> $services
+     */
+    private static function actorAlias(array $security, array $services = []): string
+    {
+        $builder = new ContainerBuilder();
+        foreach ($security + ['ui.enabled' => false, 'security.allow_unauthenticated' => false, 'security.access_checker' => null] as $key => $value) {
+            $builder->setParameter('nowo_crm_kit.' . $key, $value);
+        }
+        foreach ($services as $id => $class) {
+            $builder->register($id, $class);
+        }
+        $builder->setAlias('nowo_crm_kit.actor_access_checker', CrmAccessCheckerInterface::class);
+        (new CrmKitWebUiSecurityPass())->process($builder);
+
+        return (string) $builder->getAlias('nowo_crm_kit.actor_access_checker');
     }
 }

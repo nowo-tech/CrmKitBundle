@@ -39,10 +39,12 @@ use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Domain\Value\TimelineFilter;
 use Nowo\CrmKitBundle\Domain\Value\TimelineWindow;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\AllowAllCrmKitAccessChecker;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Throwable;
 
 use function array_filter;
+use function array_keys;
 use function array_replace_recursive;
 use function array_values;
 use function json_encode;
@@ -363,6 +365,103 @@ final class JobActivitiesTest extends CrmTestCase
         $page               = $this->client->request('GET', '/crm/contacts/' . $ada);
         self::assertStringContainsString('Secret subject', $page->text());
         self::assertSame(200, $this->httpStatus('GET', '/crm/activities/' . $private . '/edit'));
+    }
+
+    public function testJobWritesAsAPersonAreRefusedWithoutAnExplicitActorChecker(): void
+    {
+        $this->bootWithoutTestPorts([]);
+        $ada = $this->contact();
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $bob = ActivityActor::person(new ActorRef('bob'));
+        $this->expectThrows(AccessDeniedException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi')));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'), 'fail-closed: the session checker has no explicit-actor check');
+        $this->jobs()->logAs($this->tenant(), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $ada, $this->email('Hi'));
+        self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'), 'a system actor is not checked');
+    }
+
+    public function testSecurityActorAccessCheckerDecidesJobWritesAsAPerson(): void
+    {
+        $this->bootWithoutTestPorts(['actor_access_checker' => 'test.ports']);
+        $this->assertTheExplicitActorCheckIsAsked();
+    }
+
+    public function testAnAreaCheckerWithTheExplicitActorCheckDecidesJobWritesToo(): void
+    {
+        $this->bootWithoutTestPorts(['access_checker' => 'test.job_areas']);
+        $this->assertTheExplicitActorCheckIsAsked();
+    }
+
+    public function testOneMessageOnTwoContactsOfACompanyShowsOnceOnTheCompany(): void
+    {
+        $this->boot();
+        $this->admin();
+        $ada    = $this->contact();
+        $bea    = $this->contact('Bea', 'Other');
+        $cara   = $this->contact('Cara', 'Third');
+        $acme   = $this->company('Acme');
+        $globex = $this->company('Globex');
+        $this->records()->affiliate($ada, $acme, null, true);
+        $this->records()->affiliate($bea, $acme, null, true);
+        $this->records()->affiliate($cara, $acme, null, true);
+        $this->records()->affiliate($bea, $globex, null, false);
+        $this->ctx()->grant('acme', 'bob', 'view', 'edit');
+        $linker = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key    = new ActivitySourceKey('mbx:co:1');
+        $first  = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Offer'), $key);
+        $second = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Offer'), $key);
+        self::assertNotSame($first, $second, 'both contact activities stay');
+        self::assertCount(1, $this->views(SubjectType::Contact, $ada));
+        self::assertCount(1, $this->views(SubjectType::Contact, $bea));
+        self::assertSame([$first], array_keys($this->views(SubjectType::Company, $acme)), 'the company shows the message once');
+        self::assertSame([$second], array_keys($this->views(SubjectType::Company, $globex)), 'a company the first contact is not in still gets it');
+        self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]));
+
+        // Another key: its own row; another author or visibility under the same key: its own row too.
+        $other   = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Invoice'), new ActivitySourceKey('mbx:co:2'));
+        $private = $this->jobs()->logAs($this->tenant(), ActivityActor::person(new ActorRef('bob')), SubjectType::Contact, $cara, $this->email('Offer', ActivityVisibility::OwnerOnly), $key);
+        $views   = $this->views(SubjectType::Company, $acme);
+        self::assertCount(3, $views);
+        self::assertArrayHasKey($other, $views);
+        self::assertArrayHasKey($private, $views);
+
+        // An activity logged on the company itself under the key: a contact's fan-out adds no second row.
+        $own = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Company, $acme, $this->email('Order'), new ActivitySourceKey('mbx:co:3'));
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Order'), new ActivitySourceKey('mbx:co:3'));
+        self::assertCount(4, $this->views(SubjectType::Company, $acme));
+        self::assertArrayHasKey($own, $this->views(SubjectType::Company, $acme));
+
+        // Without a key nothing is deduplicated (the pages and keyless jobs fan out as before).
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Call me'));
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Call me'));
+        self::assertCount(6, $this->views(SubjectType::Company, $acme));
+
+        self::assertSame(3, $this->jobs()->removeBySource($this->tenant(), ActivitySourceMatch::keys([$key])));
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement WHERE source_key = 'mbx:co:1'"));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id IN (?, ?, ?)', [$first, $second, $private]));
+        self::assertArrayNotHasKey($first, $this->views(SubjectType::Company, $acme));
+        self::assertArrayNotHasKey($second, $this->views(SubjectType::Company, $globex));
+    }
+
+    private function assertTheExplicitActorCheckIsAsked(): void
+    {
+        $ada = $this->contact();
+        $bob = ActivityActor::person(new ActorRef('bob'));
+        $this->ctx()->grant('acme', 'bob', 'view');
+        $this->expectThrows(AccessDeniedException::class, fn (): string => $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi')));
+        $this->ctx()->grant('acme', 'bob', 'edit');
+        $id = $this->jobs()->logAs($this->tenant(), $bob, SubjectType::Contact, $ada, $this->email('Hi'));
+        self::assertSame('bob', $this->text('SELECT author_id FROM nowo_crm_engagement WHERE id = ?', [$id]));
+    }
+
+    /**
+     * The bundle's own session checker as the application access checker (no test port): anonymous demo sessions with
+     * every area open, so records can be created; `$security` adds keys of `security`.
+     *
+     * @param array<string, string> $security
+     */
+    private function bootWithoutTestPorts(array $security): void
+    {
+        $this->boot(['access_checker' => null, 'security' => $security + ['allow_unauthenticated' => true, 'access_checker' => AllowAllCrmKitAccessChecker::class]]);
     }
 
     private function tenant(): TenantRef

@@ -85,6 +85,26 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function bySourceShownOn(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
+            ->innerJoin(EngagementSubject::class, 's', 'WITH', 's.engagementId = e.id AND s.tenantId = :tenant')
+            ->where('e.tenantId = :tenant')->andWhere('s.subjectType = :type')->andWhere('s.subjectId = :subject')->andWhere('e.sourceKey = :source')
+            ->setParameter('tenant', $tenant->value)->setParameter('type', $type->value)->setParameter('subject', $subjectId)->setParameter('source', $sourceKey)
+            ->orderBy('e.id', 'ASC')->getQuery()->getResult();
+        $out = [];
+        foreach ($this->exact($rows, Engagement::class, $tenant) as $row) {
+            if ($row->getSourceKey() === $sourceKey) {
+                $out[] = $row;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit, ?string $author = null): array
     {
         $qb = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')

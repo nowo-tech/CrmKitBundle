@@ -43,6 +43,7 @@ nowo_crm_kit:
     security:                      # REQ-UI-002 (0.2.0)
         access_roles: [ROLE_ADMIN]     # open the CRM (lists, 360° pages, search)
         access_checker: null           # service id of CrmKitAccessCheckerInterface; null = ConfigurableCrmKitAccessChecker
+        actor_access_checker: null     # (0.15.1) service id of CrmActorAccessCheckerInterface for job writes as a person
         allow_unauthenticated: false   # DEV/DEMO only
         manage_roles: [ROLE_ADMIN]     # create, edit, trash / restore, import
         settings_roles: [ROLE_ADMIN]   # tags, fields, settings, purge; every record with resource_scoping
@@ -197,6 +198,7 @@ the bundle's checkers.
 | `security.amounts_roles` | `[ROLE_ADMIN]` | Deal amounts, quote and invoice totals, revenue figures, from phase B on (`canViewAmounts`) |
 | `security.campaigns_roles` | `[ROLE_ADMIN]` | Sending informative circulars, from phase E2 on (`canSendCampaigns`) |
 | `security.access_checker` | `null` | Service id of your `CrmKitAccessCheckerInterface` (or `TenantAwareCrmKitAccessCheckerInterface`); null = `ConfigurableCrmKitAccessChecker` on the lists above |
+| `security.actor_access_checker` | `null` | **(0.15.1)** Service id of your `CrmActorAccessCheckerInterface`: the explicit-actor check (`isGrantedTo()`) of job writes as a person (`EngagementJobLoggerInterface::logAs()` with `ActivityActor::person()`); the container build fails when the service does not implement it. null = the `security.access_checker` service when it implements `CrmActorAccessCheckerInterface`, else the application access checker; when none implements it, every job write as a person is refused (deny by default). See [USAGE.md](USAGE.md#activities-written-by-jobs-0150) |
 | `security.allow_unauthenticated` | `false` | **DEV/DEMO only, refused in `prod`**: the pages without SecurityBundle or without signing in; the actor is then the shared id `anonymous` (a real user with that identifier would be the same actor), resource scoping is off and, without SecurityBundle, every area is open |
 | `security.resource_scoping` | `false` | `true`: lists and their totals, search, duplicates, CSV exports, a page's related records and record pages show only ownerless records, the person's own and the owners `nowo_crm_kit.record_visibility` listeners add (applied in SQL); whoever may manage the settings sees everything; `nowo_crm_kit.record_access_check` listeners decide each record |
 
@@ -216,6 +218,7 @@ nowo_crm_kit:
         export_roles: [ROLE_ADMIN]
         erase_roles: [ROLE_ADMIN]
         # access_checker: App\Crm\CrmAreaAccessChecker
+        # actor_access_checker: App\Crm\CrmJobAccessChecker   # 0.15.1: job writes as a person
 ```
 
 Lock the path in the host's firewall too (the routes live under the import prefix and `ui.path`):

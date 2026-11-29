@@ -1229,9 +1229,12 @@ $jobs->updateVisibility(new TenantRef($tenantId), $mailbox, ActivityVisibility::
 $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new ActivitySourceKey($key)]), $linker, author: new ActorRef($ownerId));
 ```
 
-- **Person actor**: needs `edit` on the record, asked through `CrmActorAccessCheckerInterface::isGrantedTo($actor, …)`
-  of the configured access checker (implement it next to `isGranted()`; without it every job write as a person is
-  refused with `AccessDeniedException`). The activity's author is the person; with `via` the timeline reads "… via
+- **Person actor**: needs `edit` on the record, asked through `CrmActorAccessCheckerInterface::isGrantedTo($actor, …)`.
+  **(0.15.1)** The checker asked is, in this order: the service of `security.actor_access_checker`; the
+  `security.access_checker` service when it implements `CrmActorAccessCheckerInterface`; the application access
+  checker (`CrmAccessCheckerInterface`, for example a decorator of `nowo_crm_kit.default.access_checker`) when it
+  implements it. When none does, every job write as a person is refused with `AccessDeniedException` (deny by
+  default). The activity's author is the person; with `via` the timeline reads "… via
   Mail linker" and the audit origin is `job` / `mail_linker` / `Mail linker`.
 - **System actor**: no permission check (like the batch lookups); stored as `system:<key>` with its label, shown as
   "Mail linker (automatic)" and never as a person or a link. Such an activity is someone else's for everybody: changing
@@ -1240,6 +1243,11 @@ $jobs->removeBySource(new TenantRef($tenantId), ActivitySourceMatch::keys([new A
   Calls and e-mails only (`kind` error for a meeting).
 - **Idempotency**: with a source key, the same key on the same primary record returns the activity already logged
   (nothing written, its visibility kept). One message may land on several records with the same key.
+- **Company fan-out (0.15.1)**: a contact's activity also shows on the contact's companies. Log one message once per
+  matching contact with the same source key: a company where an activity with the same key, author and visibility
+  already shows (as its primary record or fanned out from another contact) gets no second row, so the company feed
+  shows the message once while each contact keeps its own activity. Another author or visibility keeps its own row
+  (each viewer sees what they saw before); `removeBySource()` removes every row of the key.
 - **Source keys**: 1–128 characters of `[A-Za-z0-9._:-]`. Recommended: `<namespace>:<source hash, 16–32 hex>:<item
   hash, 64 hex>` (SHA-256), so one source (a mailbox) is addressed by its `<namespace>:<source hash>:` prefix.
 - **Idempotency race**: should two writers store the same key on the same record at once (the record lock normally

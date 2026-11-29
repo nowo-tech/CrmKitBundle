@@ -306,7 +306,11 @@ final readonly class EngagementService implements EngagementServiceInterface, En
             $engagement->changeVisibility($visibility);
             $store = $support->store;
             $store->add($engagement); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            foreach ($this->subjects($context, $record) as [$subjectType, $subject, $primary]) {
+            $subjects = $this->subjects($context, $record);
+            if ($sourceKey instanceof ActivitySourceKey) {
+                $subjects = $this->withoutSourceTwins($context, $subjects, $sourceKey->value, $visibility);
+            }
+            foreach ($subjects as [$subjectType, $subject, $primary]) {
                 $store->add(new EngagementSubject($support->id(), $context->tenant->value, $id, $subjectType, $subject, $primary)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }
             $this->addAttendees($context, $id, $attendees);
@@ -412,6 +416,57 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         }
 
         return $out;
+    }
+
+    /**
+     * The fan-out of a job write under a source key without the companies it already shows on (0.15.1): a company is
+     * dropped when an activity with the same source key, the same author and the same visibility shows on it (primary
+     * or fanned out from another contact), so one message logged on two contacts of one company shows once there;
+     * both contact activities stay. Another author or visibility keeps its own row (what each viewer may see never
+     * changes). The companies are locked first (`FOR UPDATE`, by id) so two writes for two contacts of one company
+     * check and write one after the other (REQ-RUNTIME-003).
+     *
+     * @param list<array{SubjectType, string, bool}> $subjects
+     *
+     * @return list<array{SubjectType, string, bool}>
+     */
+    private function withoutSourceTwins(CrmContext $context, array $subjects, string $sourceKey, ActivityVisibility $visibility): array
+    {
+        $companies = [];
+        foreach ($subjects as [$type, $id, $primary]) {
+            if (!$primary && $type === SubjectType::Company) {
+                $companies[] = $id;
+            }
+        }
+        if ($companies === []) {
+            return $subjects;
+        }
+        $this->support->store->lockRecords(SubjectType::Company, $context->tenant, $companies); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        $author = $context->actor->value;
+        $out    = [];
+        foreach ($subjects as $subject) {
+            [$type, $id, $primary] = $subject;
+            if (!$primary && $type === SubjectType::Company && $this->shownAlready($context, $id, $sourceKey, $author, $visibility)) {
+                continue;
+            }
+            $out[] = $subject;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Whether an activity with this source key, author and visibility already shows on the company.
+     */
+    private function shownAlready(CrmContext $context, string $companyId, string $sourceKey, string $author, ActivityVisibility $visibility): bool
+    {
+        foreach ($this->engagements->bySourceShownOn($context->tenant, SubjectType::Company, $companyId, $sourceKey) as $twin) {
+            if ($twin->getAuthorId() === $author && $twin->getVisibility() === $visibility) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

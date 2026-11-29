@@ -76,6 +76,7 @@ final class TestServices
         $s->set('test.areas', TestAreas::class)->args([service('test.context')])->public()
             ->tag('kernel.event_listener', ['event' => 'nowo_crm_kit.record_access_check', 'method' => 'onRecord'])
             ->tag('kernel.event_listener', ['event' => 'nowo_crm_kit.record_visibility', 'method' => 'onVisibility']);
+        $s->set('test.job_areas', TestJobAreas::class)->args([service('test.context')])->public();
         $s->set('test.task_port', TestTaskPort::class)->public();
         $s->set('test.activities', TestActivitySources::class)->public();
         $s->set('test.queries', QueryLog::class)->public();

@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.15.1](#to-0151)
 - [To 0.15.0](#to-0150)
   - [Product catalogue and line items (0.14.0, opt-in)](#product-catalogue-and-line-items-0140-opt-in)
 - [To 0.13.0](#to-0130)
@@ -31,6 +32,25 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.15.1
+
+From **0.15.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+No BC break, no schema change.
+
+- **Job writes as a person**: if you decorated `nowo_crm_kit.default.access_checker` only to add
+  `CrmActorAccessCheckerInterface::isGrantedTo()`, you may instead set `security.actor_access_checker` to your service
+  id (or let your `security.access_checker` service implement `CrmActorAccessCheckerInterface`). The decoration keeps
+  working. A service set in `security.actor_access_checker` that does not implement the interface now fails the
+  container build.
+- **Company fan-out of job writes**: `logAs()` with a source key adds no second row on a company where an activity
+  with the same key, author and visibility already shows. Rows written by 0.15.0 stay as they are; a host that wants
+  to collapse them removes the affected keys with `removeBySource()` and logs them again.
 
 ## To 0.15.0
 

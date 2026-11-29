@@ -410,7 +410,9 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   API for console commands and queue consumers, never wired to request data. No route or API / MCP operation exposes
   it.
 - **Person actors are checked** with `edit` on the record through `CrmActorAccessCheckerInterface::isGrantedTo()` (deny
-  by default: a checker without it refuses every job write as a person). **System actors** (`system:<key>`) skip the
+  by default: a checker without it refuses every job write as a person). **(0.15.1)** The checker is
+  `security.actor_access_checker` (a service that does not implement the interface fails the container build), else
+  a `security.access_checker` service implementing it, else the application access checker. **System actors** (`system:<key>`) skip the
   permission check but never the tenant: the feature gate is asked, every query names the tenant, every row is
   re-checked with `===`. `system:` ids are reserved: a session, owner, attendee or API principal with such an id is
   refused, so a person can never pose as a system actor or the other way round.

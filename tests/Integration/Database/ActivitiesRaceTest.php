@@ -28,6 +28,7 @@ use Nowo\CrmKitBundle\Tests\Integration\Kernel\Host;
 use Nowo\CrmKitBundle\Tests\Integration\Kernel\TestKernel;
 use Nowo\TransactionDoctrine\WriteUnit\ConcurrencyConflict;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Throwable;
 
 use function array_replace_recursive;
 
@@ -130,6 +131,44 @@ final class ActivitiesRaceTest extends CrmTestCase
         self::assertSame([], $this->ctx()->onPersist, 'the other job ran inside our unit');
         self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE source_key = ?', [$key->value]), 'both contact activities stay');
         self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]), 'the company shows the message once');
+    }
+
+    public function testAHandOffLocksOnlyItsCompanyAndKeys(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        $tenant = new TenantRef('acme');
+        $linker = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $jobs   = $this->service(EngagementJobLoggerInterface::class);
+        $ada    = $this->contact();
+        $bea    = $this->contact('Bea', 'Other');
+        $zed    = $this->contact('Zed', 'Elsewhere');
+        $acme   = $this->company('Acme');
+        $globex = $this->company('Globex');
+        $this->records()->affiliate($ada, $acme, null, true);
+        $this->records()->affiliate($bea, $acme, null, true);
+        $this->records()->affiliate($zed, $globex, null, true);
+        $key    = new ActivitySourceKey('mbx:scope:1');
+        $holder = $jobs->logAs($tenant, $linker, SubjectType::Contact, $ada, self::emailInput(), $key);
+        $twin   = $jobs->logAs($tenant, $linker, SubjectType::Contact, $bea, self::emailInput(), $key);
+        $jobs->logAs($tenant, $linker, SubjectType::Contact, $zed, self::emailInput(), new ActivitySourceKey('mbx:other:0'));
+        $other  = $this->second();
+        $failed = null;
+        // Audit ZET-v-M1: while the hand-off holds its locks (at the new company row), a job write for another key on a
+        // contact of another company of the tenant commits from the second connection without waiting.
+        $this->ctx()->onPersist['EngagementSubject'] = static function () use ($other, $tenant, $linker, $zed, &$failed): void {
+            try {
+                self::svc($other, EngagementJobLoggerInterface::class)->logAs($tenant, $linker, SubjectType::Contact, $zed, self::emailInput(), new ActivitySourceKey('mbx:other:1'));
+            } catch (Throwable $e) {
+                $failed = $e::class . ': ' . $e->getMessage();
+            }
+        };
+        $this->engagements()->delete($holder);
+        self::assertSame([], $this->ctx()->onPersist, 'the hand-off ran');
+        self::assertNull($failed, 'a write of another key and company never waits on a hand-off');
+        self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE subject_id = ?', [$zed]));
+        self::assertSame($twin, $this->text("SELECT engagement_id FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]));
     }
 
     private function call(string $title): EngagementInput

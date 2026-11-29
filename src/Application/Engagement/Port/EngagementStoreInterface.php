@@ -26,9 +26,11 @@ interface EngagementStoreInterface
     public function engagement(TenantRef $tenant, string $id): ?Engagement;
 
     /**
-     * The activity a job logged on a primary record under an idempotency key (0.15.0), or null.
+     * The activity a job logged on a primary record under an idempotency key (0.15.0), or null; `$lock` reads it for
+     * update through the unique key `crm_engagement_source` (0.16.1, audit ZET-v-M1: exact equality, so only that
+     * key is locked).
      */
-    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement;
+    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey, bool $lock = false): ?Engagement;
 
     /**
      * The activities with this source key (exact) that show on a record through their subject rows, primary or fanned
@@ -74,14 +76,6 @@ interface EngagementStoreInterface
      * @return list<Engagement>
      */
     public function ofPrimary(TenantRef $tenant, SubjectType $type, string $id): array;
-
-    /**
-     * The activities of the tenant with this source key (exact), by id, locked for update (inside a write unit; 0.16.1,
-     * audit ZET-L1): the twins a company fan-out can move to.
-     *
-     * @return list<Engagement>
-     */
-    public function bySourceKey(TenantRef $tenant, string $sourceKey): array;
 
     /**
      * The subject rows of activities, by activity id; `$lock` reads them for update (the latest committed rows).

@@ -169,11 +169,12 @@ interface CrmStoreInterface
     public function search(SubjectType $type, TenantRef $tenant, string $text, int $limit, ?string $companyId = null, ?array $visibleOwners = null): array;
 
     /**
-     * Affiliations of a contact or of a company.
+     * Affiliations of a contact or of a company; `$lock` reads them for update (0.16.1, audit ZET-v-I1: the latest
+     * committed rows, on the affiliation index of that side only).
      *
      * @return list<Affiliation>
      */
-    public function affiliations(TenantRef $tenant, SubjectType $side, string $id): array;
+    public function affiliations(TenantRef $tenant, SubjectType $side, string $id, bool $lock = false): array;
 
     /** One affiliation. */
     public function affiliation(TenantRef $tenant, string $id): ?Affiliation;

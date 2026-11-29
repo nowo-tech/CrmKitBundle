@@ -15,6 +15,10 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function array_keys;
 use function array_map;
+use function sort;
+use function strcmp;
+
+use const SORT_STRING;
 
 /**
  * Keeps a deduplicated company fan-out on the company (0.16.1, audit ZET-L1). A job write under a source key shows on
@@ -26,7 +30,7 @@ use function array_map;
  *
  * Inside the caller's unit, after the primary record's lock: the companies are locked `FOR UPDATE` (contacts before
  * companies), then the subject rows and the twins are read with locking reads (the latest committed rows on MySQL /
- * MariaDB at REPEATABLE READ too). Activities without a source key are never touched. Stateless.
+ * MariaDB at REPEATABLE READ too), the twins from the company's affiliations, never by a tenant-wide scan. Activities without a source key are never touched. Stateless.
  *
  * @internal
  */
@@ -49,39 +53,17 @@ final readonly class CompanySourceTwins
      */
     public function before(TenantRef $tenant, array $rows): array
     {
-        $keyed = [];
-        foreach ($rows as $row) {
-            if ($row->getSourceKey() !== null && $row->getAuthorId() !== null) {
-                $keyed[$row->getId()] = $row;
-            }
-        }
+        $keyed = $this->keyed($rows);
         if ($keyed === []) {
             return [];
         }
-        $ids       = array_map('strval', array_keys($keyed));
-        $companies = [];
-        foreach ($keyed as $row) {
-            if ($row->getSubjectType() === SubjectType::Company) {
-                $companies[$row->getSubjectId()] = true;
-            } elseif ($row->getSubjectType() === SubjectType::Contact) {
-                foreach ($this->crm->affiliations($tenant, SubjectType::Contact, $row->getSubjectId()) as $affiliation) {
-                    $companies[$affiliation->getCompanyId()] = true;
-                }
-            }
-        }
-        foreach ($this->engagements->subjectsOf($tenant, $ids) as $list) {
-            foreach ($list as $subject) {
-                if ($subject->getSubjectType() === SubjectType::Company) {
-                    $companies[$subject->getSubjectId()] = true;
-                }
-            }
-        }
-        if ($companies === []) {
+        $ids    = array_map('strval', array_keys($keyed));
+        $locked = $this->lockCompanies($tenant, $keyed);
+        if ($locked === []) {
             return [];
         }
-        $locked = $this->crm->lockRecords(SubjectType::Company, $tenant, array_map('strval', array_keys($companies))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-        $shown  = $this->engagements->subjectsOf($tenant, $ids, lock: true);
-        $plan   = [];
+        $shown = $this->engagements->subjectsOf($tenant, $ids, lock: true);
+        $plan  = [];
         foreach ($keyed as $id => $row) {
             $on = [];
             foreach ($shown[(string) $id] ?? [] as $subject) {
@@ -161,24 +143,90 @@ final readonly class CompanySourceTwins
     }
 
     /**
-     * The first surviving twin (by id) logged on a contact of the company: same key, author and visibility.
+     * The first surviving twin (by id) logged on a contact of the company: same key, author and visibility. Audit
+     * ZET-v-M1 / ZET-v-I1: found from the company's side, never by a tenant-wide key scan (`crm_engagement` has no
+     * `(tenant_id, source_key)` index before a later minor). The company's affiliations are read for update (the
+     * `crm_affiliation_company` range of this company), then each contact's activity under the key is read for update
+     * through the unique key `crm_engagement_source` with exact equality, in contact-id order: only those keys are
+     * locked, so writes of other keys and other companies of the tenant never wait on a hand-off.
      *
      * @param array<string, mixed> $skip
      */
     private function twin(TenantRef $tenant, string $key, string $author, ActivityVisibility $visibility, string $company, string $leaving, array $skip): ?Engagement
     {
-        foreach ($this->engagements->bySourceKey($tenant, $key) as $candidate) {
-            if ($candidate->getId() === $leaving || isset($skip[$candidate->getId()]) || $candidate->getSubjectType() !== SubjectType::Contact
+        $contacts = [];
+        foreach ($this->crm->affiliations($tenant, SubjectType::Company, $company, lock: true) as $affiliation) {
+            if ($affiliation->getCompanyId() === $company) {
+                $contacts[$affiliation->getContactId()] = true;
+            }
+        }
+        $contacts = array_map('strval', array_keys($contacts));
+        sort($contacts, SORT_STRING);
+        $best = null;
+        foreach ($contacts as $contact) {
+            $candidate = $this->engagements->bySource($tenant, SubjectType::Contact, $contact, $key, lock: true);
+            if (!$candidate instanceof Engagement || $candidate->getId() === $leaving || isset($skip[$candidate->getId()])
                 || $candidate->getAuthorId() !== $author || $candidate->getVisibility() !== $visibility) {
                 continue;
             }
-            foreach ($this->crm->affiliations($tenant, SubjectType::Contact, $candidate->getSubjectId()) as $affiliation) {
-                if ($affiliation->getCompanyId() === $company) {
-                    return $candidate;
-                }
+            if (!$best instanceof Engagement || strcmp($candidate->getId(), $best->getId()) < 0) {
+                $best = $candidate;
             }
         }
 
-        return null;
+        return $best;
+    }
+
+    /**
+     * The activities with a source key and an author, by id.
+     *
+     * @param list<Engagement> $rows
+     *
+     * @return array<string, Engagement>
+     */
+    private function keyed(array $rows): array
+    {
+        $keyed = [];
+        foreach ($rows as $row) {
+            if ($row->getSourceKey() !== null && $row->getAuthorId() !== null) {
+                $keyed[$row->getId()] = $row;
+            }
+        }
+
+        return $keyed;
+    }
+
+    /**
+     * Locks (`FOR UPDATE`, one statement, id order) the companies keyed activities show on or may show on: their
+     * company rows, a company-primary activity's company, a contact's companies. The locked companies, by id.
+     *
+     * @param array<string, Engagement> $keyed
+     *
+     * @return array<string, mixed>
+     */
+    private function lockCompanies(TenantRef $tenant, array $keyed): array
+    {
+        $companies = [];
+        foreach ($keyed as $row) {
+            if ($row->getSubjectType() === SubjectType::Company) {
+                $companies[$row->getSubjectId()] = true;
+            } elseif ($row->getSubjectType() === SubjectType::Contact) {
+                foreach ($this->crm->affiliations($tenant, SubjectType::Contact, $row->getSubjectId()) as $affiliation) {
+                    $companies[$affiliation->getCompanyId()] = true;
+                }
+            }
+        }
+        foreach ($this->engagements->subjectsOf($tenant, array_map('strval', array_keys($keyed))) as $list) {
+            foreach ($list as $subject) {
+                if ($subject->getSubjectType() === SubjectType::Company) {
+                    $companies[$subject->getSubjectId()] = true;
+                }
+            }
+        }
+        if ($companies === []) {
+            return [];
+        }
+
+        return $this->crm->lockRecords(SubjectType::Company, $tenant, array_map('strval', array_keys($companies))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
     }
 }

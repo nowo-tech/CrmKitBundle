@@ -20,6 +20,7 @@
   - [Area tab icons](#area-tab-icons)
 - [Activities (0.11.0)](#activities-0110)
 - [E-mail templates (0.13.0)](#e-mail-templates-0130)
+- [Quotes (0.16.0)](#quotes-0160)
 - [Later phases](#later-phases)
 - [Per-tenant settings](#per-tenant-settings)
 - [Container parameters](#container-parameters)
@@ -708,11 +709,76 @@ Permissions: products are written with `manage` and `amounts_view`; line items w
 `amounts_view`; the funnel option with `manage`; prices, nets, totals and the recurring revenue are shown only with
 `amounts_view` (a Beacon host maps `crm.manage` and `crm.amounts.view`).
 
+## Quotes (0.16.0)
+
+`quotes.enabled: true` (Beacon spec 254, C-2; needs `catalog.enabled: true`) maps six tables (mapping group
+`NowoCrmKitBundleQuotes`; see UPGRADING "To 0.16.0"), registers the quote services, the API operations (with
+`api.enabled`), with `ui.enabled` the deal page's Quotes section and the quote pages, and the public answer routes
+(loader `nowo_crm_kit_public`, which the host imports outside its CRM access control). With it off nothing of it exists.
+
+```yaml
+nowo_crm_kit:
+    pipeline:
+        enabled: true
+    catalog:
+        enabled: true
+    quotes:
+        enabled: true
+        validity_days: 30
+        default_terms: null
+        number_format: 'Q{NUM:6}' # the default series; a settings provider gives a catalogue per organisation
+        settings_provider: null   # service id of a CrmQuoteSettingsProviderInterface (series, evidence retention)
+        link_ttl_days: 30
+        link_rate_limit: 30
+        link_rate_limiter: null   # service id of a Symfony RateLimiterFactoryInterface (shared pool)
+        public_csp: true
+        answer_csrf_token_id: submit
+        answer_evidence_retention_days: 1825
+        lost_reason: price
+        public_path: /quote
+        public_base_url: null     # origin of the e-mailed links, e.g. https://crm.example.com
+        document_renderer: null   # service id; null = ReportKit's closed PDF runner when installed
+        brand_provider: null      # service id; null = ReportKit's brand resolver when installed, else neutral
+        mail_sender: null         # service id; null = MailKit's sender on Symfony Mailer when installed
+        signature_provider: null  # service id; null = the kit's own answer link
+    security:
+        quotes_send_roles: [ROLE_ADMIN]
+    knowledge:
+        article_suggester: null   # service id of a CrmArticleSuggesterInterface (block D's ticket replies)
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `quotes.enabled` | `false` | Quotes from deals, numbering, the PDF, the customer's answer link |
+| `quotes.validity_days` | `30` | Default validity of a new quote (1–365 days) |
+| `quotes.default_terms` | `null` | Terms of a new quote (≤ 5000 characters) |
+| `quotes.number_format` | `Q{NUM:6}` | Format of the default series: `{YYYY}`, `{YY}`, `{MM}`, one `{NUM}` / `{NUM:n}` (n 1–10), literals `A-Z a-z 0-9 / . _ -`, at most 60 characters rendered |
+| `quotes.settings_provider` | `null` | Host `CrmQuoteSettingsProviderInterface`: series catalogue (each with its own counter) and evidence retention per organisation |
+| `quotes.link_rate_limiter` | `null` | Host Symfony rate limiter of the public page (else the kit's window of `link_rate_limit`) |
+| `quotes.public_csp` | `true` | Send the kit's strict CSP on the public page; `false`: the host's only |
+| `quotes.answer_csrf_token_id` | `submit` | CSRF token id of the public forms; list it in `framework.csrf_protection.stateless_token_ids` |
+| `quotes.answer_evidence_retention_days` | `1825` | Days after which the purge redacts an answer's name, e-mail, IP and user agent; `null` = keep |
+| `quotes.link_ttl_days` | `30` | A link stops at the end of the validity date, at most this many days after the send (1–180) |
+| `quotes.link_rate_limit` | `30` | Requests of the public page per client IP and 15 minutes (1–1000) |
+| `quotes.lost_reason` | `price` | Lost reason (a `pipeline.lost_reasons` key) of a deal whose quote is rejected; null = the first configured |
+| `quotes.public_path` | `/quote` | Path of the public answer page |
+| `quotes.public_base_url` | `null` | Origin of the e-mailed answer links, scheme and host only, no path (`https://crm.example.com`; the route's path, `quotes.public_path`, is added); null = the router's context (`trusted_hosts`, `router.default_uri` for console / Messenger) |
+| `quotes.document_renderer` | `null` | Host `CrmDocumentRendererInterface` |
+| `quotes.brand_provider` | `null` | Host `CrmBrandProviderInterface` (a brand per organisation; the logo as a `data:` URI) |
+| `quotes.mail_sender` | `null` | Host `CrmMailSenderInterface` |
+| `quotes.signature_provider` | `null` | Host `CrmSignatureProviderInterface` |
+| `security.quotes_send_roles` | `[ROLE_ADMIN]` | Who may send quotes (`[]` = any authenticated user) |
+| `knowledge.article_suggester` | `null` | Host `CrmArticleSuggesterInterface`; null = no suggestion |
+
+Without a document renderer or a mail sender, quotes can be made and edited but not sent (the send action is hidden,
+`quote.send` answers `CRM_012`). Permissions: writes need `edit` on the deal and `amounts_view`; sending also
+`quotes_send` (a Beacon host maps `crm.quotes.send`).
+
 ## Later phases
 
-`pipeline`, `quotes`, `invoices`, `campaigns`, `portal` and `reports` exist so a configuration can be written now.
-`enabled: true` fails the container build with a message naming the release that brings the phase (funnels 0.3.0,
-quotes 0.5.0, invoices 0.6.0, portal 0.7.0, circulars 0.10.0, reports later). See [ROADMAP.md](ROADMAP.md).
+`invoices`, `campaigns`, `portal` and `reports` exist so a configuration can be written now. `enabled: true` fails the
+container build with a message naming the release that brings the phase (invoices: phase D after 0.16.0; the others as
+listed in the roadmap). `quotes` holds the quote settings since 0.16.0. See [ROADMAP.md](ROADMAP.md).
 
 ## Per-tenant settings
 

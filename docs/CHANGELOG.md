@@ -35,6 +35,79 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Planned as **0.16.0**: Beacon spec 254 block C part 2 (quotes, FR-032 – FR-034; owner answer 2, Q-254-10, Q-254-12)
+and the article suggester port of block H (FR-081). Opt-in (`quotes.enabled`, needs `catalog.enabled`): six new tables
+(UPGRADING "To 0.16.0"); no change with it off.
+
+### Added
+
+- **Quotes from deals** (`QuoteService`, `QuoteReader`): a draft copies the deal's line items as they are (C-1
+  snapshot) with the net, tax (half up, per line) and gross of every line, the totals, the currency, a validity date
+  (default today + `quotes.validity_days`) and terms (`quotes.default_terms`); a draft is edited (version checked),
+  refreshed from the deal's lines and deleted; at most 100 per deal; totals never pass `MinorMoney::MAX`.
+- **Statuses** `draft` → `sent` → `accepted` / `rejected` / `expired`, and `superseded`; a sent revision never changes:
+  *Revise* makes a new draft revision with the same number, and sending it supersedes the older one.
+- **Numbering by series** (`crm_sequence`, the key of the numbering design QN-1..10; owner decisions D-20261129-19):
+  each organisation has a catalogue of series (`CrmQuoteSettingsProviderInterface::seriesFor()` / `defaultSeriesKey()`,
+  `QuoteSeries`; default one series on `quotes.number_format`, `Q{NUM:6}`), each with its own counter; formats with
+  `{YYYY}`, `{YY}`, `{MM}`, `{NUM:n}` checked by the public `CrmQuoteNumberFormatValidator`; the counter's scope is the
+  series and the rendering (yearly / monthly resets, a new format starts a new scope); the number is drawn under the
+  row's lock at the first send; gapless within a scope (a numbered draft is never deleted); a number another scope gave
+  already is refused (`crm_quote_number_taken`, 409 `CRM_013`). The quote keeps its series key and a label snapshot; a
+  series picker shows when there are several.
+- **Send** (`quotes_send` + `edit` on the deal + `amounts_view`): the PDF is rendered through
+  `CrmDocumentRendererInterface` (ReportKit's closed runner when installed; `quotes.document_renderer`), with the
+  organisation brand of `CrmBrandProviderInterface` (ReportKit's brand resolver, else neutral; `quotes.brand_provider`),
+  stored once with its SHA-256 (`crm_quote_document`) and mailed through `CrmMailSenderInterface` (MailKit's sender,
+  or `quotes.mail_sender`) with a signed, expiring, single-use link (`CrmSignatureProviderInterface`, the kit's own by
+  default). A failed mail leaves the quote sent; *Send again* makes a new link and retires the older one.
+- **Public answer page** (route loader `nowo_crm_kit_public`, `GET|POST /quote/{token}`, `GET /quote/{token}/pdf`): no
+  sign-in, no session (`_stateless` routes, a stateless CSRF token id `quotes.answer_csrf_token_id`), the quote with
+  its lines and the PDF sent, in the locale it was sent in, with the organisation's brand; accept (name typed and an explicit tick) or reject
+  (optional reason). One 404 for every refusal, a rate limit per client (`quotes.link_rate_limit` per 15 minutes, 429
+  with `Retry-After`; or a host rate limiter, `quotes.link_rate_limiter`), `no-store`, `no-referrer`, `noindex`, a strict
+  CSP (`quotes.public_csp: false` leaves it to the host).
+- **Immutable answer** (`crm_quote_answer`): decision, name typed, the e-mail the link went to, time, full IP, user
+  agent (512), the PDF's SHA-256, the reason; shown only to those who may edit the deal. Accepted ⇒ the deal moves to
+  its funnel's won stage and its other open quotes are superseded; rejected ⇒ lost (`quotes.lost_reason`, the reason
+  as lost note) when no other sent quote of the deal is open. The personal fields are redacted after
+  `quotes.answer_evidence_retention_days` (default five years; per organisation through the settings provider) by the
+  purge, or on request (`QuoteService::redactAnswer()`); decision, time, PDF hash, reason and PDF stay.
+- **Pages**: the deal page's Quotes section, the quote page (lines, totals, terms, evidence), new / edit / send
+  dialogs (UiKit remote dialogs, FormKit forms), refresh, revise, delete, the PDF; seven locales.
+- **API / MCP** (`since` 0.16.0): `quotes.list`, `quote.get|create|update|revise|send|delete` under `/crm/v1`
+  (`/deals/{id}/quotes`, `/quotes/{id}`, `/quotes/{id}/revisions`, `/quotes/{id}/send`); codes `CRM_011` (locked) and
+  `CRM_012` (sending unavailable).
+- **Permission** `quotes_send` (`security.quotes_send_roles`; optional `CrmKitQuoteAccessCheckerInterface`).
+- **Expiry sweep**: `nowo:crm-kit:purge` writes `expired` on sent quotes past their date and forgets the link windows.
+- **GDPR**: a contact's export lists the quotes sent to its address and their answers; a purged deal takes its quotes.
+- **Article suggester port** (FR-081): `CrmArticleSuggesterInterface::suggest(TenantRef, string, int):
+  list<CrmSuggestedArticle>` (`title`, `url`, `excerpt`), default `NullCrmArticleSuggester`,
+  `knowledge.article_suggester`.
+- Pre-tag audit ZEP: lock conflicts on the public routes answer 409 `CONFLICT_001` + `Retry-After`; the number
+  format validator renders a sample (`{NUM:010}` works); redaction also blanks the links' e-mails and, after the
+  retention, `crm_quote.sent_to`; the export matches link e-mails and every address of the contact; the redaction sweep
+  pages through all tenants; IPv6 clients by /64 and `Retry-After` from the window; `quotes.public_base_url`; the
+  customer's name snapshot (`crm_quote.customer_name`) on the public page; a racing number of another series is 409.
+- Pre-tag audit ZEP-v: IPv4-mapped clients keyed by their IPv4 address; the redaction sweep also finds tenants with
+  only link e-mails or unredacted answers left; a provider's retention outside 1–36500 days skips the tenant (logged);
+  totals of one deal need `view` on it; `quotes.public_base_url` is an origin only.
+- **Series group quotes** (D-20261129-24): a series filter (`QuoteReader::quotes()`, `quotes.list?series_key=a,b`) and
+  `CrmQuoteTotalsBySeriesInterface::totals()` (one grouped query; counts, and per currency net / tax / total with
+  `amounts_view`; `QuoteTotalsQuery`, `QuoteSeriesTotals`, `QuoteCurrencyTotals`); the series label on lists and the PDF.
+- Events `QuoteSent`, `QuoteAnswered`; activity kinds `quote_sent`, `quote_answered`; audit `crm.quote.*`.
+
+### Changed
+
+- `CrmPermission` gains `QuotesSend`; `CrmOutgoingMail` an optional `$attachments` list (the MailKit sender attaches
+  them); `WriteSupport::prepare()` runs a preparing unit without the API idempotency hooks.
+- The reserved configuration section `quotes` now holds the quote settings; `invoices` stays reserved.
+
+### Not in this release
+
+- HubSpot quotes (spec task T022), an external signature provider (port only), quotes on a company or contact without
+  a deal, a MailKit template picker for the quote mail.
+
 ## [0.15.0] - 2026-11-29
 
 Planned as **0.15.0** (requests 2026-11-29: activities from a mail linker, catalogue product paging; owner decision

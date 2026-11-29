@@ -92,7 +92,7 @@ final class CrmApiOpenApi
      */
     public static function yaml(string $version = '0.3.0'): string
     {
-        return "# Generated from CrmApiRouteLoader::ROUTES and CrmApiOperation (tests/Support/CrmApiOpenApi.php); do not edit by hand.\n" . Yaml::dump(self::build($version), 12, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+        return "# Generated from CrmApiRouteLoader::routes() and CrmApiOperation (tests/Support/CrmApiOpenApi.php); do not edit by hand.\n" . Yaml::dump(self::build($version), 12, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
     }
 
     /**
@@ -103,7 +103,7 @@ final class CrmApiOpenApi
     public static function build(string $version = '0.3.0'): array
     {
         $paths = [];
-        foreach (CrmApiRouteLoader::ROUTES as $name => $route) {
+        foreach (CrmApiRouteLoader::routes() as $name => $route) {
             [$method, $path, $action, $operation] = $route;
             $parameters                           = [];
             preg_match_all('/\{(\w+)\}/', $path, $m);

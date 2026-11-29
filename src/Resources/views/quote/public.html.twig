@@ -1,0 +1,33 @@
+{#
+  The customer's quote page (0.16.0): the quote, the PDF that was sent, and the accept / reject forms. No personal data
+  beyond the quote itself. Variables: document (QuoteDocument), brand (CrmBrand), accept / reject (FormView), token,
+  locale.
+#}
+{% extends '@NowoCrmKit/quote/_public_layout.html.twig' %}
+{% block title %}{{ 'quote.document_title'|trans({'%number%': document.quote.number ?? ''}, 'NowoCrmKitBundle', locale) }}{% endblock %}
+{% block body %}
+    {%- set _d = 'NowoCrmKitBundle' -%}
+    <h1 data-testid="crm-public-quote">{{ document.quote.title }}</h1>
+    {{ include('@NowoCrmKit/quote/_quote_body.html.twig', {document: document, locale: locale}) }}
+    <p><a href="{{ path('nowo_crm_kit_quote_answer_pdf', {token: token}) }}" data-testid="crm-public-pdf" rel="noopener">{{ 'quote.public.pdf'|trans({}, _d, locale) }}</a></p>
+    <section class="crm-public__answer" data-testid="crm-public-accept">
+        <h2>{{ 'quote.public.accept_title'|trans({}, _d, locale) }}</h2>
+        <p>{{ 'quote.public.accept_intro'|trans({}, _d, locale) }}</p>
+        {{ form_start(accept, {action: path('nowo_crm_kit_quote_answer', {token: token}), attr: {novalidate: 'novalidate'}}) }}
+        {{ form_errors(accept) }}
+        {{ form_row(accept.typed_name) }}
+        {{ form_row(accept.agree) }}
+        <button type="submit" class="crm-public__button" data-testid="crm-public-accept-submit">{{ 'quote.public.accept'|trans({}, _d, locale) }}</button>
+        {{ form_end(accept) }}
+    </section>
+    <section class="crm-public__answer" data-testid="crm-public-reject">
+        <h2>{{ 'quote.public.reject_title'|trans({}, _d, locale) }}</h2>
+        {{ form_start(reject, {action: path('nowo_crm_kit_quote_answer', {token: token}), attr: {novalidate: 'novalidate'}}) }}
+        {{ form_errors(reject) }}
+        {{ form_row(reject.typed_name) }}
+        {{ form_row(reject.reason) }}
+        <button type="submit" class="crm-public__button crm-public__button--secondary" data-testid="crm-public-reject-submit">{{ 'quote.public.reject'|trans({}, _d, locale) }}</button>
+        {{ form_end(reject) }}
+    </section>
+    <p class="crm-public__privacy">{{ 'quote.public.privacy'|trans({}, _d, locale) }}</p>
+{% endblock %}

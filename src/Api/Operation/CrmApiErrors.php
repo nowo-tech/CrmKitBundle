@@ -49,13 +49,16 @@ final class CrmApiErrors
             throw CrmApiRefusal::refused($e->errors, $e);
         } catch (ConflictException $e) {
             $code = match ($e->errorCode) {
-                ConflictException::STALE         => CrmApiCode::STALE,
-                ConflictException::MERGED        => CrmApiCode::MERGED,
-                ConflictException::TRASHED       => CrmApiCode::TRASHED,
-                ConflictException::LIMIT         => CrmApiCode::LIMIT,
-                ConflictException::STAGE_INVALID => CrmApiCode::STAGE,
-                ConflictException::DEDUPE_REUSED => CrmApiCode::IDEMP_MISMATCH,
-                default                          => CrmApiCode::WRITE_CONFLICT,
+                ConflictException::STALE                  => CrmApiCode::STALE,
+                ConflictException::MERGED                 => CrmApiCode::MERGED,
+                ConflictException::TRASHED                => CrmApiCode::TRASHED,
+                ConflictException::LIMIT                  => CrmApiCode::LIMIT,
+                ConflictException::STAGE_INVALID          => CrmApiCode::STAGE,
+                ConflictException::DEDUPE_REUSED          => CrmApiCode::IDEMP_MISMATCH,
+                ConflictException::QUOTE_LOCKED           => CrmApiCode::QUOTE_LOCKED,
+                ConflictException::QUOTE_SEND_UNAVAILABLE => CrmApiCode::QUOTE_SEND_UNAVAILABLE,
+                ConflictException::QUOTE_NUMBER_TAKEN     => CrmApiCode::QUOTE_NUMBER_TAKEN,
+                default                                   => CrmApiCode::WRITE_CONFLICT,
             };
             $values = $extra === null ? [] : $extra($e);
             $kept   = [];

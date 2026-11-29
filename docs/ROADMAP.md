@@ -117,7 +117,7 @@ when they are scheduled (numbers move up when another release lands first; the o
 | **A-2** templates | 0.13.0 | Personal and shared e-mail templates, snippets, closed merge-field resolver, consent purpose per template; *Write e-mail* insert; sent mail logged as `email` | `templates.enabled` | **MailKit: stored templates + placeholder registry** (CrmKit adds the CRM placeholders) | v1.176 or v1.177 |
 | **B** mailbox sync + tracking | 0.17.0 (job-written and private `email` activities already in 0.15.0) | Auto-link by exact contact e-mail, `email` activities from linked messages, open / click signal, reply detection; HubSpot e-mails (metadata; bodies on opt-in) | `mail_link.enabled` | **MailKit B1: Graph delegated personal mailboxes** (spec 236 kit side); **MailKit B2: Gmail provider** (off until Google's review); **TimeTrack: OAuth helpers with extra scopes** (Q-254-15); MailKit tracking + ShortLink clicks (as is) | v1.177 (Outlook); Gmail by configuration later |
 | **C-1** catalogue + line items | 0.14.0 (built 2026-11-29, Beacon v1.185) | Product catalogue, line items on deals, deal amount from items (per funnel), MRR / ARR; HubSpot products and line items | `catalog.enabled` | — (new in CrmKit; CurrencyKit only for an optional reference display) | v1.178 |
-| **C-2** quotes | 0.16.0 | Quotes with series numbering, versions, branded PDF, signed accept / reject link, immutable acceptance, won / lost on answer; HubSpot quotes | `quotes.enabled` | ReportKit PDF runner + brand-contracts (as is); PdfSignable later as a provider (as is) | v1.178 or v1.179 |
+| **C-2** quotes | 0.16.0 | Quotes with series numbering, versions, branded PDF, signed accept / reject link, immutable acceptance, won / lost on answer; HubSpot quotes (later minor, T022) | `quotes.enabled` | ReportKit PDF runner + brand-contracts (as is); PdfSignable later as a provider (as is) | v1.178 or v1.179 |
 | **D-1** tickets + SLA | 0.19.0 | `FunnelKind::Ticket`, priority, owner, team, links, board and list, SLA policies on business hours, pause, breach events; teams port; HubSpot tickets and ticket pipelines | `tickets.enabled` | **WorkingTime: business-time calculator**; TaskBoard teams (as is); NotifyKit (as is) | v1.179 |
 | **D-2** e-mail channel + articles | 0.20.0 | Ticket address per organisation, e-mail → ticket, reply threading by token, unknown sender without contact; article suggester port and Wiki bridge | `tickets.inbound.enabled` | MailKit Graph inbound + plus addresses (as is); Wiki (block H) | v1.180 |
 | **D-3** chat channel | later | Signed-in customers' chat opens or continues a ticket | `tickets.chat.enabled` | **ChatKit customer-channel option**; needs phase F (portal) | after phase F (Q-254-8) |
@@ -367,7 +367,10 @@ created, README only).
   (`decimal(18,4)`) and receives the exact decimal. Line items attach to deals through the HubSpot `deal` references
   that **H2** writes: until H2 ships, a HubSpot line item finds no deal and is reported as such.
 - **HubSpot import.** C-1 products and line items (deal ↔ line item associations; amount kept as imported); C-2 quotes
-  (status mapped; no acceptance record is invented for an imported accepted quote).
+  (status mapped; no acceptance record is invented for an imported accepted quote) follow in a later minor (T022).
+- **Built in 0.16.0 (C-2).** Quotes from a deal's line items, drafts, revisions, numbering (`crm_sequence`), the PDF
+  through ReportKit, the public answer link and immutable answer, won / lost on answer, the API / MCP operations, the
+  pages; the article suggester port of block H (FR-081). Draft PR; pre-tag audit pending.
 
 ### Block D — tickets, SLA and support inbox (D-1 0.19.0, D-2 0.20.0, D-3 later)
 

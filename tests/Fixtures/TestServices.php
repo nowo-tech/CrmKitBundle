@@ -19,6 +19,8 @@ use Nowo\CrmKitBundle\Domain\Event\ImportCompleted;
 use Nowo\CrmKitBundle\Domain\Event\NoteAdded;
 use Nowo\CrmKitBundle\Domain\Event\NoteMentioned;
 use Nowo\CrmKitBundle\Domain\Event\NotePinned;
+use Nowo\CrmKitBundle\Domain\Event\QuoteAnswered;
+use Nowo\CrmKitBundle\Domain\Event\QuoteSent;
 use Nowo\CrmKitBundle\Domain\Event\RecordCreated;
 use Nowo\CrmKitBundle\Domain\Event\RecordPurged;
 use Nowo\CrmKitBundle\Domain\Event\RecordRestored;
@@ -48,7 +50,7 @@ final class TestServices
 
     public const USERS = ['ana' => ['password' => 'x', 'roles' => ['ROLE_USER']], 'root' => ['password' => 'x', 'roles' => ['ROLE_ADMIN']], 'leo' => ['password' => 'x', 'roles' => ['ROLE_USER']]];
 
-    public const EVENTS = [RecordCreated::class, RecordUpdated::class, RecordTrashed::class, RecordRestored::class, RecordPurged::class, RecordsMerged::class, ContactErased::class, NoteAdded::class, ConsentRecorded::class, ImportCompleted::class, RecordsPurged::class, ActorAnonymised::class, TagsChanged::class, RolesChanged::class, HostLinkAdded::class, HostLinkRemoved::class, HubSpotConnected::class, HubSpotDisconnected::class, EngagementLogged::class, EngagementChanged::class, EngagementDeleted::class, NotePinned::class, NoteMentioned::class, CrmMailSent::class];
+    public const EVENTS = [RecordCreated::class, RecordUpdated::class, RecordTrashed::class, RecordRestored::class, RecordPurged::class, RecordsMerged::class, ContactErased::class, NoteAdded::class, ConsentRecorded::class, ImportCompleted::class, RecordsPurged::class, ActorAnonymised::class, TagsChanged::class, RolesChanged::class, HostLinkAdded::class, HostLinkRemoved::class, HubSpotConnected::class, HubSpotDisconnected::class, EngagementLogged::class, EngagementChanged::class, EngagementDeleted::class, NotePinned::class, NoteMentioned::class, CrmMailSent::class, QuoteSent::class, QuoteAnswered::class];
 
     /** The bundle configuration that points every port at the test services. */
     public const PORTS = [

@@ -283,6 +283,8 @@ timeline:
     empty: Aún no ha ocurrido nada.
     open: Abrir
 activity:
+    quote_sent: "Presupuesto enviado por %actor%"
+    quote_answered: "Presupuesto respondido por el cliente"
     call: "Llamada registrada por %actor%"
     meeting: "Reunión registrada por %actor%"
     email: "Correo registrado por %actor%"
@@ -528,6 +530,9 @@ search:
     see_all: 'Ver los %count%'
 flash:
     conflict:
+        crm_quote_number_taken: "Esta serie dio un número que ya está en uso. Cambia el formato de la serie."
+        crm_quote_locked: "Este presupuesto ya se envió y no puede cambiar: crea una nueva versión."
+        crm_quote_send_unavailable: "No se pueden enviar presupuestos: no hay generador de PDF ni remitente de correo, o el PDF no se pudo generar. Inténtalo más tarde."
         crm_mail_already_sent: 'Este correo ya se envió. Cierra el diálogo para verlo en el contacto.'
         crm_hubspot_rate_limited: 'Demasiadas comprobaciones de clave para esta organización. Espera unos minutos y vuelve a intentarlo.'
         crm_stage_invalid: 'Esta etapa no se puede usar: pertenece a otro embudo, o la etapa o el embudo están archivados o cerrados.'
@@ -540,6 +545,18 @@ flash:
         crm_settings_stale: Alguien ha modificado los ajustes al mismo tiempo. Revísalos y vuelve a guardar.
         crm_write_conflict: 'Otro cambio de los mismos datos llegó al mismo tiempo. Inténtalo de nuevo.'
 error:
+    number_format_chars: "Usa solo A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" y los marcadores."
+    number_format_token: "Marcador desconocido: usa {YYYY}, {YY}, {MM} o {NUM} / {NUM:n}."
+    number_format_counter: "Usa exactamente un contador {NUM} o {NUM:n}."
+    number_format_padding: "El ancho n del contador va de 1 a 10."
+    number_format_month: "{MM} necesita {YYYY} o {YY}."
+    number_format_too_long: "Un número con este formato puede superar los 60 caracteres."
+    quote_series_unknown: "Esta serie no existe."
+    quote_series_locked: "Un presupuesto numerado conserva su serie."
+    quote_no_lines: "Añade líneas al negocio antes de crear un presupuesto."
+    quote_limit: "Un negocio tiene como máximo 100 presupuestos."
+    quote_valid_past: "La fecha de validez no puede estar en el pasado."
+    quote_agree: "Marca la casilla para aceptar el presupuesto."
     owner_filter: 'Elige Míos o Sin responsable, no ambos.'
     hubspot_needs_person: 'Una persona debe continuar esta importación: llegó a registros de otra persona.'
     hubspot_token_invalid: 'HubSpot rechazó esta clave de servicio (o token de app privada), o es de otra cuenta. Pega una válida.'
@@ -1061,3 +1078,94 @@ line_item:
         period_default: 'Como el producto (pago único en una línea libre)'
 actor:
     system: "%label% (automático)"
+quote:
+    title: "Presupuestos"
+    empty: "Aún no hay presupuestos."
+    new: "Nuevo presupuesto"
+    new_intro: "Las líneas del negocio se copian en el presupuesto tal como están ahora."
+    edit: "Editar presupuesto"
+    created: "Presupuesto creado."
+    saved: "Presupuesto guardado."
+    deleted: "Presupuesto eliminado."
+    refreshed: "Se volvieron a copiar las líneas del negocio."
+    revised: "Se creó una nueva versión del presupuesto."
+    number: "Número"
+    revision: "versión %revision%"
+    status_label: "Estado"
+    net: "Base"
+    tax: "Impuestos"
+    gross: "Total"
+    lines: "Líneas"
+    sent: "Enviado"
+    answer_label: "Respuesta"
+    evidence: "Evidencia"
+    evidence_text: "Nombre escrito: %name% · enlace enviado a %email% · IP %ip% · navegador %agent% · SHA-256 del PDF %hash%"
+    page_kicker: "Presupuesto · %deal%"
+    back_to_deal: "Volver al negocio"
+    preview: "Vista previa del PDF"
+    pdf: "PDF enviado"
+    refresh: "Volver a copiar las líneas"
+    delete: "Eliminar"
+    delete_confirm: "¿Eliminar este borrador de presupuesto?"
+    revise: "Crear una nueva versión"
+    sent_flash: "Presupuesto %number% enviado."
+    mail_failed: "El presupuesto %number% consta como enviado, pero el correo no pudo salir. Envíalo de nuevo."
+    issued: "Fecha"
+    customer: "Cliente"
+    document_title: "Presupuesto %number%"
+    status:
+        draft: "Borrador"
+        sent: "Enviado"
+        accepted: "Aceptado"
+        rejected: "Rechazado"
+        expired: "Caducado"
+        superseded: "Sustituido"
+    decision:
+        accepted: "Aceptado"
+        rejected: "Rechazado"
+    form:
+        series: "Serie"
+        title: "Título"
+        valid_until: "Válido hasta"
+        terms: "Condiciones"
+    send:
+        title: "Enviar presupuesto"
+        again: "Enviar de nuevo"
+        submit: "Enviar"
+        intro: "Se adjunta el PDF y un enlace personal permite al cliente aceptar o rechazar el presupuesto sin iniciar sesión."
+        to: "Para"
+        to_name: "Nombre"
+        subject: "Asunto"
+        message: "Mensaje"
+        message_help: "El enlace para responder se añade al final."
+        locale: "Idioma del PDF"
+    locale:
+        en: "Inglés"
+        es: "Español"
+        fr: "Francés"
+        de: "Alemán"
+        it: "Italiano"
+        pt: "Portugués"
+        nl: "Neerlandés"
+    mail:
+        subject: "Presupuesto %number%: %title%"
+        message: "Hola:\n\nTe adjuntamos el presupuesto %number% (%title%), válido hasta el %valid_until%.\n\nPuedes aceptarlo o rechazarlo con el enlace personal de abajo.\n\nUn saludo,\n%organisation%"
+    answer:
+        typed_name: "Tu nombre completo"
+        typed_name_help: "Al escribir tu nombre firmas tu respuesta."
+        agree: "Acepto este presupuesto y sus condiciones."
+        reason: "Motivo (opcional)"
+    public:
+        conflict: "Alguien está trabajando ahora en este presupuesto. Vuelve a intentarlo en un momento."
+        title: "Presupuesto"
+        pdf: "Descargar el PDF"
+        accept_title: "Aceptar"
+        accept_intro: "Tu nombre, la hora, tu dirección IP y tu navegador se registran junto con el PDF que aceptas."
+        accept: "Aceptar el presupuesto"
+        reject_title: "Rechazar"
+        reject: "Rechazar el presupuesto"
+        privacy: "Tu respuesta se conserva con el presupuesto como prueba del acuerdo (base legal: contrato)."
+        done_accepted: "Gracias: el presupuesto %number% está aceptado."
+        done_rejected: "Gracias: se registró tu respuesta al presupuesto %number%."
+        gone: "Este enlace no está disponible."
+        limited: "Demasiadas solicitudes. Espera unos minutos y vuelve a intentarlo."

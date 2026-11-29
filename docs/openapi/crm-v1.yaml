@@ -1,4 +1,4 @@
-# Generated from CrmApiRouteLoader::ROUTES and CrmApiOperation (tests/Support/CrmApiOpenApi.php); do not edit by hand.
+# Generated from CrmApiRouteLoader::routes() and CrmApiOperation (tests/Support/CrmApiOpenApi.php); do not edit by hand.
 openapi: 3.1.0
 info:
   title: 'CRM Kit JSON API'
@@ -2804,6 +2804,363 @@ paths:
           $ref: '#/components/responses/s503'
         428:
           $ref: '#/components/responses/s428'
+  '/deals/{id}/quotes':
+    get:
+      operationId: quotes
+      summary: Quotes
+      x-crm-operation: quotes.list
+      x-mcp-tool: crm_quote_list
+      x-capability: read
+      x-codes:
+        - ACCESS_001
+        - TOKEN_001
+        - ACCESS_002
+        - INPUT_002
+        - SERVER_001
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/'
+        404:
+          $ref: '#/components/responses/s404'
+        403:
+          $ref: '#/components/responses/s403'
+        400:
+          $ref: '#/components/responses/s400'
+        500:
+          $ref: '#/components/responses/s500'
+    post:
+      operationId: quote_create
+      summary: 'Quote create'
+      x-crm-operation: quote.create
+      x-mcp-tool: crm_quote_create
+      x-capability: edit
+      x-codes:
+        - ACCESS_001
+        - TOKEN_001
+        - ACCESS_002
+        - INPUT_002
+        - SERVER_001
+        - INPUT_001
+        - INPUT_004
+        - IDEMP_002
+        - IDEMP_003
+        - IDEMP_004
+        - IDEMP_005
+        - CRM_005
+        - CONFLICT_001
+        - CONFLICT_002
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/'
+        404:
+          $ref: '#/components/responses/s404'
+        403:
+          $ref: '#/components/responses/s403'
+        400:
+          $ref: '#/components/responses/s400'
+        500:
+          $ref: '#/components/responses/s500'
+        422:
+          $ref: '#/components/responses/s422'
+        409:
+          $ref: '#/components/responses/s409'
+        503:
+          $ref: '#/components/responses/s503'
+        428:
+          $ref: '#/components/responses/s428'
+  '/quotes/{id}':
+    get:
+      operationId: quote_get
+      summary: 'Quote get'
+      x-crm-operation: quote.get
+      x-mcp-tool: crm_quote_get
+      x-capability: read
+      x-codes:
+        - ACCESS_001
+        - TOKEN_001
+        - ACCESS_002
+        - INPUT_002
+        - SERVER_001
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/'
+        404:
+          $ref: '#/components/responses/s404'
+        403:
+          $ref: '#/components/responses/s403'
+        400:
+          $ref: '#/components/responses/s400'
+        500:
+          $ref: '#/components/responses/s500'
+    patch:
+      operationId: quote_update
+      summary: 'Quote update'
+      x-crm-operation: quote.update
+      x-mcp-tool: crm_quote_update
+      x-capability: edit
+      x-codes:
+        - ACCESS_001
+        - TOKEN_001
+        - ACCESS_002
+        - INPUT_002
+        - SERVER_001
+        - INPUT_001
+        - INPUT_004
+        - IDEMP_002
+        - IDEMP_003
+        - IDEMP_004
+        - IDEMP_005
+        - CRM_005
+        - CONFLICT_001
+        - CONFLICT_002
+        - CRM_001
+        - VERSION_001
+        - CRM_011
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          $ref: '#/components/parameters/IdempotencyKey'
+        -
+          $ref: '#/components/parameters/IfMatch'
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/'
+        404:
+          $ref: '#/components/responses/s404'
+        403:
+          $ref: '#/components/responses/s403'
+        400:
+          $ref: '#/components/responses/s400'
+        500:
+          $ref: '#/components/responses/s500'
+        422:
+          $ref: '#/components/responses/s422'
+        409:
+          $ref: '#/components/responses/s409'
+        503:
+          $ref: '#/components/responses/s503'
+        428:
+          $ref: '#/components/responses/s428'
+    delete:
+      operationId: quote_delete
+      summary: 'Quote delete'
+      x-crm-operation: quote.delete
+      x-mcp-tool: crm_quote_delete
+      x-capability: trash
+      x-codes:
+        - ACCESS_001
+        - TOKEN_001
+        - ACCESS_002
+        - INPUT_002
+        - SERVER_001
+        - INPUT_001
+        - INPUT_004
+        - IDEMP_002
+        - IDEMP_003
+        - IDEMP_004
+        - IDEMP_005
+        - CRM_005
+        - CONFLICT_001
+        - CONFLICT_002
+        - CRM_001
+        - CRM_011
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          $ref: '#/components/parameters/IdempotencyKey'
+        -
+          $ref: '#/components/parameters/IfMatch'
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/'
+        404:
+          $ref: '#/components/responses/s404'
+        403:
+          $ref: '#/components/responses/s403'
+        400:
+          $ref: '#/components/responses/s400'
+        500:
+          $ref: '#/components/responses/s500'
+        422:
+          $ref: '#/components/responses/s422'
+        409:
+          $ref: '#/components/responses/s409'
+        503:
+          $ref: '#/components/responses/s503'
+        428:
+          $ref: '#/components/responses/s428'
+  '/quotes/{id}/revisions':
+    post:
+      operationId: quote_revise
+      summary: 'Quote revise'
+      x-crm-operation: quote.revise
+      x-mcp-tool: crm_quote_revise
+      x-capability: edit
+      x-codes:
+        - ACCESS_001
+        - TOKEN_001
+        - ACCESS_002
+        - INPUT_002
+        - SERVER_001
+        - INPUT_001
+        - INPUT_004
+        - IDEMP_002
+        - IDEMP_003
+        - IDEMP_004
+        - IDEMP_005
+        - CRM_005
+        - CONFLICT_001
+        - CONFLICT_002
+        - CRM_011
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/'
+        404:
+          $ref: '#/components/responses/s404'
+        403:
+          $ref: '#/components/responses/s403'
+        400:
+          $ref: '#/components/responses/s400'
+        500:
+          $ref: '#/components/responses/s500'
+        422:
+          $ref: '#/components/responses/s422'
+        409:
+          $ref: '#/components/responses/s409'
+        503:
+          $ref: '#/components/responses/s503'
+        428:
+          $ref: '#/components/responses/s428'
+  '/quotes/{id}/send':
+    post:
+      operationId: quote_send
+      summary: 'Quote send'
+      x-crm-operation: quote.send
+      x-mcp-tool: crm_quote_send
+      x-capability: edit
+      x-codes:
+        - ACCESS_001
+        - TOKEN_001
+        - ACCESS_002
+        - INPUT_002
+        - SERVER_001
+        - INPUT_001
+        - INPUT_004
+        - IDEMP_002
+        - IDEMP_003
+        - IDEMP_004
+        - IDEMP_005
+        - CRM_005
+        - CONFLICT_001
+        - CONFLICT_002
+        - CRM_011
+        - CRM_012
+        - CRM_013
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/'
+        404:
+          $ref: '#/components/responses/s404'
+        403:
+          $ref: '#/components/responses/s403'
+        400:
+          $ref: '#/components/responses/s400'
+        500:
+          $ref: '#/components/responses/s500'
+        422:
+          $ref: '#/components/responses/s422'
+        409:
+          $ref: '#/components/responses/s409'
+        503:
+          $ref: '#/components/responses/s503'
+        428:
+          $ref: '#/components/responses/s428'
 components:
   securitySchemes:
     bearerAuth:
@@ -2880,7 +3237,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     s409:
-      description: 'Refused: IDEMP_002, CRM_001, CRM_002, CRM_003, CRM_004, CRM_005, CRM_006, CRM_008, CONFLICT_001, CONFLICT_002'
+      description: 'Refused: IDEMP_002, CRM_001, CRM_002, CRM_003, CRM_004, CRM_005, CRM_006, CRM_008, CRM_011, CRM_013, CONFLICT_001, CONFLICT_002'
       headers:
         X-Error-Code:
           schema:
@@ -2894,6 +3251,8 @@ components:
               - CRM_005
               - CRM_006
               - CRM_008
+              - CRM_011
+              - CRM_013
               - CONFLICT_001
               - CONFLICT_002
         X-Conflict-Code:
@@ -2912,7 +3271,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     s503:
-      description: 'Refused: IDEMP_004, CRM_009'
+      description: 'Refused: IDEMP_004, CRM_009, CRM_012'
       headers:
         X-Error-Code:
           schema:
@@ -2920,6 +3279,7 @@ components:
             enum:
               - IDEMP_004
               - CRM_009
+              - CRM_012
       content:
         application/json:
           schema:
@@ -3021,6 +3381,9 @@ components:
             - CRM_008
             - CRM_009
             - CRM_010
+            - CRM_011
+            - CRM_012
+            - CRM_013
             - CONFLICT_001
             - CONFLICT_002
             - SERVER_001

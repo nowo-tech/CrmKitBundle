@@ -17,6 +17,8 @@ use Nowo\CrmKitBundle\Domain\Event\ImportCompleted;
 use Nowo\CrmKitBundle\Domain\Event\NoteAdded;
 use Nowo\CrmKitBundle\Domain\Event\NoteMentioned;
 use Nowo\CrmKitBundle\Domain\Event\NotePinned;
+use Nowo\CrmKitBundle\Domain\Event\QuoteAnswered;
+use Nowo\CrmKitBundle\Domain\Event\QuoteSent;
 use Nowo\CrmKitBundle\Domain\Event\RecordCreated;
 use Nowo\CrmKitBundle\Domain\Event\RecordPurged;
 use Nowo\CrmKitBundle\Domain\Event\RecordRestored;
@@ -114,4 +116,10 @@ final class CrmKitEvents
 
     /** 0.13.0: an e-mail was sent to a contact from *Write e-mail* (after the sender accepted it). */
     public const MAIL_SENT = CrmMailSent::class;
+
+    /** 0.16.0: a quote revision was sent (ids, number and revision). */
+    public const QUOTE_SENT = QuoteSent::class;
+
+    /** 0.16.0: a customer answered a quote through its link (ids, decision, whether the deal closed). */
+    public const QUOTE_ANSWERED = QuoteAnswered::class;
 }

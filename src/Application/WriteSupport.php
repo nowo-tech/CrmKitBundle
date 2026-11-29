@@ -89,6 +89,26 @@ final readonly class WriteSupport
     }
 
     /**
+     * Runs `$work` in one write unit **without** the caller's unit hooks and without effects (0.16.0): the preparing
+     * unit of a write made of several units (a quote's numbering before its PDF is rendered), so an API idempotency
+     * key is claimed and completed only by the unit that finishes the write. `$work` must be safe to repeat.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function prepare(callable $work): mixed
+    {
+        try {
+            return $this->runner->write($work);
+        } catch (StaleRowException $e) {
+            throw new ConflictException(ConflictException::STALE, null, $e);
+        }
+    }
+
+    /**
      * Runs a read on the bundle's entity manager (cleared afterwards).
      *
      * @template T

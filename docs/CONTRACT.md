@@ -1335,3 +1335,214 @@ configuration: [CONFIGURATION.md](CONFIGURATION.md#product-catalogue-0140); usag
 - **Deviations.** No `DealTotals` value object for the pages (the read model `DealLineItems` carries the sums); a
   `TaxRate` is a snapshot (no tax engine); `Quantity` has four decimals; one currency per deal.
 
+
+## 30. Addendum: quotes (C-2, 0.16.0)
+
+Contract revision of Beacon spec 254 block C part 2 (task T021, FR-032 – FR-034; owner answer 2, Q-254-10, Q-254-12).
+Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
+
+- **Switch.** `quotes.enabled` (default false; needs `catalog.enabled`): six tables, services, operations, routes and
+  menu entries only while on. Sending also needs a document renderer and a mail sender (FR-Q1).
+- **Tables** (all keyed by `tenant_id VARCHAR(128)`; amounts `BIGINT` minor units):
+
+  | Table | Columns | Keys |
+  | --- | --- | --- |
+  | `crm_quote` | `id`, `tenant_id`, `deal_id`, `number` (null until sent), `revision`, `status`, `title`, `currency`, `valid_until` (date), `terms` (≤ 5000), `net_minor`, `tax_minor`, `gross_minor`, `line_count`, `sent_to`, `sent_at`, `answered_at`, `document_hash`, `revises_id`, `version`, `created_at`, `updated_at` | PK `id`; unique `(tenant_id, number, revision)`; index `(tenant_id, deal_id, created_at)`; index `(tenant_id, status, valid_until)` |
+  | `crm_quote_line` | `id`, `tenant_id`, `quote_id`, `position`, `product_id`, `name`, `sku`, `quantity_e4`, `unit_price_minor`, `discount_percent_e2`, `discount_minor`, `tax_rate_e4`, `recurring_period`, `net_minor`, `tax_minor`, `gross_minor` | PK `id`; index `(tenant_id, quote_id, position)` |
+  | `crm_quote_document` | `quote_id`, `tenant_id`, `sha256`, `content` (blob), `byte_size`, `created_at` | PK `quote_id` |
+  | `crm_quote_link` | `id`, `tenant_id`, `quote_id`, `token_hash` (SHA-256 hex), `email`, `expires_at`, `used_at`, `created_at` | PK `id`; unique `token_hash`; index `(tenant_id, quote_id)` |
+  | `crm_quote_answer` | `id`, `tenant_id`, `quote_id`, `decision`, `typed_name`, `email`, `answered_at`, `ip`, `user_agent`, `document_hash`, `reason`, `provider` | PK `id`; unique `quote_id` |
+  | `crm_sequence` | `tenant_id`, `resource`, `series_key`, `period_key`, `next_value` | PK `(tenant_id, resource, series_key, period_key)` |
+
+- **Statuses.** `QuoteStatus`: `draft` → `sent` → `accepted` / `rejected` / `expired`; `superseded` (a newer revision
+  sent, or another quote of the deal accepted). Only a draft changes; a sent revision is revised into a new draft
+  (same number, revision + 1). `QuoteDecision`: `accepted`, `rejected`.
+- **Services.** `QuoteService` (`create`, `update`, `refreshLines`, `delete`, `revise`, `send`), `QuoteReader`
+  (`quotes`, `quote`, `document`), `QuoteAnswers` (`open`, `answer`, `pdf`; public link).
+- **Ports.** `CrmDocumentRendererInterface::renderQuote(QuoteDocument, CrmBrand): RenderedPdf` (default ReportKit's
+  closed runner as is; none without it), `CrmBrandProviderInterface::brandOf(TenantRef): CrmBrand` (default ReportKit's
+  brand resolver as is, else neutral), `CrmSignatureProviderInterface` (`key()`, `answerUrl(QuoteSignatureRequest)`;
+  default the kit's own link), `CrmMailSenderInterface` (0.13.0; `CrmOutgoingMail` gains an optional attachment).
+- **Values.** `QuoteNumber`, `DocumentHash`, `RenderedPdf`, `CrmBrand`, `QuoteSignatureRequest`; read models
+  `QuoteView`, `QuoteLineView`, `QuoteAnswerView`, `QuoteDocument`.
+- **Access.** Reads `view` on the deal (amounts with `amounts_view`); writes `edit` on the deal + `amounts_view`; send
+  also the new `CrmPermission::QuotesSend` (`quotes_send`; `security.quotes_send_roles`; optional
+  `CrmKitQuoteAccessCheckerInterface::canSendQuotes()`, fallback `edit` + `amounts_view`). Hidden / trashed / foreign ⇒
+  404. Recipient and answer evidence only with `edit` on the deal.
+- **Public link.** Route loader `nowo_crm_kit_public` (the host imports it outside the CRM's access control):
+  `GET|POST /quote/{token}` (`nowo_crm_kit_quote_answer`), `GET /quote/{token}/pdf` (`nowo_crm_kit_quote_answer_pdf`).
+  One 404 for every refusal; rate limit per IP; no-store, no-referrer, noindex, strict CSP; no session; the forms carry
+  a stateless CSRF token on top of the link's 256-bit secret (§30.1).
+- **API** (`since` 0.16.0): `quotes.list` (deal), `quote.get`, `quote.create`, `quote.update` (base version),
+  `quote.revise`, `quote.send` (grant edit level + amounts tick, and the person's `quotes_send`), `quote.delete` (draft;
+  destructive tick). Codes `CRM_011` (quote locked, 409), `CRM_012` (sending unavailable, 503); no lines, a past
+  validity date and the limit are input refusals (`INPUT_004`).
+- **Concurrency.** Deal `FOR UPDATE`, then the quote, then its links; the number is drawn under the sequence row's lock
+  in a preparing unit (a numbered draft is never deleted), the render runs between the units, the storing unit
+  re-checks the draft's version, the mail runs after the commit; the answer: deal, quote, link; REQ-RUNTIME-003 rule 6
+  codes as every write.
+- **Events.** `QuoteSent`, `QuoteAnswered` (after commit, ids only). Audit `crm.quote.created` / `updated` / `deleted` /
+  `revised` / `sent` / `answered`.
+- **GDPR.** Recipient and evidence on the legal basis *contract* (Q-254-10), kept with the quote, gone with the deal's
+  purge; the contact export lists the quotes sent to the contact's addresses.
+- **Deviations.** No HubSpot quotes yet (T022); quotes need a deal (no company / contact-only quote); the mail text is
+  the kit's translated default, editable in the send dialog (no template picker yet).
+
+### 30.1 Revision after Beacon's review (2026-11-29)
+
+- **PDF and amounts.** Every PDF answer needs `amounts_view`: `QuoteReader::pdf()` (the stored bytes of a sent
+  revision, or a draft's preview) throws `AccessDeniedException` without it (403 on `nowo_crm_kit_quote_pdf`), and the
+  pages show no PDF action. `quote.get` / `quotes.list` blank `net`, `tax`, `gross` and every line's `unit_price`,
+  discounts, `net`, `tax`, `gross` without the amounts tick or `amounts_view` (`amounts_hidden: true`). Only the
+  customer's public page shows amounts (its link is the authorisation).
+- **UI routes** (loader `nowo_crm_kit_ui`, prefix `ui.path`; all `{id}` are record ids):
+
+  | Route | Path | Methods | Kind |
+  | --- | --- | --- | --- |
+  | `nowo_crm_kit_quote_new` | `/deals/{id}/quotes/new` | GET, POST | dialog form (remote dialog `crm-quote-dialog`); not a write-unit route |
+  | `nowo_crm_kit_quote_show` | `/quotes/{id}` | GET | page |
+  | `nowo_crm_kit_quote_edit` | `/quotes/{id}/edit` | GET, POST | dialog form; not a write-unit route |
+  | `nowo_crm_kit_quote_send` | `/quotes/{id}/send` | GET, POST | dialog form; deliberately not a write-unit route (its service runs its own units around the render and mails after the commit) |
+  | `nowo_crm_kit_quote_refresh` | `/quotes/{id}/refresh?version=` | POST | action, `#[AsWriteUnit]` |
+  | `nowo_crm_kit_quote_revise` | `/quotes/{id}/revise` | POST | action, `#[AsWriteUnit]` |
+  | `nowo_crm_kit_quote_delete` | `/quotes/{id}/delete?version=` | POST | action, `#[AsWriteUnit]` |
+  | `nowo_crm_kit_quote_pdf` | `/quotes/{id}/pdf` | GET | inline PDF (`amounts_view`) |
+
+  Public (loader `nowo_crm_kit_public`, `quotes.public_path`, default `/quote`, both `_stateless: true`):
+  `nowo_crm_kit_quote_answer` (`/{token}`, GET, POST) and `nowo_crm_kit_quote_answer_pdf` (`/{token}/pdf`, GET).
+- **Quote access checker** (house access pattern, REQ-UI-002): `Nowo\CrmKitBundle\Infrastructure\Symfony\Security\
+  CrmKitQuoteAccessCheckerInterface::canSendQuotes(?object $user, ?string $tenantKey = null): bool`, an optional second
+  interface of the area checker (tenant-aware like `TenantAwareCrmKitAccessCheckerInterface`; the plain checker gets
+  `null`). The default checker implements it with `security.quotes_send_roles`. A checker without it: `quotes_send` =
+  `edit` and `amounts_view`. An API principal also needs the grant's edit level and amounts tick.
+- **Stateless CSRF on the public form.** The accept and reject forms carry a CSRF token with the id
+  `quotes.answer_csrf_token_id` (default `submit`); the host lists that id in
+  `framework.csrf_protection.stateless_token_ids` (Symfony's same-origin token manager), so the page never opens a
+  session. Both public routes are `_stateless: true`; the kit never reads or writes the session there (tested: no
+  session cookie).
+- **Answer evidence retention.** `quotes.answer_evidence_retention_days` (see §30.2: default 1825 days, per tenant
+  through the settings provider; null = keep):
+  `nowo:crm-kit:purge` redacts the answers older than that (`typed_name`, `email`, `ip`, `user_agent` become null,
+  `redacted_at` set; `decision`, `answered_at`, `document_hash`, `provider`, `reason` and the stored PDF stay), audit
+  `crm.quote.answer_redacted`. `QuoteService::redactAnswer(string $quoteId)` (`manage` + `edit` on the deal) does it
+  for one quote (an accepted erasure request). `QuoteAnswerView::$typedName`, `$email`, `$ip`, `$userAgent` are
+  nullable and `$redactedAt` tells when. Columns of `crm_quote_answer`: `typed_name`, `email`, `ip`, `user_agent`
+  nullable, plus `redacted_at`. **(audit ZEP-L3)** `redactAnswer()` also blanks the e-mails of the quote's links
+  (`crm_quote_link.email`, now nullable); the revision's `crm_quote.sent_to` stays during the retention period as
+  contract evidence. When the period ends, the purge also blanks `crm_quote.sent_to` of the quotes sent before it and
+  the e-mails of their links (audit detail `recipients`). The sweep pages through every tenant holding an address
+  (keyset). A contact's export lists the quotes whose `sent_to` **or** any link e-mail is one of the contact's
+  addresses (its e-mail and any custom value that is an address).
+- **Audit ZEP fixes.** A lock conflict on the public routes (the answer's unit, the kit's rate window) answers 409
+  `CONFLICT_001` + `Retry-After` (or `CONFLICT_002`) with the public headers, never the host's 500. The client key of
+  the rate limit is the IP (IPv6 by its /64; the host must set `framework.trusted_proxies` behind a proxy or CDN), and
+  `Retry-After` is the rest of the window. `quotes.public_base_url` (optional, an origin only: scheme, host and port, no
+  path, e.g. `https://crm.example.com`) is the origin of the e-mailed links; without it the router's context is used (`framework.trusted_hosts`, and
+  `router.default_uri` for console / Messenger sends). `crm_quote.customer_name` keeps the customer's name of the send
+  and the public page shows it. A number taken by a racing first send of another series answers 409
+  `crm_quote_number_taken`. The format validator renders a sample number: what it accepts, the kit can number.
+- **Rate limiter.** `quotes.link_rate_limiter` (service id of a Symfony `RateLimiterFactoryInterface`, e.g. a host's
+  `limiter.quote_link` on a shared `cache.rate_limiter` pool; keyed by a hash of the client IP); null = the kit's own
+  window in `crm_counter` (`quotes.link_rate_limit` per 15 minutes). Refused: 429 with `Retry-After`.
+- **CSP.** `quotes.public_csp` (default true): the kit sends its strict `Content-Security-Policy` on the public answers;
+  `false` sends none and the host's header is the only one. The public templates have no inline script and no inline
+  style (one stylesheet from the kit's asset package; the logo as a `data:` image); the other headers (`no-store`,
+  `no-referrer`, `noindex`, `nosniff`, `DENY`) are always sent.
+- **Brand and locale of the public page.** The organisation's brand from `CrmBrandProviderInterface::brandOf()` (name
+  and logo, as on the PDF; never the platform's). The texts use the locale the quote was sent in (stored on the
+  revision, `crm_quote.locale`), else the browser's preference among the seven, else English.
+- **FR-034 as implemented.** Accepted ⇒ the deal (when open) moves to its funnel's first active won stage and the deal's
+  other open quotes (drafts and sent) are superseded in the same unit (Q-254-12). Rejected ⇒ the deal (when open) moves
+  to its first active lost stage with `quotes.lost_reason` and the reason as lost note, only when no other sent revision
+  of the deal is still open. A closed deal is never moved.
+- **Signed link.** 32 random bytes (256 bits) in the URL, only the SHA-256 stored; expires at the end of the validity
+  date (UTC), at most `quotes.link_ttl_days` after the send; one live link per revision (a resend retires the older);
+  revoked by an answer, a newer revision sent, another quote accepted or the deal's purge.
+- **Numbering.** Superseded by §30.2 (number format per organisation, yearly / monthly scopes).
+
+### 30.2 Owner decisions relayed by Beacon (2026-11-29): number format and evidence retention per organisation
+
+- **One host port** `Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface` (`quotes.settings_provider`,
+  service id; default `ConfiguredCrmQuoteSettings` on the configuration below):
+  - `numberFormatFor(TenantRef $tenant): ?string` — the tenant's quote number format; null = `quotes.number_format`.
+  - `evidenceRetentionDaysFor(TenantRef $tenant): ?int` — days after which the answer's personal fields are redacted;
+    null = `quotes.answer_evidence_retention_days` (default **1825**, five years; `null` there = keep).
+- **Number format** (`quotes.number_format`, default `Q{NUM:6}` → `Q000001`; replaces the draft's `numbering.prefix` /
+  `digits`). Tokens `{YYYY}`, `{YY}`, `{MM}` (the send instant, UTC) and the counter `{NUM}` / `{NUM:n}` (zero-padded to
+  n, 1 ≤ n ≤ 10; a wider value is written in full); literals `[A-Za-z0-9/._-]`. Rules: exactly one counter; `{MM}` needs
+  `{YYYY}` or `{YY}`; the longest rendering (literals, 4 / 2 / 2 for the dates, the counter at max(n, 10) digits) is at
+  most 60 characters. Violation keys: `error.number_format_chars`, `error.number_format_token`,
+  `error.number_format_counter`, `error.number_format_padding`, `error.number_format_month`,
+  `error.number_format_too_long` (7 locales).
+- **Validator** (public service): `Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator::validate(string
+  $format): list<string>` (the violation keys, empty = valid), the same rules the kit applies to the configuration and to
+  the provider's answer (an invalid provider format: the send answers `crm_quote_send_unavailable`, logged).
+- **Counter scope.** The rendered number with the counter replaced by `#` (`Q#`, `P-2026-#`, `F-2026/11-#`) is
+  `crm_sequence.period_key` (now `VARCHAR(64)`; `resource = 'quote'`, `series_key = ''`): `{YYYY}` resets yearly,
+  `{YYYY}{MM}` monthly, and a changed format starts a new scope, never reusing a number of another scope's sequence.
+  `crm_quote.number` is `VARCHAR(60)`.
+- **Uniqueness guard.** Before a number is written, the kit checks the tenant has no quote with it (under the sequence
+  row's lock); a number taken by another scope (two formats rendering the same text) is refused with
+  `ConflictException` `crm_quote_number_taken` (409; API `CRM_013`) and nothing is written (the organisation changes its
+  format). The unique key `(tenant_id, number, revision)` backs it against a racing writer.
+- **Concurrency** unchanged (REQ-RUNTIME-003 rule 6): the increment happens under the sequence row's `FOR UPDATE` in
+  the preparing unit; gapless within a scope; deadlocks replayed, lock waits `CONFLICT_001` + `Retry-After`.
+- **Retention.** `nowo:crm-kit:purge` asks the provider per tenant with unredacted answers and redacts those older than
+  its days (none when null).
+
+### 30.3 Owner refinement D-20261129-19: a series catalogue per organisation
+
+Supersedes the single format of §30.2 (the token rules, the validator, the uniqueness guard, the retention method and
+the concurrency stay).
+
+- **Port** `CrmQuoteSettingsProviderInterface` (`quotes.settings_provider`):
+  - `seriesFor(TenantRef $tenant): list<QuoteSeries>` — the tenant's quote series; empty = the kit default (one series
+    `default`, label "Quotes", format `quotes.number_format`, default `Q{NUM:6}`).
+  - `defaultSeriesKey(TenantRef $tenant): ?string` — the default series of quotes; null or unknown = the first series.
+  - `evidenceRetentionDaysFor(TenantRef $tenant): ?int` — as §30.2.
+  - `numberFormatFor()` is gone.
+- **Value** `Nowo\CrmKitBundle\Domain\Value\QuoteSeries(string $key, string $label, string $format)`: key 1–32 of
+  `a-z`, `0-9`, `_`, `-` starting with a letter; label one line of 1–100 characters; the format follows the validator's
+  rules (an invalid one makes sending in that series answer `crm_quote_send_unavailable`, logged; a key repeated in the
+  list: the first wins).
+- **Quote columns** `crm_quote.series_key` (`VARCHAR(32)`) and `series_label` (`VARCHAR(100)`, a snapshot taken when
+  the series is chosen); a revision keeps both and the number. `QuoteView::$seriesKey` / `$seriesLabel`.
+- **Choosing.** `QuoteInput::$seriesKey` on create (null = the default series) and on a draft without a number; a key
+  outside the tenant's catalogue is refused (`InvalidInputException` `series` → `error.quote_series_unknown`; API 422
+  `INPUT_004`). The new / edit dialogs show a series picker (UiKit choice) only when the catalogue has more than one
+  series. API: `quote.create` / `quote.update` take an optional `series_key`.
+- **Counter scope** per series: `crm_sequence.series_key` = the series key (`VARCHAR(32)`), `period_key` = the rendered
+  format with `#` for the counter. A changed format within a series starts a new scope; the uniqueness guard
+  (`crm_quote_number_taken`, 409 `CRM_013`) still refuses a number another scope already gave.
+- **A series removed from the catalogue.** Issued quotes keep their number, key and label snapshot and render as
+  before (pages, PDF, API show the snapshot); a draft of a removed series cannot be sent until another series is chosen
+  (`error.quote_series_unknown`).
+
+### 30.4 Owner decision D-20261129-24: series also group quotes
+
+- **Filter.** `QuoteReader::quotes(string $dealId, list<string> $seriesKeys = [])` and `quotes.list` (`GET
+  /deals/{id}/quotes?series_key=a,b`, comma-separated or repeated) keep only those series. There is no quote export in
+  0.16.0; a later one takes the same filter.
+- **Totals port** `Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface::totals(TenantRef $tenant,
+  QuoteTotalsQuery $query = new QuoteTotalsQuery()): list<QuoteSeriesTotals>` (public alias; the caller's tenant only,
+  another is a 404; `view`, and `view` on the deal of `dealId` (else 404); the deals of owners the caller may not see and
+  trashed deals are left out, as in the lists; the per-record `nowo_crm_kit.record_access_check` denials are not
+  applied to totals, a host denying single deals filters with `dealId`).
+  `QuoteTotalsQuery(?DateImmutable $from, ?DateImmutable $to, list<string> $seriesKeys, list<QuoteStatus> $statuses,
+  ?string $dealId)`: creation date (UTC, both ends included), series, statuses (empty = all but `superseded`, so a
+  revised quote counts once), one deal. `QuoteSeriesTotals(string $seriesKey, string $seriesLabel, int $count,
+  list<QuoteCurrencyTotals> $perCurrency)`, `QuoteCurrencyTotals(string $currency, MinorMoney $net, MinorMoney $tax,
+  MinorMoney $total)`. One grouped query (series × currency); `perCurrency` is empty without `amounts_view` (counts
+  only). No summary block in the kit's UI yet (the host renders it).
+- **Audit ZEP-v.** IPv4-mapped clients (`::ffff:a.b.c.d`) are keyed by their IPv4 address; the redaction sweep pages
+  over tenants with a recipient, a link e-mail or an unredacted answer; a provider's retention outside 1–36500 days
+  skips that tenant (logged); `quotes.public_base_url` is an origin only.
+- **Label snapshot** shown on the deal's quotes list, the quote page, the PDF and the API (`series_key`, text
+  `series_label`).
+
+## 31. Addendum: article suggester port (FR-081, 0.16.0)
+
+- `CrmArticleSuggesterInterface::suggest(TenantRef $tenant, string $subject, int $limit): list<CrmSuggestedArticle>`
+  (`title` ≤ 200, absolute http(s) `url` ≤ 2048 bytes, plain `excerpt` ≤ 500); default `NullCrmArticleSuggester`
+  (nothing); `knowledge.article_suggester` (service id, default null). Used by block D's ticket replies; no caller in
+  0.16.0.

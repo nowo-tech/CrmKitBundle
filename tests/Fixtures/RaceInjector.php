@@ -21,6 +21,8 @@ use Nowo\CrmKitBundle\Domain\Model\HubSpot\ExternalRef;
 use Nowo\CrmKitBundle\Domain\Model\HubSpot\HubSpotConnection;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\NextAction;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\PartyStage;
+use Nowo\CrmKitBundle\Domain\Model\Quote\Quote;
+use Nowo\CrmKitBundle\Domain\Model\Quote\QuoteAnswer;
 use Nowo\CrmKitBundle\Domain\Model\RoleAssignment;
 use Nowo\CrmKitBundle\Domain\Model\Tag;
 use Nowo\CrmKitBundle\Domain\Model\Tagging;
@@ -54,6 +56,12 @@ final class RaceInjector
         $short  = (new ReflectionClass($object))->getShortName();
         if ($object instanceof NextAction && ($this->context->races['NextActionLock'] ?? 0) > 0) {
             --$this->context->races['NextActionLock'];
+
+            throw new LockWaitTimeoutException(new class('Lock wait timeout exceeded.') extends AbstractException {}, null);
+        }
+        if ($object instanceof QuoteAnswer && ($this->context->races['QuoteAnswerLock'] ?? 0) > 0) {
+            // 0.16.0 (audit ZEP-L1): the answer's unit waits on a lock until the timeout.
+            --$this->context->races['QuoteAnswerLock'];
 
             throw new LockWaitTimeoutException(new class('Lock wait timeout exceeded.') extends AbstractException {}, null);
         }
@@ -112,6 +120,18 @@ final class RaceInjector
             --$this->context->races['TagRename'];
             $this->insertTwin($args->getObjectManager(), $object);
         }
+        if ($object instanceof Quote && ($this->context->races['QuoteNumber'] ?? 0) > 0 && $object->getNumber() !== null) {
+            // 0.16.0 (audit ZEP-I5): a first send of another series stored the same number just before our flush.
+            --$this->context->races['QuoteNumber'];
+            $em = $args->getObjectManager();
+            $em->getConnection()->insert($em->getClassMetadata(Quote::class)->getTableName(), ['id' => '01900000-0000-7000-8000-' . str_pad((string) ++$this->twins, 12, '0', STR_PAD_LEFT), 'tenant_id' => $object->getTenantId(), 'deal_id' => $object->getDealId(), 'number' => $object->getNumber(), 'revision' => 1, 'status' => 'sent', 'title' => 'Racer', 'currency' => 'EUR', 'valid_until' => '2026-12-31', 'net_minor' => 0, 'tax_minor' => 0, 'gross_minor' => 0, 'line_count' => 0, 'version' => 1, 'created_at' => '2026-11-18 10:00:00', 'updated_at' => '2026-11-18 10:00:00.000000']);
+        }
+        if ($object instanceof Quote && ($this->context->races['QuoteVersion'] ?? 0) > 0) {
+            // 0.16.0: another writer saved the quote just before our flush.
+            --$this->context->races['QuoteVersion'];
+            $em = $args->getObjectManager();
+            $em->getConnection()->executeStatement('UPDATE ' . $em->getClassMetadata(Quote::class)->getTableName() . ' SET version = version + 1 WHERE id = ?', [$object->getId()]);
+        }
         if (!$object instanceof CrmRecord || !$this->context->bumpVersions) {
             return;
         }
@@ -160,7 +180,9 @@ final class RaceInjector
             $object instanceof Product => ['id' => $id, 'tenant_id' => $object->getTenantId(), 'name' => 'Racer', 'sku' => $object->getSku(), 'unit_price_minor' => 1, 'currency' => 'EUR', 'tax_rate_e4' => 0, 'archived' => 0, 'version' => 1, 'created_at' => $at, 'updated_at' => $at . '.000000'],
             // 0.15.0: another job's activity with the same source key on the same record.
             $object instanceof Engagement => ['id' => $id, 'tenant_id' => $object->getTenantId(), 'kind' => $object->getKind()->value, 'subject_type' => $object->getSubjectType()->value, 'subject_id' => $object->getSubjectId(), 'occurred_at' => $at, 'cancelled' => 0, 'ics_sequence' => 0, 'author_id' => $object->getAuthorId(), 'source_key' => $object->getSourceKey(), 'visibility' => 'shared', 'version' => 1, 'created_at' => $at, 'updated_at' => $at . '.000000'],
-            default                       => null,
+            // 0.16.0: a racing answer to the same quote.
+            $object instanceof QuoteAnswer => ['id' => $id, 'tenant_id' => $object->getTenantId(), 'quote_id' => $object->getQuoteId(), 'decision' => 'rejected', 'typed_name' => 'Racer', 'email' => $object->getEmail(), 'answered_at' => $at . '.000000', 'ip' => '10.0.0.1', 'user_agent' => 'Racer', 'document_hash' => $object->getDocumentHash(), 'provider' => 'link'],
+            default                        => null,
         };
         if ($row !== null) {
             $em->getConnection()->insert($table, $row);

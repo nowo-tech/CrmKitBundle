@@ -18,10 +18,11 @@ final readonly class ActorRef
     public const ANONYMISED = 'anonymised';
 
     /**
-     * Whether an id is reserved by the CRM and may never act or own (the anonymised placeholder).
+     * Whether an id is reserved by the CRM and may never act or own as a person: the anonymised placeholder and
+     * **(0.14.1)** a system actor's `system:<key>` ({@see SystemActor}).
      */
     public static function isReserved(string $id): bool
     {
-        return $id === self::ANONYMISED;
+        return $id === self::ANONYMISED || SystemActor::isSystemId($id);
     }
 }

@@ -25,6 +25,7 @@ use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
@@ -179,25 +180,25 @@ final class KernelBootTest extends KernelTestCase
             $b->setDefinition('app.jobs', new ChildDefinition('app.base'));
         });
         self::assertSame('app.jobs', (string) $child->getAlias('nowo_crm_kit.actor_access_checker'));
-        $static = $build(static fn (ContainerBuilder $b) => $b->register('app.jobs')->setFactory([TestJobAreas::class, 'create']));
+        $static = $build(static fn (ContainerBuilder $b): Definition => $b->register('app.jobs')->setFactory([TestJobAreas::class, 'create']));
         self::assertSame('app.jobs', (string) $static->getAlias('nowo_crm_kit.actor_access_checker'));
         $service = $build(static function (ContainerBuilder $b): void {
             $b->register('app.factory', TestJobAreas::class);
             $b->register('app.jobs')->setFactory([new Reference('app.factory'), 'create']);
         });
         self::assertSame('app.jobs', (string) $service->getAlias('nowo_crm_kit.actor_access_checker'));
-        $byId = $build(static fn (ContainerBuilder $b) => $b->register(TestJobAreas::class), TestJobAreas::class);
+        $byId = $build(static fn (ContainerBuilder $b): Definition => $b->register(TestJobAreas::class), TestJobAreas::class);
         self::assertSame(TestJobAreas::class, (string) $byId->getAlias('nowo_crm_kit.actor_access_checker'), 'an id that is the class');
-        // A factory that does not declare its class: the build names the fix.
+        // A factory whose class cannot be told (no such method, or a plain function): the build names the fix.
         try {
-            $build(static fn (ContainerBuilder $b) => $b->register('app.jobs')->setFactory([TestJobAreas::class, 'anything']));
+            $build(static fn (ContainerBuilder $b): Definition => $b->register('app.jobs')->setFactory([TestJobAreas::class, 'missing']));
             self::fail('an unresolvable class was accepted');
         } catch (InvalidConfigurationException $e) {
             self::assertStringContainsString('set `class:` on its definition', $e->getMessage());
         }
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessage('set `class:` on its definition');
-        $build(static fn (ContainerBuilder $b) => $b->register('app.jobs')->setFactory('app_make_jobs'));
+        $build(static fn (ContainerBuilder $b): Definition => $b->register('app.jobs')->setFactory('app_make_jobs'));
     }
 
     public function testAnonymousUseIsRefusedInProdAndTurnsScopingOff(): void

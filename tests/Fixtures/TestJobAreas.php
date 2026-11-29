@@ -93,12 +93,4 @@ final readonly class TestJobAreas implements CrmKitAccessCheckerInterface, CrmAc
     {
         return new self($context);
     }
-
-    /**
-     * A factory that does not declare it (audit ZET-I2).
-     */
-    public static function anything(TestContext $context): object
-    {
-        return new self($context);
-    }
 }

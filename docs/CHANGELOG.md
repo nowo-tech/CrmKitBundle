@@ -33,8 +33,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Documentation
+
+- Spec Kit code inventory re-audited at 616/616 `src/` files (the three 0.13.0 mail-log files mapped); README no longer
+  calls 0.13.0 unreleased.
+
 ### Changed
 
+- The CSV import reads through a `php://temp` stream and `fgetcsv()` instead of `SplFileObject::fgetcsv()`, which PHP 8.6 deprecates (same parsing).
+- PHP 8.6: `composer.json` allows PHP below 8.7 (was below 8.6). CI adds a forward-compatibility workflow with a
+  PHP 8.6 cell and a Symfony 8.2 cell (stable Symfony 8.2.0).
 - CI and tests only (no change to the package): the Database suite job (2 h 09 min, every engine and both time zones
   one after the other) is split into one job per engine x time zone (SQLite, MySQL 8.4, MariaDB 11.4, PostgreSQL 16;
   UTC and Europe/Madrid) running in parallel, each starting only its own server with its data directory on tmpfs. The
@@ -45,9 +53,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   same configuration earlier in the run, as a new kernel and a new container instance, instead of compiling it again
   for every test; the Database suite runs in about half the time and memory. Kernels with a configuration that cannot
   be identified (a captured closure or anonymous class) still compile their own container.
-- Tests: the two kernel tests of a host without Symfony Mailer or Messenger disable `framework.mailer` /
-  `framework.messenger` explicitly; FrameworkBundle 8.2 (installed by the Symfony 8.1 CI cells, `^8.1`) enables them as
-  soon as the package is installed, and the expected refusals were no longer reached.
 
 ## [0.13.0] - 2026-11-28
 

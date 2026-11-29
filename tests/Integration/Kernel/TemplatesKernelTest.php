@@ -100,7 +100,7 @@ final class TemplatesKernelTest extends KernelTestCase
                 $s->set('test.mailer', TestMailer::class)->public();
                 $s->alias(MailerInterface::class, 'test.mailer')->public();
             } else {
-                // A host without Symfony Mailer: FrameworkBundle 8.2 enables framework.mailer once symfony/mailer is installed.
+                // Symfony 8.2 registers the mailer on its own when symfony/mailer is installed: switch it off explicitly.
                 $container->extension('framework', ['mailer' => ['enabled' => false]]);
             }
             if ($sender) {

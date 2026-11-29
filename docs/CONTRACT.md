@@ -1447,7 +1447,7 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
   revoked by an answer, a newer revision sent, another quote accepted or the deal's purge.
 - **Numbering.** Superseded by §30.2 (number format per organisation, yearly / monthly scopes).
 
-## 31. Addendum: article suggester ### 30.2 Owner decisions relayed by Beacon (2026-11-29): number format and evidence retention per organisation
+### 30.2 Owner decisions relayed by Beacon (2026-11-29): number format and evidence retention per organisation
 
 - **One host port** `Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface` (`quotes.settings_provider`,
   service id; default `ConfiguredCrmQuoteSettings` on the configuration below):
@@ -1477,7 +1477,35 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
 - **Retention.** `nowo:crm-kit:purge` asks the provider per tenant with unredacted answers and redacts those older than
   its days (none when null).
 
-port (FR-081, 0.16.0)
+### 30.3 Owner refinement D-20261129-19: a series catalogue per organisation
+
+Supersedes the single format of §30.2 (the token rules, the validator, the uniqueness guard, the retention method and
+the concurrency stay).
+
+- **Port** `CrmQuoteSettingsProviderInterface` (`quotes.settings_provider`):
+  - `seriesFor(TenantRef $tenant): list<QuoteSeries>` — the tenant's quote series; empty = the kit default (one series
+    `default`, label "Quotes", format `quotes.number_format`, default `Q{NUM:6}`).
+  - `defaultSeriesKey(TenantRef $tenant): ?string` — the default series of quotes; null or unknown = the first series.
+  - `evidenceRetentionDaysFor(TenantRef $tenant): ?int` — as §30.2.
+  - `numberFormatFor()` is gone.
+- **Value** `Nowo\CrmKitBundle\Domain\Value\QuoteSeries(string $key, string $label, string $format)`: key 1–32 of
+  `a-z`, `0-9`, `_`, `-` starting with a letter; label one line of 1–100 characters; the format follows the validator's
+  rules (an invalid one makes sending in that series answer `crm_quote_send_unavailable`, logged; a key repeated in the
+  list: the first wins).
+- **Quote columns** `crm_quote.series_key` (`VARCHAR(32)`) and `series_label` (`VARCHAR(100)`, a snapshot taken when
+  the series is chosen); a revision keeps both and the number. `QuoteView::$seriesKey` / `$seriesLabel`.
+- **Choosing.** `QuoteInput::$seriesKey` on create (null = the default series) and on a draft without a number; a key
+  outside the tenant's catalogue is refused (`InvalidInputException` `series` → `error.quote_series_unknown`; API 422
+  `INPUT_004`). The new / edit dialogs show a series picker (UiKit choice) only when the catalogue has more than one
+  series. API: `quote.create` / `quote.update` take an optional `series_key`.
+- **Counter scope** per series: `crm_sequence.series_key` = the series key (`VARCHAR(32)`), `period_key` = the rendered
+  format with `#` for the counter. A changed format within a series starts a new scope; the uniqueness guard
+  (`crm_quote_number_taken`, 409 `CRM_013`) still refuses a number another scope already gave.
+- **A series removed from the catalogue.** Issued quotes keep their number, key and label snapshot and render as
+  before (pages, PDF, API show the snapshot); a draft of a removed series cannot be sent until another series is chosen
+  (`error.quote_series_unknown`).
+
+## 31. Addendum: article suggester port (FR-081, 0.16.0)
 
 - `CrmArticleSuggesterInterface::suggest(TenantRef $tenant, string $subject, int $limit): list<CrmSuggestedArticle>`
   (`title` ≤ 200, absolute http(s) `url` ≤ 2048 bytes, plain `excerpt` ≤ 500); default `NullCrmArticleSuggester`

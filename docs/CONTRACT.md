@@ -1335,3 +1335,58 @@ configuration: [CONFIGURATION.md](CONFIGURATION.md#product-catalogue-0140); usag
 - **Deviations.** No `DealTotals` value object for the pages (the read model `DealLineItems` carries the sums); a
   `TaxRate` is a snapshot (no tax engine); `Quantity` has four decimals; one currency per deal.
 
+
+## 30. Addendum: quotes (C-2, 0.16.0)
+
+Contract revision of Beacon spec 254 block C part 2 (task T021, FR-032 – FR-034; owner answer 2, Q-254-10, Q-254-12).
+Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
+
+- **Switch.** `quotes.enabled` (default false; needs `catalog.enabled`): six tables, services, operations, routes and
+  menu entries only while on. Sending also needs a document renderer and a mail sender (FR-Q1).
+- **Tables** (all keyed by `tenant_id VARCHAR(128)`; amounts `BIGINT` minor units):
+
+  | Table | Columns | Keys |
+  | --- | --- | --- |
+  | `crm_quote` | `id`, `tenant_id`, `deal_id`, `number` (null until sent), `revision`, `status`, `title`, `currency`, `valid_until` (date), `terms` (≤ 5000), `net_minor`, `tax_minor`, `gross_minor`, `line_count`, `sent_to`, `sent_at`, `answered_at`, `document_hash`, `revises_id`, `version`, `created_at`, `updated_at` | PK `id`; unique `(tenant_id, number, revision)`; index `(tenant_id, deal_id, created_at)`; index `(tenant_id, status, valid_until)` |
+  | `crm_quote_line` | `id`, `tenant_id`, `quote_id`, `position`, `product_id`, `name`, `sku`, `quantity_e4`, `unit_price_minor`, `discount_percent_e2`, `discount_minor`, `tax_rate_e4`, `recurring_period`, `net_minor`, `tax_minor`, `gross_minor` | PK `id`; index `(tenant_id, quote_id, position)` |
+  | `crm_quote_document` | `quote_id`, `tenant_id`, `sha256`, `content` (blob), `byte_size`, `created_at` | PK `quote_id` |
+  | `crm_quote_link` | `id`, `tenant_id`, `quote_id`, `token_hash` (SHA-256 hex), `email`, `expires_at`, `used_at`, `created_at` | PK `id`; unique `token_hash`; index `(tenant_id, quote_id)` |
+  | `crm_quote_answer` | `id`, `tenant_id`, `quote_id`, `decision`, `typed_name`, `email`, `answered_at`, `ip`, `user_agent`, `document_hash`, `reason`, `provider` | PK `id`; unique `quote_id` |
+  | `crm_sequence` | `tenant_id`, `resource`, `series_key`, `period_key`, `next_value` | PK `(tenant_id, resource, series_key, period_key)` |
+
+- **Statuses.** `QuoteStatus`: `draft` → `sent` → `accepted` / `rejected` / `expired`; `superseded` (a newer revision
+  sent, or another quote of the deal accepted). Only a draft changes; a sent revision is revised into a new draft
+  (same number, revision + 1). `QuoteDecision`: `accepted`, `rejected`.
+- **Services.** `QuoteService` (`create`, `update`, `refreshLines`, `delete`, `revise`, `send`), `QuoteReader`
+  (`quotes`, `quote`, `document`), `QuoteAnswers` (`open`, `answer`, `pdf`; public link).
+- **Ports.** `CrmDocumentRendererInterface::renderQuote(QuoteDocument, CrmBrand): RenderedPdf` (default ReportKit's
+  closed runner as is; none without it), `CrmBrandProviderInterface::brandOf(TenantRef): CrmBrand` (default ReportKit's
+  brand resolver as is, else neutral), `CrmSignatureProviderInterface` (`key()`, `answerUrl(QuoteSignatureRequest)`;
+  default the kit's own link), `CrmMailSenderInterface` (0.13.0; `CrmOutgoingMail` gains an optional attachment).
+- **Values.** `QuoteNumber`, `DocumentHash`, `RenderedPdf`, `CrmBrand`, `QuoteSignatureRequest`; read models
+  `QuoteView`, `QuoteLineView`, `QuoteAnswerView`, `QuoteDocument`.
+- **Access.** Reads `view` on the deal (amounts with `amounts_view`); writes `edit` on the deal + `amounts_view`; send
+  also the new `CrmPermission::QuotesSend` (`quotes_send`; `security.quotes_send_roles`; optional
+  `CrmKitQuoteAccessCheckerInterface::canSendQuotes()`, fallback `edit` + `amounts_view`). Hidden / trashed / foreign ⇒
+  404. Recipient and answer evidence only with `edit` on the deal.
+- **Public link.** Route loader `nowo_crm_kit_public` (the host imports it outside the CRM's access control):
+  `GET|POST /quote/{token}` (`nowo_crm_kit_quote_answer`), `GET /quote/{token}/pdf` (`nowo_crm_kit_quote_answer_pdf`).
+  One 404 for every refusal; rate limit per IP; no-store, no-referrer, noindex, strict CSP.
+- **API** (`since` 0.16.0): `quotes.list` (deal), `quote.get`, `quote.create`, `quote.update` (base version),
+  `quote.revise`, `quote.send` (capability `send_quotes`), `quote.delete` (draft; destructive tick). Codes
+  `QUOTE_LOCKED`, `QUOTE_NO_LINES`, `QUOTE_EXPIRED_DATE`, `QUOTE_SEND_UNAVAILABLE`.
+- **Concurrency.** Deal `FOR UPDATE`, then the quote; sequence row `FOR UPDATE` in the send unit; render before and
+  mail after the unit; answer: link, deal, quote; REQ-RUNTIME-003 rule 6 codes as every write.
+- **Events.** `QuoteSent`, `QuoteAnswered` (after commit, ids only). Audit `crm.quote.created` / `updated` / `deleted` /
+  `revised` / `sent` / `answered`.
+- **GDPR.** Recipient and evidence on the legal basis *contract* (Q-254-10), kept with the quote, gone with the deal's
+  purge; the contact export lists the quotes sent to the contact's addresses.
+- **Deviations.** No HubSpot quotes yet (T022); quotes need a deal (no company / contact-only quote); the mail text is
+  the kit's translated default, editable in the send dialog (no template picker yet).
+
+## 31. Addendum: article suggester port (FR-081, 0.16.0)
+
+- `CrmArticleSuggesterInterface::suggest(TenantRef $tenant, string $subject, int $limit): list<CrmSuggestedArticle>`
+  (`title` ≤ 200, absolute http(s) `url` ≤ 2048 bytes, plain `excerpt` ≤ 500); default `NullCrmArticleSuggester`
+  (nothing); `knowledge.article_suggester` (service id, default null). Used by block D's ticket replies; no caller in
+  0.16.0.

@@ -47,9 +47,14 @@ and the article suggester port of block H (FR-081). Opt-in (`quotes.enabled`, ne
   refreshed from the deal's lines and deleted; at most 100 per deal; totals never pass `MinorMoney::MAX`.
 - **Statuses** `draft` → `sent` → `accepted` / `rejected` / `expired`, and `superseded`; a sent revision never changes:
   *Revise* makes a new draft revision with the same number, and sending it supersedes the older one.
-- **Numbering per tenant** (`crm_sequence`, the key of the numbering design QN-1..10): `quotes.numbering.prefix` +
-  the next value padded to `quotes.numbering.digits`, drawn under the row's lock at the first send; gapless (a numbered
-  draft is never deleted; a failed send keeps its number for the next attempt).
+- **Numbering by series** (`crm_sequence`, the key of the numbering design QN-1..10; owner decisions D-20261129-19):
+  each organisation has a catalogue of series (`CrmQuoteSettingsProviderInterface::seriesFor()` / `defaultSeriesKey()`,
+  `QuoteSeries`; default one series on `quotes.number_format`, `Q{NUM:6}`), each with its own counter; formats with
+  `{YYYY}`, `{YY}`, `{MM}`, `{NUM:n}` checked by the public `CrmQuoteNumberFormatValidator`; the counter's scope is the
+  series and the rendering (yearly / monthly resets, a new format starts a new scope); the number is drawn under the
+  row's lock at the first send; gapless within a scope (a numbered draft is never deleted); a number another scope gave
+  already is refused (`crm_quote_number_taken`, 409 `CRM_013`). The quote keeps its series key and a label snapshot; a
+  series picker shows when there are several.
 - **Send** (`quotes_send` + `edit` on the deal + `amounts_view`): the PDF is rendered through
   `CrmDocumentRendererInterface` (ReportKit's closed runner when installed; `quotes.document_renderer`), with the
   organisation brand of `CrmBrandProviderInterface` (ReportKit's brand resolver, else neutral; `quotes.brand_provider`),
@@ -57,13 +62,17 @@ and the article suggester port of block H (FR-081). Opt-in (`quotes.enabled`, ne
   or `quotes.mail_sender`) with a signed, expiring, single-use link (`CrmSignatureProviderInterface`, the kit's own by
   default). A failed mail leaves the quote sent; *Send again* makes a new link and retires the older one.
 - **Public answer page** (route loader `nowo_crm_kit_public`, `GET|POST /quote/{token}`, `GET /quote/{token}/pdf`): no
-  sign-in, no session, the quote with its lines and the PDF sent; accept (name typed and an explicit tick) or reject
+  sign-in, no session (`_stateless` routes, a stateless CSRF token id `quotes.answer_csrf_token_id`), the quote with
+  its lines and the PDF sent, in the locale it was sent in, with the organisation's brand; accept (name typed and an explicit tick) or reject
   (optional reason). One 404 for every refusal, a rate limit per client (`quotes.link_rate_limit` per 15 minutes, 429
-  with `Retry-After`), `no-store`, `no-referrer`, `noindex`, a strict CSP, seven locales by the browser's preference.
+  with `Retry-After`; or a host rate limiter, `quotes.link_rate_limiter`), `no-store`, `no-referrer`, `noindex`, a strict
+  CSP (`quotes.public_csp: false` leaves it to the host).
 - **Immutable answer** (`crm_quote_answer`): decision, name typed, the e-mail the link went to, time, full IP, user
   agent (512), the PDF's SHA-256, the reason; shown only to those who may edit the deal. Accepted ⇒ the deal moves to
   its funnel's won stage and its other open quotes are superseded; rejected ⇒ lost (`quotes.lost_reason`, the reason
-  as lost note) when no other sent quote of the deal is open.
+  as lost note) when no other sent quote of the deal is open. The personal fields are redacted after
+  `quotes.answer_evidence_retention_days` (default five years; per organisation through the settings provider) by the
+  purge, or on request (`QuoteService::redactAnswer()`); decision, time, PDF hash, reason and PDF stay.
 - **Pages**: the deal page's Quotes section, the quote page (lines, totals, terms, evidence), new / edit / send
   dialogs (UiKit remote dialogs, FormKit forms), refresh, revise, delete, the PDF; seven locales.
 - **API / MCP** (`since` 0.16.0): `quotes.list`, `quote.get|create|update|revise|send|delete` under `/crm/v1`

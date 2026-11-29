@@ -118,6 +118,8 @@ supersedes the older revisions.
   erasure; a contact's export lists the quotes sent to its e-mail addresses and their answers.
 - **FR-Q14** Exports: none in 0.16.0 (the list is not exported); any later CSV goes through the kit's formula
   neutralisation.
+- **FR-Q16** Revisions after review (contract §30.1 – §30.3): series catalogue per organisation, number formats, the
+  answers' evidence redaction, stateless CSRF, host rate limiter, CSP option, the quote's locale on the public page.
 - **FR-Q15** `CrmArticleSuggesterInterface::suggest(TenantRef, string $subject, int $limit): list<CrmSuggestedArticle>`
   (`title`, `url`, `excerpt`), default `NullCrmArticleSuggester`, `knowledge.article_suggester` service id.
 

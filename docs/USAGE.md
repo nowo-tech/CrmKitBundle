@@ -1457,6 +1457,37 @@ $outcome = $quotes->send($id, new QuoteSendInput(new EmailAddress('buyer@example
 
 `QuoteReader::quotes($dealId)`, `quote($id)` (a `QuoteDetail`) and `pdf($id, $locale)` read them.
 
+### Series, number formats and evidence retention per organisation
+
+```php
+use Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface;
+use Nowo\CrmKitBundle\Domain\Value\QuoteSeries;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+
+final class OrganisationQuoteSettings implements CrmQuoteSettingsProviderInterface
+{
+    public function seriesFor(TenantRef $tenant): array
+    {
+        return [new QuoteSeries('main', 'Quotes', 'P-{YYYY}-{NUM:4}'), new QuoteSeries('export', 'Export', 'X{YY}{MM}-{NUM:3}')];
+    }
+
+    public function defaultSeriesKey(TenantRef $tenant): ?string
+    {
+        return 'main';
+    }
+
+    public function evidenceRetentionDaysFor(TenantRef $tenant): ?int
+    {
+        return 1825; // null: quotes.answer_evidence_retention_days
+    }
+}
+```
+
+Each series counts on its own; `P-{YYYY}-{NUM:4}` restarts every year, `{YYYY}{MM}` every month, and a changed format
+starts a new counter without ever reusing a number. Check an organisation's format with
+`CrmQuoteNumberFormatValidator::validate($format)` (violation keys, empty = valid). With several series the new and
+edit dialogs show a series picker; the API takes `series_key`.
+
 ### Public routes
 
 ```yaml

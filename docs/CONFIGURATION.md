@@ -726,9 +726,14 @@ nowo_crm_kit:
         enabled: true
         validity_days: 30
         default_terms: null
-        numbering: { prefix: 'Q', digits: 6 }
+        number_format: 'Q{NUM:6}' # the default series; a settings provider gives a catalogue per organisation
+        settings_provider: null   # service id of a CrmQuoteSettingsProviderInterface (series, evidence retention)
         link_ttl_days: 30
         link_rate_limit: 30
+        link_rate_limiter: null   # service id of a Symfony RateLimiterFactoryInterface (shared pool)
+        public_csp: true
+        answer_csrf_token_id: submit
+        answer_evidence_retention_days: 1825
         lost_reason: price
         public_path: /quote
         document_renderer: null   # service id; null = ReportKit's closed PDF runner when installed
@@ -746,8 +751,12 @@ nowo_crm_kit:
 | `quotes.enabled` | `false` | Quotes from deals, numbering, the PDF, the customer's answer link |
 | `quotes.validity_days` | `30` | Default validity of a new quote (1–365 days) |
 | `quotes.default_terms` | `null` | Terms of a new quote (≤ 5000 characters) |
-| `quotes.numbering.prefix` | `Q` | Prefix of quote numbers (0–16 characters of A–Z, 0–9, `-`, `/`) |
-| `quotes.numbering.digits` | `6` | Zero-padding of the sequence value (1–12) |
+| `quotes.number_format` | `Q{NUM:6}` | Format of the default series: `{YYYY}`, `{YY}`, `{MM}`, one `{NUM}` / `{NUM:n}` (n 1–10), literals `A-Z a-z 0-9 / . _ -`, at most 60 characters rendered |
+| `quotes.settings_provider` | `null` | Host `CrmQuoteSettingsProviderInterface`: series catalogue (each with its own counter) and evidence retention per organisation |
+| `quotes.link_rate_limiter` | `null` | Host Symfony rate limiter of the public page (else the kit's window of `link_rate_limit`) |
+| `quotes.public_csp` | `true` | Send the kit's strict CSP on the public page; `false`: the host's only |
+| `quotes.answer_csrf_token_id` | `submit` | CSRF token id of the public forms; list it in `framework.csrf_protection.stateless_token_ids` |
+| `quotes.answer_evidence_retention_days` | `1825` | Days after which the purge redacts an answer's name, e-mail, IP and user agent; `null` = keep |
 | `quotes.link_ttl_days` | `30` | A link stops at the end of the validity date, at most this many days after the send (1–180) |
 | `quotes.link_rate_limit` | `30` | Requests of the public page per client IP and 15 minutes (1–1000) |
 | `quotes.lost_reason` | `price` | Lost reason (a `pipeline.lost_reasons` key) of a deal whose quote is rejected; null = the first configured |

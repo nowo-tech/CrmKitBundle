@@ -345,14 +345,18 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   deal, CRM switched off for the tenant: the same 404 page, no detail, no enumeration of numbers.
 - **Rate limit.** `quotes.link_rate_limit` requests per client (a hash of its IP) and 15 minutes, counted before the
   token is looked at (429 with `Retry-After`); the windows are forgotten by the daily purge.
-- **The page.** Standalone, no script, no inline style, no session cookie and so no CSRF token (the token in the URL is
-  the request's secret); `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`,
+- **The page.** Standalone, no script, no inline style, `_stateless` routes and no session cookie; the forms carry a
+  stateless CSRF token (`quotes.answer_csrf_token_id`, the host's same-origin token manager) on top of the URL's secret; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; style-src
-  'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`. It shows the quote only:
+  'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` (or none with
+  `quotes.public_csp: false`: the host's own header is then the only one). It shows the quote only:
   no recipient, no other personal data. The PDF is served with `Content-Security-Policy: default-src 'none'; sandbox`.
 - **Evidence.** The answer row has no update path: decision, name typed, the e-mail the link went to, the time
   (microseconds), the full IP (Q-254-10, legal basis contract), the user agent (control characters removed, 512
   characters), the SHA-256 of the PDF answered (the exact bytes sent, stored), the reason. One per revision (unique key).
+  The only change is the redaction of the personal fields after the retention period or on request.
+- **Numbering.** A number is checked against the tenant's issued numbers under the sequence lock; two series whose
+  formats render the same text never give the same number (409).
 - **Amounts.** Hidden without `amounts_view` on pages, the PDF route, the API (and the API's amounts tick); the PDF is
   only rendered or served with `amounts_view`.
 - **Texts.** Titles, terms, line names, the name typed and the reason are tenant or customer text, printed escaped in

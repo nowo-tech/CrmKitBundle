@@ -48,7 +48,7 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
    -- MySQL 8.4
      CREATE TABLE nowo_crm_sequence (next_value BIGINT NOT NULL, tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL
         COLLATE `utf8mb4_0900_bin`, resource VARCHAR(32) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
-        series_key VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, period_key VARCHAR(8) CHARACTER
+        series_key VARCHAR(32) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, period_key VARCHAR(64) CHARACTER
         SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, PRIMARY KEY (tenant_id, resource, series_key, period_key));
      CREATE TABLE nowo_crm_quote_link (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
         `utf8mb4_0900_bin`, quote_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, token_hash
@@ -66,23 +66,25 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         INDEX nowo_crm_quote_line_quote (tenant_id, quote_id, position), PRIMARY KEY (id));
      CREATE TABLE nowo_crm_quote_answer (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
         `utf8mb4_0900_bin`, quote_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, decision
-        VARCHAR(16) NOT NULL, typed_name VARCHAR(200) NOT NULL, email VARCHAR(254) NOT NULL, answered_at DATETIME(6) NOT
-        NULL, ip VARCHAR(45) NOT NULL, user_agent VARCHAR(512) NOT NULL, document_hash VARCHAR(64) CHARACTER SET utf8mb4
-        NOT NULL COLLATE `utf8mb4_0900_bin`, reason VARCHAR(500) DEFAULT NULL, provider VARCHAR(32) NOT NULL, id
-        VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, UNIQUE INDEX nowo_crm_quote_answer_quote
-        (quote_id), PRIMARY KEY (id));
+        VARCHAR(16) NOT NULL, typed_name VARCHAR(200) DEFAULT NULL, email VARCHAR(254) DEFAULT NULL, answered_at
+        DATETIME(6) NOT NULL, ip VARCHAR(45) DEFAULT NULL, user_agent VARCHAR(512) DEFAULT NULL, document_hash VARCHAR(64)
+        CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, reason VARCHAR(500) DEFAULT NULL, provider VARCHAR(32)
+        NOT NULL, redacted_at DATETIME DEFAULT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE
+        `utf8mb4_0900_bin`, INDEX nowo_crm_quote_answer_retention (tenant_id, redacted_at, answered_at), UNIQUE INDEX
+        nowo_crm_quote_answer_quote (quote_id), PRIMARY KEY (id));
      CREATE TABLE nowo_crm_quote (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
-        deal_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, number VARCHAR(32) CHARACTER SET
-        utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, revision INT NOT NULL, revises_id VARCHAR(36) CHARACTER SET
-        utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, status VARCHAR(16) NOT NULL, title VARCHAR(200) NOT NULL,
-        currency VARCHAR(3) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, valid_until DATE NOT NULL, terms
-        LONGTEXT DEFAULT NULL, net_minor BIGINT NOT NULL, tax_minor BIGINT NOT NULL, gross_minor BIGINT NOT NULL,
+        deal_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, number VARCHAR(60) CHARACTER SET
+        utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, revision INT NOT NULL, series_key VARCHAR(32) CHARACTER SET
+        utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, series_label VARCHAR(100) DEFAULT NULL, revises_id VARCHAR(36)
+        CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, status VARCHAR(16) NOT NULL, title VARCHAR(200) NOT
+        NULL, currency VARCHAR(3) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, valid_until DATE NOT NULL,
+        terms LONGTEXT DEFAULT NULL, net_minor BIGINT NOT NULL, tax_minor BIGINT NOT NULL, gross_minor BIGINT NOT NULL,
         line_count INT NOT NULL, sent_to VARCHAR(254) DEFAULT NULL, sent_at DATETIME DEFAULT NULL, answered_at DATETIME
-        DEFAULT NULL, document_hash VARCHAR(64) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, version INT
-        DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT NULL, id VARCHAR(36) CHARACTER SET
-        utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_quote_deal (tenant_id, deal_id, created_at), INDEX
-        nowo_crm_quote_status (tenant_id, status, valid_until), UNIQUE INDEX nowo_crm_quote_number (tenant_id, number,
-        revision), PRIMARY KEY (id));
+        DEFAULT NULL, document_hash VARCHAR(64) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, locale
+        VARCHAR(5) DEFAULT NULL, version INT DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT
+        NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_quote_deal
+        (tenant_id, deal_id, created_at), INDEX nowo_crm_quote_status (tenant_id, status, valid_until), UNIQUE INDEX
+        nowo_crm_quote_number (tenant_id, number, revision), PRIMARY KEY (id));
      CREATE TABLE nowo_crm_quote_document (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
         `utf8mb4_0900_bin`, sha256 VARCHAR(64) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, content LONGTEXT
         NOT NULL, byte_size INT NOT NULL, created_at DATETIME NOT NULL, quote_id VARCHAR(36) CHARACTER SET utf8mb4 NOT
@@ -90,7 +92,7 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
    -- MariaDB 11.4: the same with COLLATE `utf8mb4_nopad_bin` instead of `utf8mb4_0900_bin`
    -- PostgreSQL 16
      CREATE TABLE nowo_crm_sequence (next_value BIGINT NOT NULL, tenant_id VARCHAR(128) NOT NULL, resource VARCHAR(32)
-        NOT NULL, series_key VARCHAR(16) NOT NULL, period_key VARCHAR(8) NOT NULL, PRIMARY KEY (tenant_id, resource,
+        NOT NULL, series_key VARCHAR(32) NOT NULL, period_key VARCHAR(64) NOT NULL, PRIMARY KEY (tenant_id, resource,
         series_key, period_key));
      CREATE TABLE nowo_crm_quote_link (tenant_id VARCHAR(128) NOT NULL, quote_id VARCHAR(36) NOT NULL, token_hash
         VARCHAR(64) NOT NULL, email VARCHAR(254) NOT NULL, expires_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, used_at
@@ -105,17 +107,19 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         tax_minor BIGINT NOT NULL, gross_minor BIGINT NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_line_quote ON nowo_crm_quote_line (tenant_id, quote_id, position);
      CREATE TABLE nowo_crm_quote_answer (tenant_id VARCHAR(128) NOT NULL, quote_id VARCHAR(36) NOT NULL, decision
-        VARCHAR(16) NOT NULL, typed_name VARCHAR(200) NOT NULL, email VARCHAR(254) NOT NULL, answered_at TIMESTAMP(6)
-        WITHOUT TIME ZONE NOT NULL, ip VARCHAR(45) NOT NULL, user_agent VARCHAR(512) NOT NULL, document_hash VARCHAR(64)
-        NOT NULL, reason VARCHAR(500) DEFAULT NULL, provider VARCHAR(32) NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY
-        (id));
+        VARCHAR(16) NOT NULL, typed_name VARCHAR(200) DEFAULT NULL, email VARCHAR(254) DEFAULT NULL, answered_at
+        TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, ip VARCHAR(45) DEFAULT NULL, user_agent VARCHAR(512) DEFAULT NULL,
+        document_hash VARCHAR(64) NOT NULL, reason VARCHAR(500) DEFAULT NULL, provider VARCHAR(32) NOT NULL, redacted_at
+        TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+     CREATE INDEX nowo_crm_quote_answer_retention ON nowo_crm_quote_answer (tenant_id, redacted_at, answered_at);
      CREATE UNIQUE INDEX nowo_crm_quote_answer_quote ON nowo_crm_quote_answer (quote_id);
-     CREATE TABLE nowo_crm_quote (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, number VARCHAR(32)
-        DEFAULT NULL, revision INT NOT NULL, revises_id VARCHAR(36) DEFAULT NULL, status VARCHAR(16) NOT NULL, title
-        VARCHAR(200) NOT NULL, currency VARCHAR(3) NOT NULL, valid_until DATE NOT NULL, terms TEXT DEFAULT NULL, net_minor
-        BIGINT NOT NULL, tax_minor BIGINT NOT NULL, gross_minor BIGINT NOT NULL, line_count INT NOT NULL, sent_to
-        VARCHAR(254) DEFAULT NULL, sent_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, answered_at TIMESTAMP(0) WITHOUT
-        TIME ZONE DEFAULT NULL, document_hash VARCHAR(64) DEFAULT NULL, version INT DEFAULT 1 NOT NULL, created_at
+     CREATE TABLE nowo_crm_quote (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, number VARCHAR(60)
+        DEFAULT NULL, revision INT NOT NULL, series_key VARCHAR(32) DEFAULT NULL, series_label VARCHAR(100) DEFAULT NULL,
+        revises_id VARCHAR(36) DEFAULT NULL, status VARCHAR(16) NOT NULL, title VARCHAR(200) NOT NULL, currency VARCHAR(3)
+        NOT NULL, valid_until DATE NOT NULL, terms TEXT DEFAULT NULL, net_minor BIGINT NOT NULL, tax_minor BIGINT NOT
+        NULL, gross_minor BIGINT NOT NULL, line_count INT NOT NULL, sent_to VARCHAR(254) DEFAULT NULL, sent_at
+        TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, answered_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+        document_hash VARCHAR(64) DEFAULT NULL, locale VARCHAR(5) DEFAULT NULL, version INT DEFAULT 1 NOT NULL, created_at
         TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, id VARCHAR(36) NOT
         NULL, PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_deal ON nowo_crm_quote (tenant_id, deal_id, created_at);
@@ -126,7 +130,7 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         NULL, PRIMARY KEY (quote_id));
    -- SQLite
      CREATE TABLE nowo_crm_sequence (next_value BIGINT NOT NULL, tenant_id VARCHAR(128) NOT NULL, resource VARCHAR(32)
-        NOT NULL, series_key VARCHAR(16) NOT NULL, period_key VARCHAR(8) NOT NULL, PRIMARY KEY (tenant_id, resource,
+        NOT NULL, series_key VARCHAR(32) NOT NULL, period_key VARCHAR(64) NOT NULL, PRIMARY KEY (tenant_id, resource,
         series_key, period_key));
      CREATE TABLE nowo_crm_quote_link (tenant_id VARCHAR(128) NOT NULL, quote_id VARCHAR(36) NOT NULL, token_hash
         VARCHAR(64) NOT NULL, email VARCHAR(254) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL,
@@ -141,17 +145,20 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
         PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_line_quote ON nowo_crm_quote_line (tenant_id, quote_id, position);
      CREATE TABLE nowo_crm_quote_answer (tenant_id VARCHAR(128) NOT NULL, quote_id VARCHAR(36) NOT NULL, decision
-        VARCHAR(16) NOT NULL, typed_name VARCHAR(200) NOT NULL, email VARCHAR(254) NOT NULL, answered_at DATETIME NOT
-        NULL, ip VARCHAR(45) NOT NULL, user_agent VARCHAR(512) NOT NULL, document_hash VARCHAR(64) NOT NULL, reason
-        VARCHAR(500) DEFAULT NULL, provider VARCHAR(32) NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+        VARCHAR(16) NOT NULL, typed_name VARCHAR(200) DEFAULT NULL, email VARCHAR(254) DEFAULT NULL, answered_at DATETIME
+        NOT NULL, ip VARCHAR(45) DEFAULT NULL, user_agent VARCHAR(512) DEFAULT NULL, document_hash VARCHAR(64) NOT NULL,
+        reason VARCHAR(500) DEFAULT NULL, provider VARCHAR(32) NOT NULL, redacted_at DATETIME DEFAULT NULL, id VARCHAR(36)
+        NOT NULL, PRIMARY KEY (id));
+     CREATE INDEX nowo_crm_quote_answer_retention ON nowo_crm_quote_answer (tenant_id, redacted_at, answered_at);
      CREATE UNIQUE INDEX nowo_crm_quote_answer_quote ON nowo_crm_quote_answer (quote_id);
-     CREATE TABLE nowo_crm_quote (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, number VARCHAR(32)
-        DEFAULT NULL, revision INTEGER NOT NULL, revises_id VARCHAR(36) DEFAULT NULL, status VARCHAR(16) NOT NULL, title
-        VARCHAR(200) NOT NULL, currency VARCHAR(3) NOT NULL, valid_until DATE NOT NULL, terms CLOB DEFAULT NULL, net_minor
-        BIGINT NOT NULL, tax_minor BIGINT NOT NULL, gross_minor BIGINT NOT NULL, line_count INTEGER NOT NULL, sent_to
-        VARCHAR(254) DEFAULT NULL, sent_at DATETIME DEFAULT NULL, answered_at DATETIME DEFAULT NULL, document_hash
-        VARCHAR(64) DEFAULT NULL, version INTEGER DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME
-        NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+     CREATE TABLE nowo_crm_quote (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, number VARCHAR(60)
+        DEFAULT NULL, revision INTEGER NOT NULL, series_key VARCHAR(32) DEFAULT NULL, series_label VARCHAR(100) DEFAULT
+        NULL, revises_id VARCHAR(36) DEFAULT NULL, status VARCHAR(16) NOT NULL, title VARCHAR(200) NOT NULL, currency
+        VARCHAR(3) NOT NULL, valid_until DATE NOT NULL, terms CLOB DEFAULT NULL, net_minor BIGINT NOT NULL, tax_minor
+        BIGINT NOT NULL, gross_minor BIGINT NOT NULL, line_count INTEGER NOT NULL, sent_to VARCHAR(254) DEFAULT NULL,
+        sent_at DATETIME DEFAULT NULL, answered_at DATETIME DEFAULT NULL, document_hash VARCHAR(64) DEFAULT NULL, locale
+        VARCHAR(5) DEFAULT NULL, version INTEGER DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT
+        NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
      CREATE INDEX nowo_crm_quote_deal ON nowo_crm_quote (tenant_id, deal_id, created_at);
      CREATE INDEX nowo_crm_quote_status ON nowo_crm_quote (tenant_id, status, valid_until);
      CREATE UNIQUE INDEX nowo_crm_quote_number ON nowo_crm_quote (tenant_id, number, revision);
@@ -162,27 +169,38 @@ With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: 
 
 2. **Public routes.** Import the customer's answer page **outside** the CRM's access control (no sign-in), for example
    `crm_public: { resource: ., type: nowo_crm_kit_public }` at the site root (`quotes.public_path`, default `/quote`),
-   and allow anonymous access to that path in `security.access_control`. The routes are `nowo_crm_kit_quote_answer`
-   and `nowo_crm_kit_quote_answer_pdf`.
-3. **PDF and mail.** Sending needs a document renderer (`composer require nowo-tech/report-kit-bundle` for its closed
+   and allow anonymous access to that path in `security.access_control` (a stateless firewall is fine). The routes
+   are `nowo_crm_kit_quote_answer` and `nowo_crm_kit_quote_answer_pdf`, both `_stateless`. List the answer forms' CSRF
+   token id (`quotes.answer_csrf_token_id`, default `submit`) in `framework.csrf_protection.stateless_token_ids` so the
+   page never opens a session. Leave `quotes.public_csp: true` (the kit's strict CSP) or set it to `false` and let your
+   own header be the only one.
+3. **Numbering.** One series `default` with `quotes.number_format` (default `Q{NUM:6}`), or a catalogue of series per
+   organisation from a host `CrmQuoteSettingsProviderInterface` (`quotes.settings_provider`). Formats use `{YYYY}`,
+   `{YY}`, `{MM}` and `{NUM}` / `{NUM:n}`; check them with the public `CrmQuoteNumberFormatValidator`.
+4. **Evidence retention.** `nowo:crm-kit:purge` redacts the personal fields of quote answers after
+   `quotes.answer_evidence_retention_days` (default 1825, five years; per organisation through the settings provider;
+   `null` keeps them). Set it before the first purge if your retention differs.
+5. **PDF and mail.** Sending needs a document renderer (`composer require nowo-tech/report-kit-bundle` for its closed
    PDF runner, or `quotes.document_renderer`) and a mail sender (MailKit's on Symfony Mailer, or `quotes.mail_sender`).
    Without them quotes can be made and edited, but not sent. A brand per organisation (name, logo as a `data:` URI,
    colours) comes from `quotes.brand_provider`.
-4. **Permissions.** New `quotes_send` (`security.quotes_send_roles`, default `[ROLE_ADMIN]`). A host area checker
+6. **Permissions.** New `quotes_send` (`security.quotes_send_roles`, default `[ROLE_ADMIN]`). A host area checker
    implements `CrmKitQuoteAccessCheckerInterface::canSendQuotes()`; without it, sending is granted to whoever may edit
    and view amounts. Quotes need `edit` on the deal and `amounts_view` to write, `view` to read.
-5. **Schedule.** `nowo:crm-kit:purge` (daily) now also writes `expired` on sent quotes past their validity date and
-   forgets the public link's rate windows.
-6. **API / MCP** (with `api.enabled`): seven new operations and their routes (`/deals/{id}/quotes`, `/quotes/{id}`);
+7. **Schedule.** `nowo:crm-kit:purge` (daily) now also writes `expired` on sent quotes past their validity date,
+   forgets the public link's rate windows (or set `quotes.link_rate_limiter` to a Symfony rate limiter on a shared pool)
+   and redacts old answers (point 4).
+8. **API / MCP** (with `api.enabled`): seven new operations and their routes (`/deals/{id}/quotes`, `/quotes/{id}`);
    an MCP host mirrors `tests/Contract/crm-api-v1.json` (`since: 0.16.0`). New codes `CRM_011` (quote locked, 409) and
-   `CRM_012` (sending unavailable, 503).
-7. **Privacy text.** The answer to a quote keeps the name typed, the e-mail address the link went to, the time, the
+   `CRM_012` (sending unavailable, 503) and `CRM_013` (a series gave a number already used, 409).
+9. **Privacy text.** The answer to a quote keeps the name typed, the e-mail address the link went to, the time, the
    full IP address and user agent and the hash of the PDF (legal basis: contract). Mention it in your privacy notice.
-   It is kept with the quote and erased with the deal's purge, not with the contact's erasure.
-8. **Breaking for custom code only.** `CrmPermission` has a new case `QuotesSend` (exhaustive `match` over it must add
+   The personal fields are redacted after the retention period (point 4) or on request (`QuoteService::redactAnswer()`);
+   the rest is kept with the quote and erased with the deal's purge, not with the contact's erasure.
+10. **Breaking for custom code only.** `CrmPermission` has a new case `QuotesSend` (exhaustive `match` over it must add
    it); `CrmOutgoingMail` has a new optional `$attachments` argument; the reserved `quotes` configuration section now
    holds the quote settings (`invoices` stays reserved).
-9. **Keep it on once used**: with `quotes.enabled: false` the six tables are not mapped, so a purged deal leaves its
+11. **Keep it on once used**: with `quotes.enabled: false` the six tables are not mapped, so a purged deal leaves its
    quotes behind. Export and drop the tables if you switch it off for good.
 
 ## To 0.15.0

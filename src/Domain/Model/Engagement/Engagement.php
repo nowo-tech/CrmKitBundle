@@ -40,6 +40,10 @@ class Engagement
 
     private int $version = 1;
 
+    private ?string $authorLabel = null;
+
+    private ?string $sourceKey = null;
+
     private DateTimeImmutable $updatedAt;
 
     /**
@@ -160,6 +164,28 @@ class Engagement
     public function getAuthorId(): ?string
     {
         return $this->authorId;
+    }
+
+    /** A system author's display label (0.15.0; null for a person). */
+    public function getAuthorLabel(): ?string
+    {
+        return $this->authorLabel;
+    }
+
+    /** The idempotency key a job wrote it under (0.15.0; null when logged from the pages). */
+    public function getSourceKey(): ?string
+    {
+        return $this->sourceKey;
+    }
+
+    /**
+     * Records how a job wrote it (0.15.0): a system author's label and the idempotency key (both validated by the
+     * service).
+     */
+    public function markJob(?string $authorLabel, ?string $sourceKey): void
+    {
+        $this->authorLabel = $authorLabel;
+        $this->sourceKey   = $sourceKey;
     }
 
     /** The optimistic version. */

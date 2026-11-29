@@ -10,7 +10,7 @@ use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 /**
- * An access checker that also decides for an explicit person, without a session (0.14.1): what a server-side job
+ * An access checker that also decides for an explicit person, without a session (0.15.0): what a server-side job
  * ({@see \Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface}) asks before it writes as that person. A host
  * checker that does not implement it refuses every job write as a person. Deny by default.
  */

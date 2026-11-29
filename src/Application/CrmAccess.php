@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Application;
 
 use DateTimeZone;
 use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
+use Nowo\CrmKitBundle\Application\Access\JobCaller;
 use Nowo\CrmKitBundle\Application\Access\SessionCaller;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
@@ -151,6 +152,26 @@ final readonly class CrmAccess
         }
 
         return new CrmContext($tenant, $actor, $this->clock->now()->setTimezone(new DateTimeZone('UTC')), $caller->origin(), $caller->hostContext());
+    }
+
+    /**
+     * The context of a server-side job write (0.15.0): the bound {@see JobCaller}'s tenant (feature gate checked) and
+     * actor, which may be a system actor's `system:<key>`; never the anonymised placeholder.
+     *
+     * @throws NotAvailableException when the gate is not bound to a job caller or the tenant is gated off
+     */
+    public function job(): CrmContext
+    {
+        $caller = $this->caller;
+        if (!$caller instanceof JobCaller || !$this->gate->isEnabled($caller->tenant())) {
+            throw new NotAvailableException();
+        }
+        $actor = $caller->actor();
+        if ($actor->value === ActorRef::ANONYMISED) {
+            throw new NotAvailableException();
+        }
+
+        return new CrmContext($caller->tenant(), $actor, $this->clock->now()->setTimezone(new DateTimeZone('UTC')), $caller->origin(), null);
     }
 
     /**

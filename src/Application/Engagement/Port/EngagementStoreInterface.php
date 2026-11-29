@@ -25,6 +25,11 @@ interface EngagementStoreInterface
     public function engagement(TenantRef $tenant, string $id): ?Engagement;
 
     /**
+     * The activity a job logged on a primary record under an idempotency key (0.15.0), or null.
+     */
+    public function bySource(TenantRef $tenant, SubjectType $type, string $subjectId, string $sourceKey): ?Engagement;
+
+    /**
      * Activities of the tenant by id (missing ids are absent).
      *
      * @param list<string> $ids

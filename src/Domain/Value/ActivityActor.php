@@ -7,7 +7,7 @@ namespace Nowo\CrmKitBundle\Domain\Value;
 use InvalidArgumentException;
 
 /**
- * Who a server-side job writes an activity as (0.14.1, {@see \Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface}):
+ * Who a server-side job writes an activity as (0.15.0, {@see \Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface}):
  *
  * - {@see self::person()}: a host person (the author, owner checks with `edit` through the explicit-actor access check),
  *   optionally `via` a system actor (the timeline and the audit then read "… via ‹label›");

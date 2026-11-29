@@ -19,7 +19,7 @@ final readonly class ActorRef
 
     /**
      * Whether an id is reserved by the CRM and may never act or own as a person: the anonymised placeholder and
-     * **(0.14.1)** a system actor's `system:<key>` ({@see SystemActor}).
+     * **(0.15.0)** a system actor's `system:<key>` ({@see SystemActor}).
      */
     public static function isReserved(string $id): bool
     {

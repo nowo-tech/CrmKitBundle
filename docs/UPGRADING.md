@@ -36,6 +36,12 @@
 
 ## To 0.16.0
 
+From **0.15.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
 ### Quotes (0.16.0, opt-in)
 
 With `quotes.enabled: true` (and `catalog.enabled: true` and `pipeline.enabled: true`, which it needs):

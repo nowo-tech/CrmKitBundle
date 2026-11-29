@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[0.16.0] - 2026-11-29](#0160---2026-11-29)
 - [[0.15.0] - 2026-11-29](#0150---2026-11-29)
 - [[0.14.0] - 2026-11-29](#0140---2026-11-29)
 - [[0.13.0] - 2026-11-28](#0130---2026-11-28)
@@ -34,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - [[0.1.0] - 2026-11-19](#010---2026-11-19)
 
 ## [Unreleased]
+
+## [0.16.0] - 2026-11-29
 
 Planned as **0.16.0**: Beacon spec 254 block C part 2 (quotes, FR-032 – FR-034; owner answer 2, Q-254-10, Q-254-12)
 and the article suggester port of block H (FR-081). Opt-in (`quotes.enabled`, needs `catalog.enabled`): six new tables

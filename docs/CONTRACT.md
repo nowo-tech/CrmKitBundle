@@ -1420,7 +1420,8 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
   `framework.csrf_protection.stateless_token_ids` (Symfony's same-origin token manager), so the page never opens a
   session. Both public routes are `_stateless: true`; the kit never reads or writes the session there (tested: no
   session cookie).
-- **Answer evidence retention.** `quotes.answer_evidence_retention_days` (null = keep, the default):
+- **Answer evidence retention.** `quotes.answer_evidence_retention_days` (see §30.2: default 1825 days, per tenant
+  through the settings provider; null = keep):
   `nowo:crm-kit:purge` redacts the answers older than that (`typed_name`, `email`, `ip`, `user_agent` become null,
   `redacted_at` set; `decision`, `answered_at`, `document_hash`, `provider`, `reason` and the stored PDF stay), audit
   `crm.quote.answer_redacted`. `QuoteService::redactAnswer(string $quoteId)` (`manage` + `edit` on the deal) does it
@@ -1444,10 +1445,39 @@ Full requirements: [`specs/006-quotes/spec.md`](../specs/006-quotes/spec.md).
 - **Signed link.** 32 random bytes (256 bits) in the URL, only the SHA-256 stored; expires at the end of the validity
   date (UTC), at most `quotes.link_ttl_days` after the send; one live link per revision (a resend retires the older);
   revoked by an answer, a newer revision sent, another quote accepted or the deal's purge.
-- **Numbering, later.** `crm_sequence` keeps `period_key` (`''` now): a yearly reset (`P-2026-0001`) only needs the
-  period to become the year and the format to include it; no schema change.
+- **Numbering.** Superseded by §30.2 (number format per organisation, yearly / monthly scopes).
 
-## 31. Addendum: article suggester port (FR-081, 0.16.0)
+## 31. Addendum: article suggester ### 30.2 Owner decisions relayed by Beacon (2026-11-29): number format and evidence retention per organisation
+
+- **One host port** `Nowo\CrmKitBundle\Domain\Port\CrmQuoteSettingsProviderInterface` (`quotes.settings_provider`,
+  service id; default `ConfiguredCrmQuoteSettings` on the configuration below):
+  - `numberFormatFor(TenantRef $tenant): ?string` — the tenant's quote number format; null = `quotes.number_format`.
+  - `evidenceRetentionDaysFor(TenantRef $tenant): ?int` — days after which the answer's personal fields are redacted;
+    null = `quotes.answer_evidence_retention_days` (default **1825**, five years; `null` there = keep).
+- **Number format** (`quotes.number_format`, default `Q{NUM:6}` → `Q000001`; replaces the draft's `numbering.prefix` /
+  `digits`). Tokens `{YYYY}`, `{YY}`, `{MM}` (the send instant, UTC) and the counter `{NUM}` / `{NUM:n}` (zero-padded to
+  n, 1 ≤ n ≤ 10; a wider value is written in full); literals `[A-Za-z0-9/._-]`. Rules: exactly one counter; `{MM}` needs
+  `{YYYY}` or `{YY}`; the longest rendering (literals, 4 / 2 / 2 for the dates, the counter at max(n, 10) digits) is at
+  most 60 characters. Violation keys: `error.number_format_chars`, `error.number_format_token`,
+  `error.number_format_counter`, `error.number_format_padding`, `error.number_format_month`,
+  `error.number_format_too_long` (7 locales).
+- **Validator** (public service): `Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator::validate(string
+  $format): list<string>` (the violation keys, empty = valid), the same rules the kit applies to the configuration and to
+  the provider's answer (an invalid provider format: the send answers `crm_quote_send_unavailable`, logged).
+- **Counter scope.** The rendered number with the counter replaced by `#` (`Q#`, `P-2026-#`, `F-2026/11-#`) is
+  `crm_sequence.period_key` (now `VARCHAR(64)`; `resource = 'quote'`, `series_key = ''`): `{YYYY}` resets yearly,
+  `{YYYY}{MM}` monthly, and a changed format starts a new scope, never reusing a number of another scope's sequence.
+  `crm_quote.number` is `VARCHAR(60)`.
+- **Uniqueness guard.** Before a number is written, the kit checks the tenant has no quote with it (under the sequence
+  row's lock); a number taken by another scope (two formats rendering the same text) is refused with
+  `ConflictException` `crm_quote_number_taken` (409; API `CRM_013`) and nothing is written (the organisation changes its
+  format). The unique key `(tenant_id, number, revision)` backs it against a racing writer.
+- **Concurrency** unchanged (REQ-RUNTIME-003 rule 6): the increment happens under the sequence row's `FOR UPDATE` in
+  the preparing unit; gapless within a scope; deadlocks replayed, lock waits `CONFLICT_001` + `Retry-After`.
+- **Retention.** `nowo:crm-kit:purge` asks the provider per tenant with unredacted answers and redacts those older than
+  its days (none when null).
+
+port (FR-081, 0.16.0)
 
 - `CrmArticleSuggesterInterface::suggest(TenantRef $tenant, string $subject, int $limit): list<CrmSuggestedArticle>`
   (`title` ≤ 200, absolute http(s) `url` ≤ 2048 bytes, plain `excerpt` ≤ 500); default `NullCrmArticleSuggester`

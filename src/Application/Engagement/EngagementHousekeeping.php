@@ -55,7 +55,12 @@ final readonly class EngagementHousekeeping
         foreach ($own as $engagement) {
             $ids[$engagement->getId()] = true;
         }
-        $this->twins?->after($tenant, $plan, array_map('strval', array_keys($ids)));
+        if ($plan !== []) {
+            // Audit ZET-v-L1: the removals of this unit are written first, so a hand-off never picks an activity (or an
+            // affiliation) an earlier record of the same purge batch already removed.
+            $this->crm->flush(); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            $this->twins?->after($tenant, $plan, array_map('strval', array_keys($ids)));
+        }
         foreach ($this->store->subjectRows($tenant, $type, $id) as $row) {
             if (!isset($ids[$row->getEngagementId()])) {
                 $this->crm->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service

@@ -11,6 +11,7 @@ use Nowo\CrmKitBundle\Application\ActorPersonalData;
 use Nowo\CrmKitBundle\Application\Pipeline\DealInput;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
+use Nowo\CrmKitBundle\Application\RecordPurger;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
@@ -540,6 +541,28 @@ final class JobActivitiesTest extends CrmTestCase
         self::assertSame([$second], array_keys($this->views(SubjectType::Company, $acme)));
         self::assertSame(1, $this->companyRows($acme));
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$first]), 'no row of the erased activity is left');
+    }
+
+    public function testAPurgeBatchHandsTheCompanyRowToASurvivingTwin(): void
+    {
+        $this->boot();
+        $this->admin();
+        [$ada, $bea, $cara, $acme] = $this->companyOfThree();
+        $linker                    = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
+        $key                       = new ActivitySourceKey('mbx:purge:1');
+        $holder                    = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $bea, $this->email('Offer'), $key);
+        $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $ada, $this->email('Offer'), $key);
+        $survivor = $this->jobs()->logAs($this->tenant(), $linker, SubjectType::Contact, $cara, $this->email('Offer'), $key);
+        self::assertSame([$holder], array_keys($this->views(SubjectType::Company, $acme)));
+        // Audit ZET-v-L1: Ada (a twin) and Bea (the holder) are purged in one batch, Ada first: the row goes to Cara's.
+        foreach ([$ada, $bea] as $contact) {
+            $this->records()->trash(SubjectType::Contact, $contact, $this->int('SELECT version FROM nowo_crm_contact WHERE id = ?', [$contact]));
+        }
+        $this->connection()->executeStatement("UPDATE nowo_crm_contact SET trashed_at = '2020-01-01 00:00:00' WHERE id IN (?, ?)", [$ada, $bea]);
+        $counts = $this->service(RecordPurger::class)->purge($this->tenant());
+        self::assertSame(2, $counts['records'] ?? null);
+        self::assertSame([$survivor], $this->connection()->fetchFirstColumn("SELECT engagement_id FROM nowo_crm_engagement_subject WHERE subject_type = 'company' AND subject_id = ?", [$acme]), 'the surviving twin, never a purged one');
+        self::assertSame([$survivor], array_keys($this->views(SubjectType::Company, $acme)));
     }
 
     /**

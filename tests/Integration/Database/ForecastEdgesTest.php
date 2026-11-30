@@ -6,7 +6,6 @@ namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
 use Closure;
 use DateTimeImmutable;
-use Doctrine\DBAL\ParameterType;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastHousekeeping;
 use Nowo\CrmKitBundle\Domain\Enum\ForecastCategory;
 use Nowo\CrmKitBundle\Domain\Enum\ForecastScopeFilter;
@@ -173,10 +172,14 @@ final class ForecastEdgesTest extends ForecastTestCase
             $c->executeStatement("INSERT INTO nowo_crm_stage_forecast (tenant_id, stage_id, funnel_id, category, version, updated_by_id, updated_at) VALUES ('acme', ?, ?, 'commit', 1, 'leo', '2026-11-18 09:00:00.000000')", [$stage, $f['funnel']]);
         };
         $this->expectConflict(ConflictException::FORECAST_STALE, fn (): mixed => $this->forecasts()->mapStage($stage, ForecastCategory::BestCase, 0));
-        $this->ctx()->onPersist['ForecastSettings'] = static function () use ($c): void {
-            $c->executeStatement("INSERT INTO nowo_crm_forecast_settings (tenant_id, fiscal_start_month, reason_required, snapshot_years, time_zone, version, updated_by_id, updated_at) VALUES ('acme', 4, ?, 5, NULL, 1, 'leo', '2026-11-18 09:00:00.000000')", [false], [ParameterType::BOOLEAN]);
+        // 0.17.0 (ZFE-L2): the settings row is inserted first (version 0) and then locked by its key; another first
+        // save that won the row meanwhile moved its version, so ours answers stale and leaves no half-written row.
+        $this->ctx()->onLoad['ForecastSettings'] = static function () use ($c): void {
+            $c->executeStatement("UPDATE nowo_crm_forecast_settings SET fiscal_start_month = 4, version = 1, updated_by_id = 'leo' WHERE tenant_id = 'acme'");
         };
         $this->expectConflict(ConflictException::SETTINGS_STALE, fn (): mixed => $this->forecasts()->updateSettings(new ForecastSettingsInput(2), 0));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_forecast_settings'), 'the inserted row went with the rolled-back unit');
+        self::assertSame(1, $this->forecasts()->updateSettings(new ForecastSettingsInput(2), 0)->version, 'a first save is version 1, as before');
         // The owner changes after the rule was decided (the first load), before the unit locks the deal.
         $other                       = $this->dealOf($f['funnel'], 'ana', '10.00', 'EUR', '2026-11-20', 'Moving');
         $this->ctx()->onLoad['Deal'] = static function () use ($c, $other): void {

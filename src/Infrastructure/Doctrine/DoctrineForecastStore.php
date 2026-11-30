@@ -10,7 +10,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
-use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Types\Types;
@@ -40,9 +39,11 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcDateTimeImmutableType;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\Type\UtcMicroDateTimeImmutableType;
 
+use function array_fill;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function count;
 use function implode;
@@ -51,12 +52,18 @@ use function is_array;
 use function is_numeric;
 use function is_string;
 use function method_exists;
+use function sort;
+use function substr;
+
+use const SORT_STRING;
 
 /**
  * {@see ForecastStoreInterface} on the bundle's entity manager (0.17.0). Every query names the tenant and every result
  * is re-checked with `===` against it (REQ-SEC-006 rule 2). The figures are one grouped SQL query (§9.3); periods are
- * inserted with the platform's insert-ignore and read `FOR SHARE` (MariaDB `LOCK IN SHARE MODE`, SQLite: no clause).
- * Stateless: the entity manager comes from the runner on every call.
+ * inserted with the platform's insert-ignore and read with a shared lock by the ORM itself (`LOCK IN SHARE MODE` on
+ * MySQL and MariaDB, `FOR SHARE` on PostgreSQL, no clause on SQLite), so the status decided on is the locked row's
+ * (audit ZFE-M1). Locking reads name exact primary keys: a set is read without a lock first, then locked by key in key
+ * order and re-checked (ZFE-L2). Stateless: the entity manager comes from the runner on every call.
  *
  * @internal
  */
@@ -81,6 +88,11 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
      */
     public function settings(TenantRef $tenant, bool $lock = false): ?ForecastSettings
     {
+        if ($lock && !$this->exists(ForecastSettings::class, 'tenant_id = ?', [$tenant->value])) {
+            // ZFE-L2: never `FOR UPDATE` on a missing key (a gap lock); the row is inserted first (defaults, version 0;
+            // the caller writes it or rolls back), then locked by its key.
+            $this->insertIgnore(ForecastSettings::class, ['tenant_id' => $tenant->value, 'fiscal_start_month' => 1, 'reason_required' => false, 'snapshot_years' => 5, 'time_zone' => null, 'version' => 0, 'updated_by_id' => null, 'updated_at' => '1970-01-01 00:00:00.000000'], ['tenant_id'], [2 => ParameterType::BOOLEAN]);
+        }
         $rows = $this->em()->createQueryBuilder()->select('s')->from(ForecastSettings::class, 's')->where('s.tenantId = :tenant')
             ->setParameter('tenant', $tenant->value)->getQuery();
         if ($lock) {
@@ -114,6 +126,11 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
      */
     public function stageForecast(TenantRef $tenant, string $stageId, bool $lock = false): ?StageForecast
     {
+        if ($lock && !$this->exists(StageForecast::class, 'tenant_id = ? AND stage_id = ?', [$tenant->value, $stageId])) {
+            // ZFE-L2: no `FOR UPDATE` on a missing key; the stage row (locked by the caller) serialises the first
+            // mapping, the primary key refuses a racing insert.
+            return null;
+        }
         $query = $this->em()->createQueryBuilder()->select('m')->from(StageForecast::class, 'm')->where('m.tenantId = :tenant')->andWhere('m.stageId = :stage')
             ->setParameter('tenant', $tenant->value)->setParameter('stage', $stageId)->getQuery();
         if ($lock) {
@@ -150,6 +167,11 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
      */
     public function dealForecast(TenantRef $tenant, string $dealId, bool $lock = false): ?DealForecast
     {
+        if ($lock && !$this->exists(DealForecast::class, 'tenant_id = ? AND deal_id = ?', [$tenant->value, $dealId])) {
+            // ZFE-L2: no `FOR UPDATE` on a missing key (two first overrides of adjacent deals would deadlock on the
+            // gap); the deal row (locked by the caller) serialises them, the primary key refuses a racing insert.
+            return null;
+        }
         $query = $this->em()->createQueryBuilder()->select('f')->from(DealForecast::class, 'f')->where('f.tenantId = :tenant')->andWhere('f.dealId = :deal')
             ->setParameter('tenant', $tenant->value)->setParameter('deal', $dealId)->getQuery();
         if ($lock) {
@@ -229,16 +251,14 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
         if ($keys === []) {
             return [];
         }
-        if ($lock === 'share') {
-            // A shared lock (FOR SHARE / LOCK IN SHARE MODE) through SQL, then the rows refreshed through the ORM.
-            $platform = $this->connection()->getDatabasePlatform();
-            $clause   = $platform instanceof MariaDBPlatform ? ' LOCK IN SHARE MODE' : ($platform instanceof SQLitePlatform ? '' : ' FOR SHARE');
-            $this->connection()->fetchAllAssociative('SELECT period_key FROM ' . $this->table(ForecastPeriodState::class) . ' WHERE tenant_id = ? AND period_key IN (?) ORDER BY period_key' . $clause, [$tenant->value, $keys], [ParameterType::STRING, ArrayParameterType::STRING]);
-        }
         $query = $this->em()->createQueryBuilder()->select('p')->from(ForecastPeriodState::class, 'p')->where('p.tenantId = :tenant')->andWhere('p.periodKey IN (:keys)')
             ->setParameter('tenant', $tenant->value)->setParameter('keys', $keys, ArrayParameterType::STRING)->orderBy('p.periodKey')->getQuery()->setHint(Query::HINT_REFRESH, true);
         if ($lock === 'update') {
             $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        } elseif ($lock === 'share') {
+            // ZFE-M1: the status comes from the locking read itself (a current read), never from a plain read whose
+            // snapshot may predate a close that committed while this unit waited.
+            $query->setLockMode(LockMode::PESSIMISTIC_READ);
         }
         $out = [];
         foreach ($this->exact($query->getResult(), ForecastPeriodState::class, $tenant) as $row) {
@@ -398,13 +418,17 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
      */
     public function goalsOfPeriod(TenantRef $tenant, string $periodKey, bool $lock = false): array
     {
-        $query = $this->em()->createQueryBuilder()->select('g')->from(Goal::class, 'g')->where('g.tenantId = :tenant')->andWhere('g.periodKey = :key')
-            ->setParameter('tenant', $tenant->value)->setParameter('key', $periodKey)->orderBy('g.id')->getQuery();
         if ($lock) {
-            $query->setLockMode(LockMode::PESSIMISTIC_WRITE)->setHint(Query::HINT_REFRESH, true);
-        }
+            // ZFE-L2: the ids read without a lock (the caller holds the period row `FOR UPDATE`, and every goal writer
+            // takes it `FOR SHARE` first), then locked by primary key in id order.
+            $ids = $this->connection()->fetchFirstColumn('SELECT id FROM ' . $this->table(Goal::class) . ' WHERE tenant_id = ? AND period_key = ? ORDER BY id', [$tenant->value, $periodKey]);
 
-        return array_values(array_filter($this->exact($query->getResult(), Goal::class, $tenant), static fn (Goal $g): bool => $g->getPeriodKey() === $periodKey));
+            return array_values(array_filter($this->lockGoals($tenant, array_values(array_filter($ids, 'is_string'))), static fn (Goal $g): bool => $g->getPeriodKey() === $periodKey));
+        }
+        $rows = $this->em()->createQueryBuilder()->select('g')->from(Goal::class, 'g')->where('g.tenantId = :tenant')->andWhere('g.periodKey = :key')
+            ->setParameter('tenant', $tenant->value)->setParameter('key', $periodKey)->orderBy('g.id')->getQuery()->getResult();
+
+        return array_values(array_filter($this->exact($rows, Goal::class, $tenant), static fn (Goal $g): bool => $g->getPeriodKey() === $periodKey));
     }
 
     /**
@@ -482,12 +506,30 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
      */
     public function openTeamGoals(TenantRef $tenant, string $teamId): array
     {
-        $closed = $this->connection()->fetchFirstColumn('SELECT period_key FROM ' . $this->table(ForecastPeriodState::class) . " WHERE tenant_id = ? AND status = 'closed'", [$tenant->value]);
-        $rows   = $this->em()->createQueryBuilder()->select('g')->from(Goal::class, 'g')->where('g.tenantId = :tenant')->andWhere("g.assigneeKind = 'team'")->andWhere('g.assigneeId = :team')
-            ->setParameter('tenant', $tenant->value)->setParameter('team', $teamId)->orderBy('g.id')
-            ->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->setHint(Query::HINT_REFRESH, true)->getResult();
+        // ZFE-L5 / ZFE-L2: (1) the team's goals read without a lock (index crm_goal_assignee); (2) their period rows
+        // locked `FOR SHARE` (a close holding one `FOR UPDATE` finishes first) and the status decided on that locking
+        // read; (3) the goals of open periods locked by primary key in id order and filtered again.
+        $rows = $this->em()->createQueryBuilder()->select('g')->from(Goal::class, 'g')->where('g.tenantId = :tenant')->andWhere("g.assigneeKind = 'team'")->andWhere('g.assigneeId = :team')
+            ->setParameter('tenant', $tenant->value)->setParameter('team', $teamId)->orderBy('g.id')->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+        $periodOf = [];
+        foreach ($this->exact($rows, Goal::class, $tenant) as $goal) {
+            $periodOf[$goal->getId()] = $goal->getPeriodKey();
+        }
+        if ($periodOf === []) {
+            return [];
+        }
+        $keys = array_values(array_unique($periodOf));
+        sort($keys, SORT_STRING);
+        $closed = [];
+        foreach ($this->periods($tenant, $keys, 'share') as $key => $state) {
+            if ($state->getStatus() === PeriodStatus::Closed) {
+                $closed[$key] = true;
+            }
+        }
+        $ids = array_map('strval', array_keys(array_filter($periodOf, static fn (string $key): bool => !isset($closed[$key]))));
 
-        return array_values(array_filter($this->exact($rows, Goal::class, $tenant), static fn (Goal $g): bool => $g->getAssigneeId() === $teamId && $g->getAssigneeKind() === GoalAssigneeKind::Team && !in_array($g->getPeriodKey(), $closed, true)));
+        // A goal moved to another period since (1) is left alone: that period was not locked here.
+        return array_values(array_filter($this->lockGoals($tenant, $ids), static fn (Goal $g): bool => $g->getAssigneeId() === $teamId && $g->getAssigneeKind() === GoalAssigneeKind::Team && ($periodOf[$g->getId()] ?? null) === $g->getPeriodKey()));
     }
 
     /**
@@ -614,7 +656,13 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
             return 0;
         }
 
-        return (int) $this->connection()->executeStatement('UPDATE ' . $this->table(TeamMap::class) . ' SET team_id = NULL WHERE tenant_id = ? AND team_id = ?', [$tenant->value, $teamId]);
+        // ZFE-L2: the ids read without a lock (index crm_team_map_team), then locked by primary key in id order.
+        $c     = $this->connection();
+        $table = $this->table(TeamMap::class);
+        $ids   = array_values(array_filter($c->fetchFirstColumn('SELECT id FROM ' . $table . ' WHERE tenant_id = ? AND team_id = ? ORDER BY id', [$tenant->value, $teamId]), 'is_string'));
+        $ids   = $this->lockIds($table, $tenant, $ids, 'team_id', $teamId);
+
+        return $ids === [] ? 0 : (int) $c->executeStatement('UPDATE ' . $table . ' SET team_id = NULL WHERE tenant_id = ? AND id IN (?) AND team_id = ?', [$tenant->value, $ids, $teamId], [ParameterType::STRING, ArrayParameterType::STRING, ParameterType::STRING]);
     }
 
     /**
@@ -644,14 +692,13 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
      */
     public function blankContactDealReasons(TenantRef $tenant, string $contactId): int
     {
-        $c    = $this->connection();
-        $lock = $c->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
-        $rows = $c->fetchAllAssociative('SELECT id, tenant_id, contact_id FROM ' . $this->table(Deal::class) . ' WHERE tenant_id = ? AND contact_id = ? ORDER BY id' . $lock, [$tenant->value, $contactId]);
-        $n    = 0;
-        foreach ($rows as $row) {
-            if ($row['tenant_id'] === $tenant->value && $row['contact_id'] === $contactId && is_string($row['id'])) {
-                $n += $this->blankDealReasons($tenant, $row['id']);
-            }
+        // ZFE-L2: the deal ids read without a lock, then locked by primary key in id order (contact re-checked); a range
+        // lock on (tenant_id, contact_id) would hold the gap up to the next contact's deals.
+        $table = $this->table(Deal::class);
+        $ids   = array_values(array_filter($this->connection()->fetchFirstColumn('SELECT id FROM ' . $table . ' WHERE tenant_id = ? AND contact_id = ? ORDER BY id', [$tenant->value, $contactId]), 'is_string'));
+        $n     = 0;
+        foreach ($this->lockIds($table, $tenant, $ids, 'contact_id', $contactId) as $id) {
+            $n += $this->blankDealReasons($tenant, $id);
         }
 
         return $n;
@@ -749,6 +796,84 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
         }
 
         return array_map('strval', array_keys($out));
+    }
+
+    /**
+     * The goals of the ids locked `FOR UPDATE` by primary key in id order (refreshed; tenant re-checked).
+     *
+     * @param list<string> $ids
+     *
+     * @return list<Goal>
+     */
+    private function lockGoals(TenantRef $tenant, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->em()->createQueryBuilder()->select('g')->from(Goal::class, 'g')->where('g.id IN (:ids)')->andWhere('g.tenantId = :tenant')
+            ->setParameter('ids', $ids, ArrayParameterType::STRING)->setParameter('tenant', $tenant->value)->orderBy('g.id')
+            ->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->setHint(Query::HINT_REFRESH, true)->getResult();
+
+        return array_values(array_filter($this->exact($rows, Goal::class, $tenant), static fn (Goal $g): bool => in_array($g->getId(), $ids, true)));
+    }
+
+    /**
+     * Locks the rows of the ids `FOR UPDATE` by primary key `id` in id order and returns the ids whose tenant and
+     * `$column` still match.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<string>
+     */
+    private function lockIds(string $table, TenantRef $tenant, array $ids, string $column, string $value): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $c    = $this->connection();
+        $lock = $c->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
+        $kept = [];
+        foreach ($c->fetchAllAssociative('SELECT id, tenant_id, ' . $column . ' AS v FROM ' . $table . ' WHERE tenant_id = ? AND id IN (?) ORDER BY id' . $lock, [$tenant->value, $ids], [ParameterType::STRING, ArrayParameterType::STRING]) as $row) {
+            if ($row['tenant_id'] === $tenant->value && $row['v'] === $value && is_string($row['id'])) {
+                $kept[] = $row['id'];
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Whether a row of the entity's table matches `$where` (a plain read).
+     *
+     * @param class-string $class
+     * @param list<string> $params
+     */
+    private function exists(string $class, string $where, array $params): bool
+    {
+        return $this->connection()->fetchOne('SELECT 1 FROM ' . $this->table($class) . ' WHERE ' . $where, $params) !== false;
+    }
+
+    /**
+     * Inserts a row unless its unique `$conflict` key exists (MySQL / MariaDB `INSERT IGNORE`, PostgreSQL `ON CONFLICT
+     * DO NOTHING`, SQLite `INSERT OR IGNORE`): no failed statement, so a PostgreSQL transaction stays usable.
+     *
+     * @param class-string $class
+     * @param array<string, mixed> $row
+     * @param list<string> $conflict
+     * @param array<int<0, max>, ParameterType> $types
+     */
+    private function insertIgnore(string $class, array $row, array $conflict, array $types = []): void
+    {
+        $platform = $this->connection()->getDatabasePlatform();
+        $columns  = implode(', ', array_keys($row));
+        $values   = implode(', ', array_fill(0, count($row), '?'));
+        $table    = $this->table($class);
+        $sql      = match (true) {
+            $platform instanceof AbstractMySQLPlatform => 'INSERT IGNORE INTO ' . $table . ' (' . $columns . ') VALUES (' . $values . ')',
+            $platform instanceof PostgreSQLPlatform    => 'INSERT INTO ' . $table . ' (' . $columns . ') VALUES (' . $values . ') ON CONFLICT (' . implode(', ', $conflict) . ') DO NOTHING',
+            default                                    => 'INSERT OR IGNORE INTO ' . $table . ' (' . $columns . ') VALUES (' . $values . ')',
+        };
+        $this->connection()->executeStatement($sql, array_values($row), $types);
     }
 
     /**

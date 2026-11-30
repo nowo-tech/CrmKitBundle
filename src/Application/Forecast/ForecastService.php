@@ -301,28 +301,21 @@ final readonly class ForecastService implements ForecastServiceInterface
         // The fields the host's calendar answers stay as stored ("set by the host").
         $hostZone   = $f->calendar?->timeZoneOf($context->tenant) instanceof TimeZoneId;
         $hostFiscal = $f->calendar?->fiscalStartMonth($context->tenant) !== null;
-        try {
-            $row = $f->pipeline->support->write(static function (Effects $effects) use ($f, $context, $input, $expectedVersion, $hostZone, $hostFiscal): ForecastSettings { // @igor-ignore - the runner calls this closure at once and keeps nothing
-                $row = $f->store->settings($context->tenant, true);
-                if (($row?->getVersion() ?? 0) !== $expectedVersion) {
-                    throw new ConflictException(ConflictException::SETTINGS_STALE);
-                }
-                $month = $hostFiscal ? ($row?->getFiscalStartMonth() ?? 1) : $input->fiscalStartMonth;
-                $zone  = $hostZone ? $row?->getTimeZone() : $input->timeZone;
-                if ($row instanceof ForecastSettings) {
-                    $row->change($month, $zone, $input->reasonRequired, $input->snapshotYears, $context->actor->value, $context->now);
-                } else {
-                    $row = new ForecastSettings($context->tenant->value, $month, $zone, $input->reasonRequired, $input->snapshotYears, $context->actor->value, $context->now);
-                    $f->pipeline->support->store->add($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-                }
-                $f->pipeline->support->audit($effects, $context, 'crm.forecast.settings_changed');
-                $f->pipeline->support->store->flush();
+        $row        = $f->pipeline->support->write(static function (Effects $effects) use ($f, $context, $input, $expectedVersion, $hostZone, $hostFiscal): ForecastSettings { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            // The row inserted first when missing (defaults, version 0), then locked by its key (ZFE-L2); a racing first
+            // save waits on that insert and then sees version 1 (stale).
+            $row = $f->store->settings($context->tenant, true) ?? throw new ConflictException(ConflictException::SETTINGS_STALE);
+            if ($row->getVersion() !== $expectedVersion) {
+                throw new ConflictException(ConflictException::SETTINGS_STALE);
+            }
+            $month = $hostFiscal ? $row->getFiscalStartMonth() : $input->fiscalStartMonth;
+            $zone  = $hostZone ? $row->getTimeZone() : $input->timeZone;
+            $row->change($month, $zone, $input->reasonRequired, $input->snapshotYears, $context->actor->value, $context->now);
+            $f->pipeline->support->audit($effects, $context, 'crm.forecast.settings_changed');
+            $f->pipeline->support->store->flush();
 
-                return $row;
-            }, ConflictException::SETTINGS_STALE);
-        } catch (DuplicateRowException $e) {
-            throw new ConflictException(ConflictException::SETTINGS_STALE, null, $e);
-        }
+            return $row;
+        }, ConflictException::SETTINGS_STALE);
 
         return $this->settingsView($context->tenant, $row);
     }

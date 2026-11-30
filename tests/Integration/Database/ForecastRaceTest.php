@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
+use ArrayObject;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastService;
 use Nowo\CrmKitBundle\Application\Forecast\GoalService;
 use Nowo\CrmKitBundle\Application\Forecast\Port\ForecastStoreInterface;
@@ -15,8 +16,11 @@ use Nowo\CrmKitBundle\Domain\Enum\GoalMetric;
 use Nowo\CrmKitBundle\Domain\Enum\PeriodKind;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
+use Nowo\CrmKitBundle\Domain\Port\CrmTeamLifecycleInterface;
 use Nowo\CrmKitBundle\Domain\Service\GoalInput;
 use Nowo\CrmKitBundle\Domain\Value\FiscalCalendar;
+use Nowo\CrmKitBundle\Domain\Value\ForecastPeriod;
+use Nowo\CrmKitBundle\Domain\Value\TeamRef;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Domain\Value\TimeZoneId;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTransactionRunner;
@@ -30,12 +34,20 @@ use Nowo\TransactionDoctrine\WriteUnit\ConcurrencyConflict;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\Process\Process;
 
 use function array_keys;
+use function array_map;
 use function array_replace_recursive;
 use function array_values;
 use function count;
+use function dirname;
+use function getenv;
 use function implode;
+use function microtime;
+use function str_contains;
+
+use const PHP_BINARY;
 
 /**
  * Phase G (0.17.0, §14, REQ-RUNTIME-003; two connections on MySQL / MariaDB / PostgreSQL, skipped on SQLite): an
@@ -71,6 +83,69 @@ final class ForecastRaceTest extends ForecastTestCase
         $this->forecasts()->override($late, ForecastCategory::Commit, 'Before the close', 0);
         self::assertSame(1, self::svc($other, ForecastService::class)->closePeriod(PeriodKind::Month, '2026-09')->closeSeq);
         self::assertSame(1, $this->int("SELECT commit_count FROM nowo_crm_forecast_snapshot WHERE period_key = '2026-09' AND scope_kind = 'tenant' AND currency = 'EUR'"));
+    }
+
+    /**
+     * Audit ZFE-M1: an override whose read view is already fixed (MySQL / MariaDB at REPEATABLE READ: the stage
+     * mapping was read) waits on a close holding the period row, and the close COMMITS during that wait. The override
+     * decides on its locking read (a current read), so it is refused: nothing commits into the closed period.
+     */
+    public function testAnOverrideWaitingOnACloseThatCommitsIsRefused(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        [$f, $deal] = $this->deal('2026-10-10');
+        $this->forecasts()->mapStage($f['open'], ForecastCategory::BestCase, 0);
+        $this->monthRows(['2026-10']);
+        $closer  = $this->closeWhileWaiting('StageForecast', '2026-10');
+        $started = microtime(true);
+        $this->expectConflict(ConflictException::FORECAST_PERIOD_CLOSED, fn () => $this->forecasts()->override($deal, ForecastCategory::Commit, 'Late', 0));
+        $this->assertClosedDuringTheWait($closer, $started);
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_deal_forecast'), 'no override in the closed period');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_forecast_change'));
+    }
+
+    /**
+     * Audit ZFE-M1 / ZFE-L1: a goal update and a goal delete read the goal first (its period), so their read view is
+     * fixed; the close commits while they wait on the period row: both are refused and the goal is unchanged.
+     */
+    public function testAGoalWriteWaitingOnACloseThatCommitsIsRefused(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        $goal = $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'actor', 'leo', PeriodKind::Month, '2026-10', 5));
+        foreach (['update', 'delete'] as $write) {
+            $this->connection()->executeStatement("UPDATE nowo_crm_forecast_period SET status = 'open' WHERE period_key = '2026-10'");
+            $closer  = $this->closeWhileWaiting('Goal', '2026-10');
+            $started = microtime(true);
+            $this->expectConflict(ConflictException::GOAL_PERIOD_CLOSED, fn () => $write === 'update'
+                ? $this->goalService()->update($goal->id, new GoalInput(GoalMetric::DealsCreated, 'actor', 'leo', PeriodKind::Month, '2026-10', 9), $goal->version)
+                : $this->goalService()->delete($goal->id, $goal->version));
+            $this->assertClosedDuringTheWait($closer, $started);
+            self::assertSame([5, 1], [$this->int('SELECT target_value FROM nowo_crm_goal WHERE id = ?', [$goal->id]), $this->int('SELECT version FROM nowo_crm_goal WHERE id = ?', [$goal->id])], $write);
+        }
+    }
+
+    /**
+     * Audit ZFE-L5: `teamRemoved()` reads the team's goals, then a close of one of their periods commits while it
+     * waits on that period row: the goal of the now closed period stays (frozen goals are never deleted), the goal of
+     * the open period goes.
+     */
+    public function testATeamRemovedWhileOneOfItsPeriodsClosesKeepsThatGoal(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        $this->teams()->add('acme', 'pair', 'Pair', ['leo' => 'member', 'max' => 'member']);
+        $october  = $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'team', 'pair', PeriodKind::Month, '2026-10', 5));
+        $november = $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'team', 'pair', PeriodKind::Month, '2026-11', 5));
+        $closer   = $this->closeWhileWaiting('Goal', '2026-10');
+        $started  = microtime(true);
+        self::assertSame(1, $this->service(CrmTeamLifecycleInterface::class)->teamRemoved(new TenantRef('acme'), new TeamRef('pair')));
+        $this->assertClosedDuringTheWait($closer, $started);
+        self::assertSame([1, 0], [$this->int('SELECT COUNT(*) FROM nowo_crm_goal WHERE id = ?', [$october->id]), $this->int('SELECT COUNT(*) FROM nowo_crm_goal WHERE id = ?', [$november->id])]);
     }
 
     public function testTwoOverridesOfOneDeal(): void
@@ -297,6 +372,67 @@ final class ForecastRaceTest extends ForecastTestCase
             $connection->rollBack();
             $runner->manager()->clear();
         }
+    }
+
+    /**
+     * The month period rows of the keys, committed (as after any earlier use).
+     *
+     * @param list<string> $keys
+     */
+    private function monthRows(array $keys): void
+    {
+        $calendar = new FiscalCalendar(1, new TimeZoneId('UTC'));
+        $this->service(ForecastStoreInterface::class)->ensurePeriods(new TenantRef('acme'), array_map(static fn (string $key): ForecastPeriod => $calendar->byKey(PeriodKind::Month, $key) ?? self::fail($key), $keys));
+    }
+
+    /**
+     * Arms a hook on the next load of `$entity` inside a write unit (a load outside a unit arms it again). It starts
+     * another session (tests/Fixtures/race-period-closer.php) that closes the period and holds its row for `$holdMs`
+     * before committing: our unit, whose read view the load fixed, then waits on that row and resumes after the commit.
+     *
+     * @return ArrayObject<int, Process> the other session's process, once started
+     */
+    private function closeWhileWaiting(string $entity, string $periodKey, int $holdMs = 1500): ArrayObject
+    {
+        $this->em()->clear();
+        $connection = $this->connection();
+        $url        = getenv('NOWO_TEST_DATABASE_URL');
+        self::assertIsString($url);
+        /** @var ArrayObject<int, Process> $closer */
+        $closer = new ArrayObject();
+        $hook   = function () use (&$hook, $closer, $connection, $entity, $url, $periodKey, $holdMs): void {
+            if (!$connection->isTransactionActive()) {
+                $this->ctx()->onLoad[$entity] = $hook;
+
+                return;
+            }
+            $process = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/race-period-closer.php', $url, 'acme', $periodKey, (string) $holdMs]);
+            $process->setTimeout(30);
+            $process->start();
+            $process->waitUntil(static fn (string $type, string $output): bool => str_contains($output, "\n"));
+            self::assertSame("locked\n", $process->getOutput(), 'the other session holds the period row');
+            $closer[0] = $process;
+        };
+        $this->ctx()->onLoad[$entity] = $hook;
+
+        return $closer;
+    }
+
+    /**
+     * The other session closed and committed while our unit waited on the period row.
+     *
+     * @param ArrayObject<int, Process> $closer
+     */
+    private function assertClosedDuringTheWait(ArrayObject $closer, float $started): void
+    {
+        $waited = microtime(true) - $started;
+        self::assertSame([], $this->ctx()->onLoad, 'the hook ran inside the unit');
+        self::assertTrue(isset($closer[0]), 'the other session started');
+        $process = $closer[0];
+        self::assertSame(0, $process->wait(), $process->getErrorOutput());
+        self::assertSame("locked\ncommitted\n", $process->getOutput());
+        self::assertGreaterThan(1.0, $waited, 'our unit waited on the closing session');
+        self::assertSame('closed', $this->text("SELECT status FROM nowo_crm_forecast_period WHERE tenant_id = 'acme' AND period_key = '2026-10'"));
     }
 
     /**

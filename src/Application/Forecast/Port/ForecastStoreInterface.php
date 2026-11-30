@@ -35,7 +35,10 @@ interface ForecastStoreInterface
     /** Rows per retention, purge or anonymisation batch. */
     public const BATCH = 200;
 
-    /** The tenant's settings row (`$lock`: `FOR UPDATE`, refreshed). */
+    /**
+     * The tenant's settings row (`$lock`: `FOR UPDATE`, refreshed; a missing row is inserted first with the defaults at
+     * version 0, so the lock names an existing key, ZFE-L2: the caller writes it or rolls back).
+     */
     public function settings(TenantRef $tenant, bool $lock = false): ?ForecastSettings;
 
     /**
@@ -45,13 +48,19 @@ interface ForecastStoreInterface
      */
     public function stageForecasts(TenantRef $tenant, ?string $funnelId = null): array;
 
-    /** One stage's mapping (`$lock`: `FOR UPDATE`, refreshed). */
+    /**
+     * One stage's mapping (`$lock`: `FOR UPDATE`, refreshed, when it exists; a missing row is not locked, ZFE-L2: the
+     * caller holds the stage row, and the primary key refuses a racing insert).
+     */
     public function stageForecast(TenantRef $tenant, string $stageId, bool $lock = false): ?StageForecast;
 
     /** A stage of the tenant locked `FOR UPDATE` (refreshed). */
     public function lockStage(TenantRef $tenant, string $stageId): ?Stage;
 
-    /** A deal's override row (`$lock`: `FOR UPDATE`, refreshed). */
+    /**
+     * A deal's override row (`$lock`: `FOR UPDATE`, refreshed, when it exists; a missing row is not locked, ZFE-L2: the
+     * caller holds the deal row, and the primary key refuses a racing insert).
+     */
     public function dealForecast(TenantRef $tenant, string $dealId, bool $lock = false): ?DealForecast;
 
     /**
@@ -80,8 +89,9 @@ interface ForecastStoreInterface
     public function ensurePeriods(TenantRef $tenant, array $periods): void;
 
     /**
-     * The period rows of the keys, keyed by key; `$lock`: `share` (`FOR SHARE` / `LOCK IN SHARE MODE`), `update`
-     * (`FOR UPDATE`) or null.
+     * The period rows of the keys, keyed by key; `$lock`: `share` (`LOCK IN SHARE MODE` on MySQL / MariaDB, `FOR SHARE`
+     * on PostgreSQL), `update` (`FOR UPDATE`) or null. With a lock the rows returned are those of the locking read (a
+     * current read, never an older snapshot; ZFE-M1).
      *
      * @param list<string> $keys
      *
@@ -130,7 +140,8 @@ interface ForecastStoreInterface
     public function goal(TenantRef $tenant, string $id, bool $lock = false): ?Goal;
 
     /**
-     * The goals of a period, by id (`$lock`: `FOR UPDATE` in id order).
+     * The goals of a period, by id (`$lock`: the ids read without a lock, then locked `FOR UPDATE` by primary key in id
+     * order; the caller holds the period row `FOR UPDATE`).
      *
      * @return list<Goal>
      */
@@ -149,7 +160,8 @@ interface ForecastStoreInterface
     public function goalByKey(TenantRef $tenant, GoalMetric $metric, GoalAssigneeKind $kind, string $assigneeId, string $periodKey, string $funnelKey, string $currencyKey): ?Goal;
 
     /**
-     * The open-period goals of a team, locked `FOR UPDATE` in id order.
+     * The open-period goals of a team: read without a lock, their period rows locked `FOR SHARE` and the status
+     * decided on that read (ZFE-L5), then the goals of open periods locked `FOR UPDATE` by primary key in id order.
      *
      * @return list<Goal>
      */
@@ -197,7 +209,10 @@ interface ForecastStoreInterface
     /** 0.17.0 (T061): deletes the tenant's HubSpot team map rows (the connection was removed, §15); how many. */
     public function deleteTeamMaps(TenantRef $tenant): int;
 
-    /** Un-maps the team map rows pointing at a host team; how many. */
+    /**
+     * Un-maps the team map rows pointing at a host team (the ids read, then locked by primary key in id order); how
+     * many.
+     */
     public function unmapTeam(TenantRef $tenant, string $teamId): int;
 
     /** Deletes the forecast rows of a deal (override, history; a purged deal); how many. */
@@ -208,7 +223,8 @@ interface ForecastStoreInterface
 
     /**
      * Blanks the override and history reasons of the deals linked to a contact being erased (contract update 30/11):
-     * the deals locked `FOR UPDATE` in id order (current read), then their forecast rows; categories, dates and actors
+     * the deal ids read, then locked `FOR UPDATE` by primary key in id order (contact re-checked on that current read),
+     * then their forecast rows; categories, dates and actors
      * stay. Idempotent; how many rows changed.
      */
     public function blankContactDealReasons(TenantRef $tenant, string $contactId): int;

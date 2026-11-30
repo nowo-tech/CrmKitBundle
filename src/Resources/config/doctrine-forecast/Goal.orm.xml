@@ -8,6 +8,7 @@
         </unique-constraints>
         <indexes>
             <index name="crm_goal_period" columns="tenant_id,period_key,assignee_kind,assignee_id"/>
+            <index name="crm_goal_assignee" columns="tenant_id,assignee_kind,assignee_id"/>
         </indexes>
         <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
         <field name="tenantId" column="tenant_id" type="string" length="128"/>

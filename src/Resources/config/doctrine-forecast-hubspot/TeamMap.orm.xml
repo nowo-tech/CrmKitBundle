@@ -6,6 +6,9 @@
         <unique-constraints>
             <unique-constraint name="crm_team_map_key" columns="tenant_id,source,account_id,external_id"/>
         </unique-constraints>
+        <indexes>
+            <index name="crm_team_map_team" columns="tenant_id,team_id"/>
+        </indexes>
         <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
         <field name="tenantId" column="tenant_id" type="string" length="128"/>
         <field name="source" column="source" type="string" length="16"/>

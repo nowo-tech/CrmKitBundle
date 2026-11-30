@@ -40,13 +40,20 @@ use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TeamName;
 use Nowo\CrmKitBundle\Domain\Value\TeamRef;
 
+use function array_keys;
+use function array_map;
+use function array_values;
 use function in_array;
+use function ksort;
 use function preg_match;
 use function trim;
 
+use const SORT_STRING;
+
 /**
  * Goal writes (0.17.0, FR-072; §10, §14): `goals_manage` (money targets also `amounts_view`). One write unit each: the
- * `goals` counter (`goals.max_per_tenant`), the period row `FOR SHARE` (closed ⇒ refused), the goal by id; the unique
+ * `goals` counter (`goals.max_per_tenant`), the period rows `FOR SHARE` (closed ⇒ refused), then the goal by id (the
+ * close's order: periods before goals, audit ZFE-L1); the unique
  * key refuses a duplicate goal (form error after a fresh read; twice ⇒ `crm_write_conflict`). Team goals need a
  * directory that knows the team (`teamsByRefs()`, B-5), asked before the unit. Stateless.
  */
@@ -95,7 +102,7 @@ final readonly class GoalService implements GoalServiceInterface
             if (!$f->pipeline->support->store->takeCounter($context->tenant, self::COUNTER, $f->maxGoals, static fn (): int => $f->store->countGoals($context->tenant))) {
                 throw new ConflictException(ConflictException::LIMIT);
             }
-            $this->openPeriod($context, $period);
+            $this->openPeriods($context, [$period]);
             $id = $f->pipeline->support->id();
             $f->pipeline->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $assignee->kind, $assignee->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, $funnel, $target->currency ?? '', $target->value, $name, GoalSource::Manual, $context->now, $this->person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             $f->pipeline->support->audit($effects, $context, 'crm.goal.created', null, $id, ['metric' => $target->metric->value, 'assignee' => $assignee->kind->value]);
@@ -134,11 +141,7 @@ final readonly class GoalService implements GoalServiceInterface
         }
         [, $period, $assignee, $target, $funnel, $name, $label] = $this->validate($context, $input, $teams ?? []);
         $work                                                   = function (Effects $effects) use ($f, $context, $id, $expectedVersion, $period, $assignee, $target, $funnel, $name): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $goal = $this->locked($context, $id, $expectedVersion);
-            $this->openPeriod($context, $goal->getPeriod());
-            if ($goal->getPeriodKey() !== $period->key) {
-                $this->openPeriod($context, $period);
-            }
+            $goal = $this->locked($context, $id, $expectedVersion, [$period]);
             $goal->change($target->metric, $assignee->kind, $assignee->id, $period, $funnel, $target->currency ?? '', $target->value, $name, $this->person($context), $context->now);
             $f->pipeline->support->audit($effects, $context, 'crm.goal.updated', null, $id, ['metric' => $target->metric->value, 'assignee' => $assignee->kind->value]);
             $effects->event(new GoalUpdated($context->tenant, $context->actor, $context->now, $id, $target->metric, $assignee->kind));
@@ -164,7 +167,6 @@ final readonly class GoalService implements GoalServiceInterface
         }
         $f->pipeline->support->write(function (Effects $effects) use ($f, $context, $id, $expectedVersion): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $goal = $this->locked($context, $id, $expectedVersion);
-            $this->openPeriod($context, $goal->getPeriod());
             $f->pipeline->support->store->remove($goal); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             $f->pipeline->support->store->releaseCounter($context->tenant, self::COUNTER);
             $f->pipeline->support->audit($effects, $context, 'crm.goal.deleted', null, $id, ['metric' => $goal->getMetric()->value, 'assignee' => $goal->getAssigneeKind()->value]);
@@ -285,14 +287,22 @@ final readonly class GoalService implements GoalServiceInterface
     }
 
     /**
-     * The goal locked `FOR UPDATE` at the expected version.
+     * The goal locked `FOR UPDATE` at the expected version, in the close's lock order (ZFE-L1): the goal read without a
+     * lock to learn its period, its period and `$more` (the target period of an update) locked `FOR SHARE` and checked
+     * open, then the goal locked by id; a goal moved to another period meanwhile is stale.
+     *
+     * @param list<ForecastPeriod> $more
      *
      * @throws ConflictException|NotAvailableException
      */
-    private function locked(CrmContext $context, string $id, int $expectedVersion): Goal
+    private function locked(CrmContext $context, string $id, int $expectedVersion, array $more = []): Goal
     {
-        $goal = $this->forecast->store->goal($context->tenant, $id, true) ?? throw new NotAvailableException();
-        if ($goal->getVersion() !== $expectedVersion) {
+        $store   = $this->forecast->store;
+        $current = $store->goal($context->tenant, $id) ?? throw new NotAvailableException();
+        $key     = $current->getPeriodKey();
+        $this->openPeriods($context, [$current->getPeriod(), ...$more]);
+        $goal = $store->goal($context->tenant, $id, true) ?? throw new NotAvailableException();
+        if ($goal->getVersion() !== $expectedVersion || $goal->getPeriodKey() !== $key) {
             throw new ConflictException(ConflictException::GOAL_STALE, $id);
         }
 
@@ -300,17 +310,26 @@ final readonly class GoalService implements GoalServiceInterface
     }
 
     /**
-     * Refuses a write into a closed period: the period row inserted when missing, then read `FOR SHARE`.
+     * Refuses a write into a closed period: the period rows inserted when missing, then locked `FOR SHARE` in key order
+     * and the status taken from that locking read (ZFE-M1).
+     *
+     * @param list<ForecastPeriod> $periods
      *
      * @throws ConflictException `crm_goal_period_closed`
      */
-    private function openPeriod(CrmContext $context, ForecastPeriod $period): void
+    private function openPeriods(CrmContext $context, array $periods): void
     {
+        $byKey = [];
+        foreach ($periods as $period) {
+            $byKey[$period->key] = $period;
+        }
+        ksort($byKey, SORT_STRING);
         $store = $this->forecast->store;
-        $store->ensurePeriods($context->tenant, [$period]);
-        $state = $store->periods($context->tenant, [$period->key], 'share')[$period->key] ?? null;
-        if ($state !== null && $state->getStatus() === PeriodStatus::Closed) {
-            throw new ConflictException(ConflictException::GOAL_PERIOD_CLOSED, $period->key);
+        $store->ensurePeriods($context->tenant, array_values($byKey));
+        foreach ($store->periods($context->tenant, array_map('strval', array_keys($byKey)), 'share') as $key => $state) {
+            if ($state->getStatus() === PeriodStatus::Closed) {
+                throw new ConflictException(ConflictException::GOAL_PERIOD_CLOSED, $key);
+            }
         }
     }
 

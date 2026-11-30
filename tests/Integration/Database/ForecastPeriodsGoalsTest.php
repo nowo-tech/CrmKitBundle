@@ -410,6 +410,35 @@ final class ForecastPeriodsGoalsTest extends ForecastTestCase
     }
 
     /**
+     * Audit ZFE-L3 (R-3) on the goals page: a closed period's team goal uses the team size frozen at the close. A
+     * member who joins later lifts the team to the minimum today, yet the closed goal's progress stays hidden (with
+     * their own figure they could work out the colleague's); the open period uses today's members; a team without a
+     * snapshot line shows no progress for a closed period; a team that was big enough at the close keeps it.
+     */
+    public function testClosedTeamGoalsUseTheSizeFrozenAtTheClose(): void
+    {
+        $this->boot();
+        $this->teams()->add('acme', 'pair', 'Pair', ['leo' => 'member', 'max' => 'member'])->add('acme', 'north', 'North', ['ana' => 'manager', 'leo' => 'member', 'mia' => 'member']);
+        $this->salesManager();
+        foreach (['pair', 'north'] as $team) {
+            foreach (['2026-10', '2026-11'] as $key) {
+                $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'team', $team, PeriodKind::Month, $key, 5));
+            }
+        }
+        $this->forecasts()->closePeriod(PeriodKind::Month, '2026-10');
+        // mia joins Pair after the close (3 today, 2 at the close); mia leaves North (2 today, 3 at the close).
+        $this->teams()->members['acme']['pair']['mia'] = 'member';
+        unset($this->teams()->members['acme']['north']['mia']);
+        $this->as('leo', 'view');
+        $progress = fn (string $key): array => array_map(static fn (GoalView $g): array => [$g->assigneeId, $g->closed, $g->progress !== null], $this->goalReader()->goals(new GoalQuery(PeriodKind::Month, $key))->items);
+        self::assertEqualsCanonicalizing([['pair', true, false], ['north', true, true]], $progress('2026-10'), 'the frozen sizes of the close');
+        self::assertEqualsCanonicalizing([['pair', false, true], ['north', false, false]], $progress('2026-11'), "today's members");
+        // No snapshot line for the team (a team added after the close): no progress.
+        $this->connection()->executeStatement("DELETE FROM nowo_crm_forecast_snapshot WHERE scope_kind = 'team' AND scope_id = 'north'");
+        self::assertEqualsCanonicalizing([['pair', true, false], ['north', true, false]], $progress('2026-10'));
+    }
+
+    /**
      * R-2 and R-3: plain members see their teams as aggregates (no drill-down) only from the minimum size, also on
      * a closed period's snapshot (the size frozen at the close); 0 = never.
      */

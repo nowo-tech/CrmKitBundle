@@ -175,7 +175,7 @@ final readonly class ForecastReader implements ForecastReaderInterface
                         }
                     }
                 }
-                $size = $closed ? $this->frozenSize($snaps, $team->value) ?? count($teamMembers) : count($teamMembers);
+                $size = $closed ? self::frozenSize($snaps, $team->value) ?? count($teamMembers) : count($teamMembers);
                 if (!$full && ($f->minSize === 0 || $size < $f->minSize)) {
                     $tooSmall[] = new TeamView($team, $labels[$team->value] ?? $team->value, $this->roleIn($memberships, $team));
 
@@ -693,11 +693,13 @@ final readonly class ForecastReader implements ForecastReaderInterface
     }
 
     /**
-     * A team's member count frozen at the close (R-3), when the snapshot has it.
+     * A team's member count frozen at the close (R-3), when the snapshot has it (also the goals page's, ZFE-L3).
      *
      * @param list<ForecastSnapshot> $snaps
+     *
+     * @internal
      */
-    private function frozenSize(array $snaps, string $team): ?int
+    public static function frozenSize(array $snaps, string $team): ?int
     {
         foreach ($snaps as $snap) {
             if ($snap->getScopeKind() === ForecastScopeKind::Team && $snap->getScopeId() === $team && $snap->getMemberCount() !== null) {

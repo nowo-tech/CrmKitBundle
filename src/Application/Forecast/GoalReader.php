@@ -196,8 +196,12 @@ final readonly class GoalReader implements GoalReaderInterface
         $states = $f->store->periods($context->tenant, array_map('strval', array_keys($byPeriod)));
         $views  = [];
         foreach ($byPeriod as $key => $list) {
-            $period      = $list[0]->getPeriod();
-            $closed      = ($states[$key] ?? null) instanceof ForecastPeriodState && $states[$key]->getStatus() === PeriodStatus::Closed;
+            $period = $list[0]->getPeriod();
+            $state  = $states[$key] ?? null;
+            $closed = $state instanceof ForecastPeriodState && $state->getStatus() === PeriodStatus::Closed;
+            // ZFE-L3 (R-3): a closed period's small-team rule uses the team's size frozen in its snapshot (no line:
+            // no progress), never today's membership.
+            $snaps       = $closed && $state instanceof ForecastPeriodState ? $f->store->snapshots($context->tenant, (string) $key, $state->getCloseSeq()) : [];
             [$from, $to] = $period->instants($calendar->zone);
             $rows        = $this->attainment->rows($context->tenant, array_values(array_filter($list, static fn (Goal $g): bool => $g->getFinalAttained() === null)), $from, $to);
             $running     = $period->isRunning($context->now, $calendar->zone);
@@ -205,7 +209,7 @@ final readonly class GoalReader implements GoalReaderInterface
                 $isTeam = $goal->getAssigneeKind() === GoalAssigneeKind::Team;
                 $gone   = $isTeam && !isset($teams[$goal->getAssigneeId()]);
                 $reads  = !$gone && ($isTeam
-                    ? $all || isset($managedSet[$goal->getAssigneeId()]) || (isset($mine[$goal->getAssigneeId()]) && $f->minSize > 0 && count($members[$goal->getAssigneeId()] ?? []) >= $f->minSize)
+                    ? $all || isset($managedSet[$goal->getAssigneeId()]) || (isset($mine[$goal->getAssigneeId()]) && $f->minSize > 0 && ($closed ? ForecastReader::frozenSize($snaps, $goal->getAssigneeId()) ?? 0 : count($members[$goal->getAssigneeId()] ?? [])) >= $f->minSize)
                     : $f->readsOwner($context, $goal->getAssigneeId(), $all, $managedMembers));
                 $progress = null;
                 if ($reads) {

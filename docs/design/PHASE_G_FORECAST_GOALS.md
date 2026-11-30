@@ -4,9 +4,12 @@ Status 2026-11-30: **contract (design only, no code)** for Beacon spec `254-crm-
 **T060** (CrmKit: `CrmTeamDirectoryInterface`, forecast categories with override history, goals per rep / team and
 period) and **T061** (HubSpot import: goals and owners' teams); FR-070 – FR-073 and FR-100 G. Beacon confirmed that
 **G is built before F**. Target: this contract agreed around **2026-12-03**, the tag around **2026-12-08**. Base:
-CrmKit **v0.16.1** (`main` 8c38342). The build follows the recommended answers of
-[section 16](#16-questions-for-the-owner-q-g) until the owner replies. This page becomes CONTRACT §32 (summary) when the
-slice is built, as for §29 – §31.
+CrmKit **v0.16.1** (`main` 8c38342). **Owner 2026-11-30: Q-G-1..19 decided as recommended**
+([section 16](#16-questions-for-the-owner-q-g)). **Revision 2026-11-30: Beacon's review (15 points, B-1..B-15) folded
+in** (fail-closed access, team forecast permission, small-team aggregates, provisioner refusals, team lookups and
+lifecycle, composite keys, tenant calendar port, API registration, port-call budgets, member reasons, prerequisites,
+report subject resolver, close permissions). This page becomes CONTRACT §32 (summary) when the slice is built, as for
+§29 – §31.
 
 ## Table of contents
 
@@ -83,10 +86,12 @@ only when `catalog.enabled`, never summed into a category), quota planning tools
   connection and companies, contacts, activities, products and line items). The Beacon manual already registers the
   HubSpot app with exactly **8 required scopes**. Phase G adds its scopes to `optionalScopes` (§12.2) so existing
   installs keep authorising, and probes them for service keys like the catalogue scopes of 0.14.0.
-- **Finding F-4: no tenant time zone exists in the kit.** Periods need one; a new port with a configured default is
-  added (§4.3).
+- **Finding F-4: no tenant time zone exists in the kit.** Periods need one (and a fiscal start month); an optional
+  host port with kit settings as the fallback is added (§4.3, B-8 / B-9).
+- **Fail closed (B-1).** Every new permission is false unless a checker grants it; nothing new falls back to an
+  existing permission unless the host opts in (`security.forecast_fallback`).
 - **Spec 254 permissions.** Beacon maps `crm.forecast.view` → `CrmPermission::ForecastView` and `crm.goals.manage` →
-  `CrmPermission::GoalsManage`.
+  `CrmPermission::GoalsManage`; Beacon's review adds `crm.forecast.view_team` → `CrmPermission::ForecastViewTeam` (B-2).
 
 ## 3. Switch, configuration and dependencies
 
@@ -100,10 +105,11 @@ nowo_crm_kit:
                                    # 'nowo_crm_kit.bridge.task_board.team_directory' only with the default single-tenant resolver
         provisioner: null          # CrmTeamProvisionerInterface service id (HubSpot teams import, Q-G-3); null = map only
         record_visibility: false   # with security.resource_scoping on: team managers also see their members' records
+        member_aggregates_min_size: 3   # B-3: team aggregates shown to plain members only for teams of at least N members; 0 = never
     forecast:
         enabled: false             # tables, services, routes, menu entries and report types only while true
-        time_zone: null            # CrmTenantTimeZoneInterface service id; null = ConfiguredTenantTimeZone (default_time_zone)
-        default_time_zone: UTC     # IANA identifier, validated at container build
+        calendar: null             # CrmTenantCalendarInterface service id (B-8/B-9); null = kit settings only
+        default_time_zone: UTC     # IANA identifier, validated at container build; used when the calendar port answers null
         periods: [month, quarter, year]       # offered period kinds (Q-G-10)
         default_currency: null     # ISO 4217 code preselected in goal forms; null = the most frequent deal currency of the tenant
         auto_close_after_days: null           # 1..90: nowo:crm-kit:forecast:close-due closes ended periods; null = manual only (Q-G-9)
@@ -113,7 +119,11 @@ nowo_crm_kit:
         report_kit: true           # register the ReportKit types when nowo-tech/report-kit-bundle (^0.3) is installed
     security:
         forecast_view_roles: [ROLE_ADMIN]     # REQ-UI-002 area roles of the default checker
+        forecast_view_team_roles: [ROLE_ADMIN]
         goals_manage_roles: [ROLE_ADMIN]
+        forecast_fallback: deny    # B-1: deny | manage — what a host checker without CrmKitForecastAccessCheckerInterface gets
+    gdpr:
+        keep_member_reasons: false # B-12: keep override reasons a member wrote when that member is anonymised
     import:
         hubspot:
             goals: true            # offer goals and teams on the HubSpot start step (needs forecast.enabled)
@@ -123,11 +133,12 @@ Per-tenant settings (not container configuration; table `crm_forecast_settings`,
 
 | Setting | Range | Default |
 | --- | --- | --- |
-| `fiscal_start_month` | 1..12 | 1 (January) |
+| `fiscal_start_month` | 1..12 | 1 (January); read-only "set by the host" while the calendar port answers it |
+| `time_zone` | IANA id | null (= `forecast.default_time_zone`); read-only "set by the host" while the calendar port answers it |
 | `reason_required` | bool | false (Q-G-7) |
 | `snapshot_years` | 1..10 | 5 |
 
-Dependencies: phase B (released 0.3.0). Optional: `activities.enabled` (metric `activities_logged`), `catalog.enabled`
+Dependencies: CrmKit ≥ 0.16.1 base (explicit-actor port), phase B (released 0.3.0). Optional: `activities.enabled` (metric `activities_logged`), `catalog.enabled`
 (MRR column), `tickets.enabled` (metric `tickets_closed`, D-1), ReportKit ^0.3 (report types), `import.hubspot`
 (T061). No new Composer requirement.
 
@@ -163,6 +174,17 @@ interface CrmTeamDirectoryInterface                  // [NullCrmTeamDirectory: n
      * @return array<string, list<TeamMember>>
      */
     public function membersOf(TenantRef $tenant, array $teams): array;
+
+    /**
+     * B-5: the requested teams (≤ 100 refs) that exist in the tenant; keys are the requested ids byte for byte; a
+     * foreign or unknown ref is left out (never an exception). Used for goal validation, drill-down filters and
+     * snapshot labels; `teams()` stays for pickers.
+     *
+     * @param list<TeamRef> $teams
+     *
+     * @return array<string, CrmTeam>
+     */
+    public function teamsByRefs(TenantRef $tenant, array $teams): array;
 }
 ```
 
@@ -174,6 +196,7 @@ Rules for implementers (documented in USAGE, checked by the kit):
   in a service property. A host may cache on its side (tagged invalidation); the kit never assumes it.
 - Inactive members are left out by the host (a removed member stops counting for the team).
 - Only ids, names and roles cross the port; no e-mail addresses (display names come from `CrmActorProfilesInterface`).
+- **A `TeamRef` is never reused** for another team (B-6); a removed team is announced through §4.5.
 
 Default adapters: `NullCrmTeamDirectory` (no teams: the forecast shows reps and the tenant total; team goals cannot be
 created) and `Bridge/TaskBoard/TaskBoardCrmTeamDirectory` (single-tenant hosts only, F-1; `TeamRole::Manager` /
@@ -184,43 +207,84 @@ created) and `Bridge/TaskBoard/TaskBoardCrmTeamDirectory` (single-tenant hosts o
 ```php
 interface CrmTeamProvisionerInterface                // [none: HubSpot teams are mapped by name only]
 {
-    /** Returns the host team for the external key, creating it (with that name) when none exists. Idempotent. */
-    public function ensureTeam(TenantRef $tenant, TeamProvisionRequest $request): TeamRef;
+    /**
+     * Returns the host team for the external key, creating it (with that name) when none exists. Idempotent.
+     *
+     * @throws TeamProvisionDenied when $confirmedBy may not create or change teams in the tenant
+     */
+    public function ensureTeam(TenantRef $tenant, TeamProvisionRequest $request, ActorRef $confirmedBy): TeamRef;
 
-    /** Adds the actors as members (role member) when they are not members yet. Never removes, never demotes. */
-    public function addMembers(TenantRef $tenant, TeamRef $team, array $actors): void;   // list<ActorRef>, ≤ 200
+    /**
+     * Adds the actors as members (role member) when they are not members yet. Never removes, never demotes.
+     *
+     * @param list<ActorRef> $actors ≤ 200
+     *
+     * @throws TeamProvisionDenied when $confirmedBy may not change the team
+     */
+    public function addMembers(TenantRef $tenant, TeamRef $team, array $actors, ActorRef $confirmedBy): void;
 }
 ```
 
 Called only by the HubSpot import, outside any kit transaction (§12.4), after the person confirmed the team mapping
-step. A host that implements it owns its own transaction and idempotency (the external key is
-`hubspot:<account id>:<team id>`).
+step; `$confirmedBy` is that person (B-4), so the host decides with its own rules. A host that implements it owns its
+own transaction and idempotency (the external key is `hubspot:<account id>:<team id>`). The kit passes only actors
+that `CrmActorDirectoryInterface::actor()` knows in that tenant (exact ref); the host re-checks each one is an active
+member before adding it. `Domain\Exception\TeamProvisionDenied` (code only, no host text) is a refusal: the row
+outcome is `team_provision_denied` and the import continues (no pause); any other exception is an infrastructure
+failure and pauses with `hubspot_team_provision_failed`.
 
-### 4.3 `CrmTenantTimeZoneInterface`
+### 4.3 `CrmTenantCalendarInterface` (optional, B-8 / B-9)
 
 ```php
-interface CrmTenantTimeZoneInterface                 // [ConfiguredTenantTimeZone: forecast.default_time_zone]
+interface CrmTenantCalendarInterface                 // [none: the kit settings only]
 {
-    /** The tenant's time zone: period boundaries, "today", pace. */
-    public function timeZoneOf(TenantRef $tenant): TimeZoneId;
+    /** The tenant's time zone (period boundaries, "today", pace); null = the kit setting / forecast.default_time_zone. */
+    public function timeZoneOf(TenantRef $tenant): ?TimeZoneId;
+
+    /** The tenant's fiscal year start month (1..12); null = the kit setting fiscal_start_month. */
+    public function fiscalStartMonth(TenantRef $tenant): ?int;
 }
 ```
 
-Beacon maps its organization's time zone (or the instance default). An invalid answer from the host is a
-`LogicException` at the first use (configuration error, never a silent UTC).
+Resolution per value: the host's answer when not null, else the tenant's `crm_forecast_settings` value, else the
+configured default (`forecast.default_time_zone`, January). While the host answers a value, its field on the settings
+page is read-only with "set by the host". The forecast page shows the zone and the fiscal start in use ("Times in
+Europe/Madrid; fiscal year from April"). Beacon maps its organization's time zone. A month outside 1..12 from the host
+is a `LogicException` at the first use (configuration error, never a silent default).
 
 ### 4.4 Access checking (house pattern)
 
-- `CrmPermission` gains `ForecastView = 'forecast_view'` and `GoalsManage = 'goals_manage'`.
+- `CrmPermission` gains `ForecastView = 'forecast_view'`, `ForecastViewTeam = 'forecast_view_team'` (B-2; Beacon
+  `crm.forecast.view_team`) and `GoalsManage = 'goals_manage'`.
 - The area checker gains an **optional second interface**, as for quotes in 0.16.0:
   `Infrastructure\Symfony\Security\CrmKitForecastAccessCheckerInterface` with
-  `canViewForecast(?object $user, ?string $tenantKey = null): bool` and
+  `canViewForecast(?object $user, ?string $tenantKey = null): bool`,
+  `canViewTeamForecast(?object $user, ?string $tenantKey = null): bool` and
   `canManageGoals(?object $user, ?string $tenantKey = null): bool`. The default `ConfigurableCrmKitAccessChecker`
-  implements it with `security.forecast_view_roles` / `goals_manage_roles`. A host checker that does not implement it
-  gets the fallback **`manage`** for both (a CRM manager), never `view`. No method is added to
-  `CrmKitAccessCheckerInterface` (no BC break for Beacon's `BeaconCrmAreaAccess`).
+  implements it with `security.forecast_view_roles` / `forecast_view_team_roles` / `goals_manage_roles`. No method is
+  added to `CrmKitAccessCheckerInterface` (no BC break for Beacon's `BeaconCrmAreaAccess`).
+- **Fail closed (B-1).** A host checker that does not implement the interface gets **false** for all three. Only with
+  the explicit opt-in `security.forecast_fallback: manage` do they fall back to `manage` (a CRM manager); the container
+  build then logs a warning naming the checker class. Default `deny`.
 - Unattended reads ask `CrmActorAccessCheckerInterface::isGrantedTo()` (0.16.1) with the recipient's or the
-  confirming person's actor.
+  confirming person's actor, for the same three permissions (also fail-closed).
+
+### 4.5 `CrmTeamLifecycleInterface` (kit-implemented, host-called, B-6)
+
+```php
+interface CrmTeamLifecycleInterface                  // implemented by the kit (service nowo_crm_kit.team_lifecycle)
+{
+    /** The host removed the team (after its own commit). Idempotent; returns the number of open goals deleted. */
+    public function teamRemoved(TenantRef $tenant, TeamRef $team): int;
+}
+```
+
+The host calls it after the commit that removed the team. In one write unit the kit deletes the team's goals of open
+periods (by id order, audited `crm.goal.deleted` with `via = system`), keeps the closed snapshots and frozen goals of
+closed periods, and sets `team_id = NULL` on the `crm_team_map` rows pointing at it (so a re-import offers the mapping
+again). A system API: no actor or permission check, never exposed to users, HTTP or agents. Until the host calls it
+(or when it never does), a team goal whose team `teamsByRefs()` no longer returns is shown as "team no longer
+exists", is never counted in any figure and can only be deleted (§10.1).
 
 ## 5. Value objects, enums and read models
 
@@ -247,6 +311,7 @@ Beacon maps its organization's time zone (or the instance default). An invalid a
 | `GoalAssignee` | `actor(ActorRef)` \| `team(TeamRef)`; `ActorRef::ANONYMISED` refused |
 | `GoalTarget` | `GoalMetric` + `MinorMoney` (money metric, 1..`MinorMoney::MAX`) or `int $count` (1..1 000 000 000) |
 | `GoalSource` (enum) | `Manual = 'manual'`, `HubSpot = 'hubspot'` |
+| `TeamProvisionDenied` (exception, `Domain\Exception`) | Thrown by a host provisioner to refuse; carries a code (`^[a-z][a-z0-9_]{0,39}$`) only |
 
 Read models (`Domain\Read\Forecast`): `ForecastView` (period, scope, currency, `list<ForecastLine>`, totals, hidden
 deal count, no-close-date count, overdue-open count, `closed: ?PeriodCloseView`), `ForecastLine` (scope, per category
@@ -290,9 +355,9 @@ keeps its schema, SC-006).
 
 | Table | Purpose | Keys | Write rule |
 | --- | --- | --- | --- |
-| `crm_forecast_settings` | Fiscal start month, reason required, snapshot retention per tenant | PK `tenant_id` | Upsert (PK catch), then version |
-| `crm_stage_forecast` | Default category of a stage (absent ⇒ rule of §9.1) | PK `stage_id`; index `(tenant_id, funnel_id)` | Stage locked first; version |
-| `crm_deal_forecast` | Current override of a deal (absent ⇒ no override) | PK `deal_id`; index `(tenant_id, category)` | Deal locked first; version |
+| `crm_forecast_settings` | Fiscal start month, time zone, reason required, snapshot retention per tenant (host calendar answers win, §4.3) | PK `tenant_id` | Upsert (PK catch), then version |
+| `crm_stage_forecast` | Default category of a stage (absent ⇒ rule of §9.1) | PK `(tenant_id, stage_id)` (B-7); index `(tenant_id, funnel_id)` | Stage locked first; version |
+| `crm_deal_forecast` | Current override of a deal (absent ⇒ no override) | PK `(tenant_id, deal_id)` (B-7); index `(tenant_id, category)` | Deal locked first; version |
 | `crm_forecast_change` | Append-only override history | PK `id`; index `(tenant_id, deal_id, occurred_at, id)`, `(tenant_id, occurred_at)` | Insert only, in the override's unit |
 | `crm_forecast_period` | Period state (open / closed), frozen zone and boundaries | PK `(tenant_id, period_key)` | Insert-ignore on first use, then `FOR UPDATE` (close) / `FOR SHARE` (override) |
 | `crm_forecast_snapshot` | Figures frozen at close, per scope and currency | PK `id`; unique `(tenant_id, period_key, close_seq, scope_kind, scope_id, currency)` | Insert only, in the close unit |
@@ -308,7 +373,7 @@ money metric" so the unique key works on every engine (NULLs are distinct in uni
 ```sql
 CREATE TABLE nowo_crm_forecast_settings (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    fiscal_start_month SMALLINT DEFAULT 1 NOT NULL, reason_required TINYINT(1) DEFAULT 0 NOT NULL,
-   snapshot_years SMALLINT DEFAULT 5 NOT NULL, version INT DEFAULT 1 NOT NULL,
+   snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL, version INT DEFAULT 1 NOT NULL,
    updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, updated_at DATETIME(6) NOT NULL,
    PRIMARY KEY (tenant_id));
 CREATE TABLE nowo_crm_stage_forecast (stage_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
@@ -316,13 +381,13 @@ CREATE TABLE nowo_crm_stage_forecast (stage_id VARCHAR(36) CHARACTER SET utf8mb4
    funnel_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    category VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, version INT DEFAULT 1 NOT NULL,
    updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, updated_at DATETIME(6) NOT NULL,
-   INDEX nowo_crm_stage_forecast_funnel (tenant_id, funnel_id), PRIMARY KEY (stage_id));
+   INDEX nowo_crm_stage_forecast_funnel (tenant_id, funnel_id), PRIMARY KEY (tenant_id, stage_id));
 CREATE TABLE nowo_crm_deal_forecast (deal_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    category VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, reason VARCHAR(500) DEFAULT NULL,
    overridden_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`,
    overridden_at DATETIME(6) NOT NULL, version INT DEFAULT 1 NOT NULL,
-   INDEX nowo_crm_deal_forecast_category (tenant_id, category), PRIMARY KEY (deal_id));
+   INDEX nowo_crm_deal_forecast_category (tenant_id, category), PRIMARY KEY (tenant_id, deal_id));
 CREATE TABLE nowo_crm_forecast_change (id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    deal_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
@@ -393,7 +458,7 @@ schema test asserts it on both). Example of the first table:
 ```sql
 CREATE TABLE nowo_crm_forecast_settings (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
    fiscal_start_month SMALLINT DEFAULT 1 NOT NULL, reason_required TINYINT(1) DEFAULT 0 NOT NULL,
-   snapshot_years SMALLINT DEFAULT 5 NOT NULL, version INT DEFAULT 1 NOT NULL,
+   snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL, version INT DEFAULT 1 NOT NULL,
    updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, updated_at DATETIME(6) NOT NULL,
    PRIMARY KEY (tenant_id));
 ```
@@ -402,15 +467,15 @@ CREATE TABLE nowo_crm_forecast_settings (tenant_id VARCHAR(128) CHARACTER SET ut
 
 ```sql
 CREATE TABLE nowo_crm_forecast_settings (tenant_id VARCHAR(128) NOT NULL, fiscal_start_month SMALLINT DEFAULT 1 NOT NULL,
-   reason_required BOOLEAN DEFAULT false NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, version INT DEFAULT 1 NOT NULL,
+   reason_required BOOLEAN DEFAULT false NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL, version INT DEFAULT 1 NOT NULL,
    updated_by_id VARCHAR(128) DEFAULT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (tenant_id));
 CREATE TABLE nowo_crm_stage_forecast (stage_id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL,
    funnel_id VARCHAR(36) NOT NULL, category VARCHAR(16) NOT NULL, version INT DEFAULT 1 NOT NULL,
-   updated_by_id VARCHAR(128) DEFAULT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (stage_id));
+   updated_by_id VARCHAR(128) DEFAULT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (tenant_id, stage_id));
 CREATE INDEX nowo_crm_stage_forecast_funnel ON nowo_crm_stage_forecast (tenant_id, funnel_id);
 CREATE TABLE nowo_crm_deal_forecast (deal_id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL,
    category VARCHAR(16) NOT NULL, reason VARCHAR(500) DEFAULT NULL, overridden_by_id VARCHAR(128) DEFAULT NULL,
-   overridden_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, version INT DEFAULT 1 NOT NULL, PRIMARY KEY (deal_id));
+   overridden_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, version INT DEFAULT 1 NOT NULL, PRIMARY KEY (tenant_id, deal_id));
 CREATE INDEX nowo_crm_deal_forecast_category ON nowo_crm_deal_forecast (tenant_id, category);
 CREATE TABLE nowo_crm_forecast_change (id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL,
    from_override VARCHAR(16) DEFAULT NULL, to_override VARCHAR(16) DEFAULT NULL, effective_before VARCHAR(16) NOT NULL,
@@ -457,15 +522,15 @@ CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at
 
 ```sql
 CREATE TABLE nowo_crm_forecast_settings (tenant_id VARCHAR(128) NOT NULL, fiscal_start_month SMALLINT DEFAULT 1 NOT NULL,
-   reason_required BOOLEAN DEFAULT 0 NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, version INTEGER DEFAULT 1 NOT NULL,
+   reason_required BOOLEAN DEFAULT 0 NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL, version INTEGER DEFAULT 1 NOT NULL,
    updated_by_id VARCHAR(128) DEFAULT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY (tenant_id));
 CREATE TABLE nowo_crm_stage_forecast (stage_id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL,
    funnel_id VARCHAR(36) NOT NULL, category VARCHAR(16) NOT NULL, version INTEGER DEFAULT 1 NOT NULL,
-   updated_by_id VARCHAR(128) DEFAULT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY (stage_id));
+   updated_by_id VARCHAR(128) DEFAULT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY (tenant_id, stage_id));
 CREATE INDEX nowo_crm_stage_forecast_funnel ON nowo_crm_stage_forecast (tenant_id, funnel_id);
 CREATE TABLE nowo_crm_deal_forecast (deal_id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL,
    category VARCHAR(16) NOT NULL, reason VARCHAR(500) DEFAULT NULL, overridden_by_id VARCHAR(128) DEFAULT NULL,
-   overridden_at DATETIME NOT NULL, version INTEGER DEFAULT 1 NOT NULL, PRIMARY KEY (deal_id));
+   overridden_at DATETIME NOT NULL, version INTEGER DEFAULT 1 NOT NULL, PRIMARY KEY (tenant_id, deal_id));
 CREATE INDEX nowo_crm_deal_forecast_category ON nowo_crm_deal_forecast (tenant_id, category);
 CREATE TABLE nowo_crm_forecast_change (id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL,
    from_override VARCHAR(16) DEFAULT NULL, to_override VARCHAR(16) DEFAULT NULL, effective_before VARCHAR(16) NOT NULL,
@@ -519,20 +584,28 @@ deal, goal or period ⇒ 404). "Manager of X" means `TeamRole::Manager` in a tea
 | Action | Who | Permission |
 | --- | --- | --- |
 | Forecast page, own line (deals the actor owns) | every CRM user | `view` |
-| Lines of the members of teams one manages, and those teams' totals | team managers | `view` + directory role |
+| Lines of the members of teams one manages, those teams' totals and goals | team managers | `forecast_view_team` **and** `TeamRole::Manager` in that team (B-2) |
 | Every line, team and the tenant total, unassigned deals | forecast viewers | `forecast_view` |
-| Own teams' **team goals** as an aggregate (no teammates' lines) | team members | `view` (Q-G-13) |
+| Own teams' **team goals and totals** as an aggregate (no teammates' lines) | team members | `view` (Q-G-13), only for teams with at least `teams.member_aggregates_min_size` members (default 3; 0 = never; B-3); smaller teams show "too small to show team figures" |
 | Amounts (sums, weighted values, money goals' targets and attained values, gaps) | — | additionally `amounts_view`; without it counts and percentages only (Q-G-12) |
 | Drill-down list of a cell | as the line | the line's rule **and** `view` on each deal (record visibility); hidden deals counted, not listed |
-| Override or clear a deal's category | the deal's owner, managers of the owner's teams, CRM managers | `edit` on the deal **and** one of: owner, manager of the owner, `manage` (Q-G-6) |
+| Override or clear a deal's category | the deal's owner, managers of the owner's teams, CRM managers | `edit` on the deal **and** one of: owner; manager of the owner (`forecast_view_team` **and** `TeamRole::Manager`, B-2); `manage` (Q-G-6) |
 | A deal's forecast field and history (including reasons) | anyone who may view the deal | `view` on the deal |
 | Stage → category mapping | CRM managers | `manage` |
 | Create / edit / delete goals (any assignee of the tenant) | goals managers | `goals_manage` (spec FR-072) |
-| Read goals and progress | as the forecast lines (own, managed teams, all with `forecast_view`) | `view` / directory / `forecast_view` |
-| Close / reopen a period | goals managers | `goals_manage` (Q-G-9) |
+| Read goals and progress | as the forecast lines (own; managed teams; all with `forecast_view`) | `view` / `forecast_view_team` + manager role / `forecast_view` |
+| Close / reopen a period | sales managers | `goals_manage` **and** `forecast_view` (Q-G-9, B-15) |
 | Forecast settings (fiscal start, reason required, retention) | CRM managers | `manage` |
 | HubSpot goals and teams import | importers | `import` (as H1); team creation through the provisioner also `manage` |
-| Scheduled reports (ReportKit) | the subscription's owner, re-checked at build | `isGrantedTo(owner, ForecastView \| View, tenant)` + directory (§13.4) |
+| Scheduled reports (ReportKit) | the subscription's owner, re-checked at build | `isGrantedTo(owner, View \| ForecastView \| ForecastViewTeam, tenant)` + directory (§13.4) |
+
+**`goals_manage` alone (B-15)** lets a person create, edit and delete goals (targets and assignees), but not see other
+people's figures: the goals page then shows targets without progress for assignees outside the person's own line, and
+the close / reopen actions are absent. Hosts should grant `goals_manage`, `forecast_view` (and usually
+`amounts_view`) together, e.g. as one *Sales manager* grant; Beacon's role matrix offers that bundle.
+
+**Team managers (B-2).** The directory role alone grants nothing: a `TeamRole::Manager` without `forecast_view_team`
+sees and overrides like a plain member.
 
 With `teams.record_visibility: true` and `security.resource_scoping: true`, a `nowo_crm_kit.record_visibility`
 listener adds the members of the teams an actor manages to its visible owners (FR-070 "a team manager sees the records
@@ -594,14 +667,14 @@ crm_stage_forecast`; owner ids re-checked with `===` in PHP.
 
 ### 9.5 Period close and reopen (Q-G-9)
 
-- `closePeriod(kind, key)` (`goals_manage`, only for a period that has ended in the tenant's time zone): locks the
+- `closePeriod(kind, key)` (`goals_manage` and `forecast_view`, B-15; only for a period that has ended in the tenant's time zone): locks the
   period row, writes `status = closed`, `close_seq + 1`, the time zone, closer and instant; computes the figures of
   every rep, team (directory membership at that moment) and the tenant, per currency, and inserts them into
   `crm_forecast_snapshot`; freezes every goal of the period (`final_attained`, `finalised_seq`). One unit; closing a
   closed period returns it unchanged (idempotent).
 - While a period is closed its page shows the snapshot (with "Closed on … by …"); overrides of deals whose period of
   any kind is closed are refused; goals of the period can no longer be edited (409 `crm_goal_period_closed`).
-- `reopenPeriod` (`goals_manage`, expected version) sets `open`; the snapshot rows of the last close stay until the
+- `reopenPeriod` (`goals_manage` and `forecast_view`, expected version) sets `open`; the snapshot rows of the last close stay until the
   next close inserts a new `close_seq` and deletes the older ones in the same unit (one snapshot kept per period).
   Goals are unfrozen. Audited both ways.
 - Optional auto-close: `nowo:crm-kit:forecast:close-due` (daily) closes periods ended more than
@@ -613,7 +686,13 @@ crm_stage_forecast`; owner ids re-checked with `===` in PHP.
 
 A goal = metric + assignee (rep or team) + period (kind + key; `starts_on` / `ends_on` stored) + target + optional
 funnel (deal metrics only) + optional name. One goal per `(metric, assignee, period, funnel, currency)` (unique key).
-Team goals need a directory that knows the team (`team()` lookup through `teams()`; unknown ⇒ input error `assignee`).
+Team goals need a directory that knows the team: create and update check it with `teamsByRefs()` (B-5; unknown or
+foreign ⇒ input error `assignee`).
+
+**A team that no longer exists (B-6).** When `teamsByRefs()` no longer returns a goal's team (or after
+`CrmTeamLifecycleInterface::teamRemoved()`), the goal reads "team no longer exists", is never counted in any figure
+(team line, tenant total, report) and can only be deleted (edit refused with input error `assignee`). Goals of closed
+periods keep their frozen values and the snapshot label stored at close.
 
 ### 10.2 What each metric counts (live, for the period's instant range in the tenant's zone)
 
@@ -648,14 +727,16 @@ the tenant total counts it once.
 - `starts_on` / `ends_on` are stored per goal and per period row, so a later change of `fiscal_start_month` does not
   move existing goals or closed periods; the settings page warns when open goals of quarter / year kind exist and the
   new value would make their keys inconsistent (it does not refuse).
-- Instants come from the dates and the tenant's **current** time zone (port); a closed period keeps its zone in
+- The fiscal start month and the zone come from `CrmTenantCalendarInterface` when the host answers, else from the
+  kit settings (§4.3); the forecast page always names the zone and fiscal start in use.
+- Instants come from the dates and the tenant's **current** time zone; a closed period keeps its zone in
   `crm_forecast_period.time_zone`. Report builds use the tenant's zone, not the recipient's (ReportKit passes the
   owner's zone; the type ignores it for boundaries so every recipient sees the same figures, and says so in the
   filters line).
 
 ## 11. Team directory
 
-Covered by §4.1 – §4.2. Uses in phase G: scoping lines (rep, managed teams), team goals, team totals, the drill-down
+Covered by §4.1, §4.2 and §4.5. Uses in phase G: scoping lines (rep, managed teams), team goals, team totals, the drill-down
 filter, the snapshot at close, the HubSpot mapping step. Uses later: D-1 (agents see their teams' tickets; SLA
 calendars per team) with the same port and no change.
 
@@ -705,9 +786,11 @@ Stages after the existing ones: `… → teams → goals → done` (teams first,
   matched to a host team by `TeamName::key()` (exact after lower-casing), else offered as "create in Beacon" (only
   with a provisioner and `manage`) or "skip". The choice is stored in `crm_team_map` (`team_id` null = skipped).
 - **Teams stage (run).** With a provisioner: `ensureTeam()` for "create" rows (external key
-  `hubspot:<account>:<team id>`), then `addMembers()` with the members whose HubSpot user maps to an actor (never
-  removes; members without an actor are counted `owner_unmatched`). Without a provisioner: memberships are reported
-  only (row outcome `team_membership_not_applied`).
+  `hubspot:<account>:<team id>`), then `addMembers()` with the members whose HubSpot user maps to an actor that
+  `CrmActorDirectoryInterface` knows in the tenant (never removes; others are counted `owner_unmatched`), both with
+  `confirmedBy` = the person who confirmed the import (B-4). A `TeamProvisionDenied` gives the row outcome
+  `team_provision_denied` and the run continues. Without a provisioner: memberships are reported only (row outcome
+  `team_membership_not_applied`).
 - **Goals stage.** Per goal target: assignee user → actor or team → mapped team (else outcome `assignee_unmatched`);
   start / end → a month, quarter or year of the tenant's fiscal calendar in its zone, exactly (else
   `unsupported_period`, Q-G-18); type → `GoalMetric` (else `unsupported_goal_type`); amount → `MinorMoney` in the
@@ -723,7 +806,8 @@ Stages after the existing ones: `… → teams → goals → done` (teams first,
 As design/HUBSPOT_IMPORT.md §10.2: HTTP outside any transaction; one unit per page (import row `FOR UPDATE`, cursor
 check, goals locked in id order, external refs, counters, cursor). Provisioner calls happen **between** units, outside
 any kit transaction (REQ-RUNTIME-003 rule 9), are idempotent by external key, and the team map row is written in the
-next unit; a crash between the two re-runs the idempotent call. A provisioner failure pauses the import with
+next unit; a crash between the two re-runs the idempotent call. A provisioner refusal (`TeamProvisionDenied`) is a
+row outcome, not a pause; any other provisioner exception (infrastructure) pauses the import with
 `hubspot_team_provision_failed` (no retry loop). SC-007: a second run creates 0 goals and 0 teams.
 
 ## 13. UI, API and report surfaces
@@ -742,15 +826,35 @@ next unit; a crash between the two re-runs the idempotent call. A provisioner fa
 | `nowo_crm_kit_goal_new` / `_edit` | `/goals/new`, `/goals/{id}/edit` | GET, POST | dialog forms |
 | `nowo_crm_kit_goal_delete` | `/goals/{id}/delete?version=` | POST | action, `#[AsWriteUnit]` |
 | `nowo_crm_kit_funnel_forecast` | `/admin/funnels/{id}/forecast` | GET, POST | form: one category per open stage (`manage`) |
-| (settings page) | existing | — | new fieldset: fiscal start month, reason required, snapshot years |
+| (settings page) | existing | — | new fieldset: fiscal start month, time zone (each read-only "set by the host" while the calendar port answers it), reason required, snapshot years |
 
 The deal page shows a *Forecast* row (category badge, "from stage" / "set by ‹name› on ‹date›") with *Change* and
 *History* links (both dialogs). Area tabs *Forecast* and *Goals* (icons configurable as the other tabs) appear only
 with `forecast.enabled`. Every GET page has a breadcrumb entry for the host's breadcrumb kit and 7-locale strings.
-Query budgets: forecast page ≤ 8 queries (settings, period row, grouped figures, goals, goal progress per metric
-kind (≤ 3), profiles) plus one directory call; drill-down ≤ 6.
+The forecast page header names the time zone and the fiscal start in use (B-9).
 
-### 13.2 `/crm/v1` operations (`since` the phase G version)
+**Budgets (B-11).** SQL: forecast page ≤ 8 queries (settings, period row, grouped figures, goals, goal progress per
+metric kind (≤ 3), profiles); drill-down ≤ 6. Port calls per request, asserted by the budget test with a counting fake
+directory and calendar:
+
+| Request | Calendar | `teams()` | `teamsOf()` | `membersOf()` | `teamsByRefs()` |
+| --- | --- | --- | --- | --- | --- |
+| Forecast page, scope *Me* | 1 | 0 | 1 (member aggregates) | ≤ 1 (own teams, for the min-size rule) | 0 |
+| Forecast page, scope *My teams* | 1 | 0 | 1 | ⌈managed teams / 100⌉ | 0 |
+| Forecast page, scope *Everyone* | 1 | 1 | 1 | ⌈teams / 100⌉ | 0 |
+| Drill-down (team cell) | 1 | 0 | 1 | 1 | 1 |
+| Goals page | 1 | 0 | 1 | ⌈shown teams / 100⌉ | ⌈team goals' teams / 100⌉ |
+| Goal create / update (team) | 1 | 0 | 0 | 0 | 1 |
+| Override (manager rule) | 1 | 0 | 1 (the actor) | 0 | 0 |
+| Period close | 1 | 1 | 0 | ⌈teams / 100⌉ (chunks of 100) | 1 per chunk of team goals (labels) |
+
+### 13.2 `{api.http.prefix}/crm/v1` operations (`since` the phase G version)
+
+Paths are `{api.http.prefix}/crm/v1/...` (`api.http.prefix`, default `/api`, as the existing operations; B-10), e.g.
+`{api.http.prefix}/crm/v1/forecast`, `{api.http.prefix}/crm/v1/deals/{id}/forecast`, `{api.http.prefix}/crm/v1/goals/{id}`. The
+operations exist only with `api.enabled`; the HTTP routes and their OpenAPI entries only with `api.http.enabled`; the MCP tools only
+when the host registers the MCP channel; off ⇒ nothing registered. `forecast.period.close` / `.reopen` are **absent from
+the default token capabilities**: a token gets them only when the host lists them explicitly.
 
 | Operation | MCP tool | Capability | Base version |
 | --- | --- | --- | --- |
@@ -765,7 +869,7 @@ kind (≤ 3), profiles) plus one directory call; drill-down ≤ 6.
 | `goal.update` | `crm_goal_update` | `manage_goals` | yes |
 | `goal.delete` | `crm_goal_delete` | `manage_goals` + `destructive` tick | yes |
 | `teams.list` | `crm_teams` | `read` | — |
-| `forecast.period.close` / `.reopen` | — (not offered to agents) | `manage_goals` + grant `manage` | reopen: yes |
+| `forecast.period.close` / `.reopen` | — (not offered to agents) | `manage_goals` + grant `manage` + person `forecast_view`; not in the default token capabilities | reopen: yes |
 
 Every write needs an idempotency key (API.md); new codes `CRM_014` (deal not open, 409), `CRM_015` (period closed,
 409); stale versions `CRM_001`; input refusals `INPUT_004`. The OpenAPI document and the conformance contract are
@@ -781,10 +885,15 @@ ships the types; Beacon enables them in Customers → Reports (spec 252).
 
 A type maps the ReportKit `ReportRequest` (owner, accessible contexts) to a tenant and an actor through
 `Bridge/ReportKit/CrmReportSubjectResolverInterface` (default: the single accessible context id is the tenant, the
-owner id is the actor; Beacon maps its owner and organization refs). Every build, interactive or scheduled, then
-applies §8 with the explicit-actor port: `isGrantedTo(actor, View, tenant)`, `ForecastView` for every line, the
-directory for managed teams, `AmountsView` for sums. A recipient who lost access receives an empty report with the
-"not available" note (ReportKit's own pause rules apply), never the figures of the time of subscription.
+owner id is the actor; Beacon maps its owner and organization refs). **With a non-default tenant resolver the default
+subject resolver refuses every request** (no tenant ⇒ "not available") and the container build logs a warning, as for
+F-1 (B-14): a multi-tenant host must map its contexts itself, so a project context can never be read as a tenant.
+Every build, interactive or scheduled, then applies §8 with the explicit-actor port:
+`isGrantedTo(actor, View, tenant)`, `ForecastView` for every line, `ForecastViewTeam` + the directory for managed
+teams, `AmountsView` for sums. A recipient who lost access receives an empty report with the "not available" note
+(ReportKit's own pause rules apply), never the figures of the time of subscription. **Without an explicit-actor port**
+(`security.actor_access_checker` unset and the access checker not implementing it) every type builds the note
+"not available: actor access checker not configured" (B-13).
 
 ## 14. Concurrency and worker mode
 
@@ -804,6 +913,7 @@ lock conflict, domain conflicts with their own body codes. Locks in a fixed orde
 | Goal update / delete | 1 unit | goal `FOR UPDATE`, version compared, period `FOR SHARE`; unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ 409 `crm_goal_period_closed` |
 | Settings | 1 unit | upsert with PK catch, then version | stale ⇒ 409 `crm_settings_stale` |
 | HubSpot teams / goals pages | 1 unit per page (§12.4) | import row `FOR UPDATE`, cursor check; goals by id order after their refs; team map upsert | as H1 |
+| `teamRemoved()` (host, after its commit) | 1 unit | the team's open-period goals `FOR UPDATE` in id order, deleted (counter −1 each); `crm_team_map` rows of the team updated by PK; closed periods untouched; a second call finds nothing (idempotent) | lock ⇒ CONFLICT_001 (the host retries) |
 | Auto-close command | 1 unit per period | single-run claim like the retention purge (`SKIP LOCKED`); each period as *Period close* | another run ⇒ exits at once |
 | Retention (snapshots, history) | 1 unit per batch of 200 | rows re-selected `FOR UPDATE` by PK after an unlocked page read | batch replays |
 
@@ -829,10 +939,16 @@ override, and asserts no crossed figures and flat memory.
   `reopened_by_id`), `forecast_settings` / `stage_forecast` (`updated_by_id`), `goal_assignee`, `goal_author`
   (`created_by_id`, `updated_by_id`) and `forecast_snapshot` (rep lines). Export lists them per tenant (goals with
   metric, period, target, attained; overrides with deal id, categories, reason, time).
-- **Member anonymisation** (Q-G-17): the actor columns above become `anonymised` (the reserved placeholder), in
-  batches of 200 as §16.5. Override reasons stay (they are about deals; deal anonymisation blanks them). The person's
-  **individual goals and rep snapshot lines are deleted**: they describe that person only, and as `anonymised` they
-  would collide on the unique keys. Team and tenant lines and team goals stay (aggregates).
+- **Member anonymisation** (Q-G-17, B-12): the actor columns above become `anonymised` (the reserved placeholder), in
+  batches of 200 as §16.5. The **reasons the person authored** on `crm_forecast_change` and on `crm_deal_forecast`
+  (rows where they are `actor_id` / `overridden_by_id`) are **blanked** in the same batches, unless the host sets
+  `gdpr.keep_member_reasons: true`. The person's **individual goals and rep snapshot lines are deleted**: they
+  describe that person only, and as `anonymised` they would collide on the unique keys. Team and tenant lines and team
+  goals stay (aggregates). Snapshots hold actor ids only (never names or e-mails), so nothing else needs blanking.
+  `anonymiseActor()` stays idempotent (a second run changes nothing and returns 0) and runs **outside** any kit
+  transaction (each batch is its own write unit; it refuses to start inside an open one, as every kit write).
+- **Team membership** is host data: its export and erasure belong to the host (the kit stores no membership; the
+  snapshot lines of teams carry team ids only).
 - **Legal basis.** Forecasts and goal attainment per person are performance data of employees: the host (employer)
   covers them in its staff privacy notice (Beacon: LegalKit text update in T064). The kit shows no ranking of reps to
   people without `forecast_view` and has no leaderboard (data minimisation).
@@ -842,29 +958,33 @@ override, and asserts no crossed figures and flat memory.
 
 ## 16. Questions for the owner (Q-G)
 
-The build follows the recommendation of each question until the owner answers.
+**Decided by the owner on 2026-11-30: every recommendation below is accepted (Q-G-1..19).** The options stay listed
+for the record. Beacon's review of the same day (B-1..B-15) refines Q-G-6, Q-G-9, Q-G-13, Q-G-17 and the calendar of
+Q-G-10 without changing the decisions: manager overrides and team lines also need `forecast_view_team` (B-2), closing
+also needs `forecast_view` (B-15), member aggregates need a minimum team size (B-3), anonymisation blanks the member's
+reasons (B-12), the fiscal start month may come from the host (B-8 / B-9).
 
-| # | Question | Options | Recommendation |
+| # | Question | Options | Recommendation and decision (2026-11-30) |
 | --- | --- | --- | --- |
-| Q-G-1 | TaskBoard teams have no tenant (F-1). What default team adapter does the kit ship? | (a) TaskBoard bridge for single-tenant hosts only + null adapter; (b) TaskBoard bridge for every host; (c) null adapter only | **(a)**: safe for multi-tenant hosts; the ROADMAP verdict "reuse TaskBoard as is" is narrowed accordingly |
-| Q-G-2 | What backs Beacon's adapter (T062)? Beacon has no organization team object today | (a) new organization sales teams in Beacon (Organizations → Teams, manager / member); (b) projects as teams, as TimeTrack does; (c) TaskBoard teams used by the organization's boards | **(a)**: sales teams are not projects; TaskBoard teams are global; D-1's support teams reuse them |
-| Q-G-3 | HubSpot teams with a host-owned directory | (a) map by name only, memberships reported; (b) optional `CrmTeamProvisionerInterface` creates teams and adds members (never removes), (a) as fallback; (c) a kit-owned team store | **(b)**: lets Beacon import teams for real without the kit owning people's groups; nothing removed automatically |
-| Q-G-4 | Add a fifth category `omitted` to spec 254's four? | (a) yes; (b) no | **(a)**: HubSpot has it (deals left out of the forecast on purpose) and the import maps it |
-| Q-G-5 | Default category of an unmapped open stage | (a) `pipeline`; (b) from the stage probability (≥ 80 commit, ≥ 50 best case) | **(a)**: predictable; managers map stages once on the funnel page |
-| Q-G-6 | Who may override a deal's category? | (a) owner, managers of the owner's teams, CRM managers (each with `edit` on the deal); (b) anyone with `edit`; (c) also a separate manager layer next to the rep's | **(a)**; (c) is forecast submissions, later |
-| Q-G-7 | Reason on override | (a) optional, per-tenant setting to require it; (b) always required | **(a)** |
-| Q-G-8 | A deal is won or lost after an override | (a) override dropped with a system history row; reopened deals start from the stage; (b) override kept and reapplied on reopen | **(a)** |
-| Q-G-9 | Period close | (a) manual by `goals_manage`, frozen snapshot, overrides into a closed period refused, reopen allowed and audited, optional auto-close off by default; (b) automatic at period end; (c) no close | **(a)** |
-| Q-G-10 | Period kinds and fiscal year | (a) month, quarter and year; fiscal start month per tenant (default January); (b) month and quarter only, calendar quarters | **(a)**: HubSpot has yearly goals and many organisations do not start their fiscal year in January |
-| Q-G-11 | Currency | (a) no conversion (spec out of scope); a money goal has one currency; other-currency deals shown as "not counted"; (b) convert with CurrencyKit rates | **(a)**; (b) only if a customer asks, as a later minor |
-| Q-G-12 | Without `amounts_view` | (a) counts and percentages shown, every amount hidden; (b) the forecast page hidden | **(a)** |
-| Q-G-13 | Without `forecast_view` | (a) own line and own goals; own teams' team goals as an aggregate only; (b) own line only | **(a)** |
-| Q-G-14 | Team attribution | (a) current members at compute time, frozen at close; (b) membership history | **(a)**: no membership history in the port; the close snapshot is the record |
-| Q-G-15 | Metric `tickets_closed` before D-1 | (a) enum case reserved, refused until `tickets.enabled`; (b) leave it out until D-1 | **(a)**: the schema and the HubSpot mapping do not change later |
-| Q-G-16 | Which activities count for `activities_logged`? | (a) calls, meetings not cancelled, e-mails logged by hand (no `source_key`); (b) also mailbox-linked and imported e-mails | **(a)**: synced mail would inflate the figure; imported HubSpot activities have a source key too |
-| Q-G-17 | Member anonymisation | (a) individual goals and rep snapshot lines deleted, actor ids `anonymised` elsewhere, team figures kept; (b) everything kept as `anonymised` | **(a)** |
-| Q-G-18 | HubSpot goals that do not match a month, quarter or fiscal year exactly | (a) skipped and reported; (b) custom periods | **(a)**; custom periods are a later minor if asked |
-| Q-G-19 | Release shape (target tag ~2026-12-08) | (a) one minor (forecast, goals, teams, HubSpot, report types); (b) G-1 forecast + goals + teams, G-2 HubSpot + report types | **(a)** if the HubSpot goal properties are confirmed on a sandbox by 2026-12-04; else **(b)** so the core ships on time |
+| Q-G-1 | TaskBoard teams have no tenant (F-1). What default team adapter does the kit ship? | (a) TaskBoard bridge for single-tenant hosts only + null adapter; (b) TaskBoard bridge for every host; (c) null adapter only | Decided: **(a)**: safe for multi-tenant hosts; the ROADMAP verdict "reuse TaskBoard as is" is narrowed accordingly |
+| Q-G-2 | What backs Beacon's adapter (T062)? Beacon has no organization team object today | (a) new organization sales teams in Beacon (Organizations → Teams, manager / member); (b) projects as teams, as TimeTrack does; (c) TaskBoard teams used by the organization's boards | Decided: **(a)**: sales teams are not projects; TaskBoard teams are global; D-1's support teams reuse them |
+| Q-G-3 | HubSpot teams with a host-owned directory | (a) map by name only, memberships reported; (b) optional `CrmTeamProvisionerInterface` creates teams and adds members (never removes), (a) as fallback; (c) a kit-owned team store | Decided: **(b)**: lets Beacon import teams for real without the kit owning people's groups; nothing removed automatically |
+| Q-G-4 | Add a fifth category `omitted` to spec 254's four? | (a) yes; (b) no | Decided: **(a)**: HubSpot has it (deals left out of the forecast on purpose) and the import maps it |
+| Q-G-5 | Default category of an unmapped open stage | (a) `pipeline`; (b) from the stage probability (≥ 80 commit, ≥ 50 best case) | Decided: **(a)**: predictable; managers map stages once on the funnel page |
+| Q-G-6 | Who may override a deal's category? | (a) owner, managers of the owner's teams, CRM managers (each with `edit` on the deal); (b) anyone with `edit`; (c) also a separate manager layer next to the rep's | Decided: **(a)**; (c) is forecast submissions, later |
+| Q-G-7 | Reason on override | (a) optional, per-tenant setting to require it; (b) always required | Decided: **(a)** |
+| Q-G-8 | A deal is won or lost after an override | (a) override dropped with a system history row; reopened deals start from the stage; (b) override kept and reapplied on reopen | Decided: **(a)** |
+| Q-G-9 | Period close | (a) manual by `goals_manage`, frozen snapshot, overrides into a closed period refused, reopen allowed and audited, optional auto-close off by default; (b) automatic at period end; (c) no close | Decided: **(a)** |
+| Q-G-10 | Period kinds and fiscal year | (a) month, quarter and year; fiscal start month per tenant (default January); (b) month and quarter only, calendar quarters | Decided: **(a)**: HubSpot has yearly goals and many organisations do not start their fiscal year in January |
+| Q-G-11 | Currency | (a) no conversion (spec out of scope); a money goal has one currency; other-currency deals shown as "not counted"; (b) convert with CurrencyKit rates | Decided: **(a)**; (b) only if a customer asks, as a later minor |
+| Q-G-12 | Without `amounts_view` | (a) counts and percentages shown, every amount hidden; (b) the forecast page hidden | Decided: **(a)** |
+| Q-G-13 | Without `forecast_view` | (a) own line and own goals; own teams' team goals as an aggregate only; (b) own line only | Decided: **(a)** |
+| Q-G-14 | Team attribution | (a) current members at compute time, frozen at close; (b) membership history | Decided: **(a)**: no membership history in the port; the close snapshot is the record |
+| Q-G-15 | Metric `tickets_closed` before D-1 | (a) enum case reserved, refused until `tickets.enabled`; (b) leave it out until D-1 | Decided: **(a)**: the schema and the HubSpot mapping do not change later |
+| Q-G-16 | Which activities count for `activities_logged`? | (a) calls, meetings not cancelled, e-mails logged by hand (no `source_key`); (b) also mailbox-linked and imported e-mails | Decided: **(a)**: synced mail would inflate the figure; imported HubSpot activities have a source key too |
+| Q-G-17 | Member anonymisation | (a) individual goals and rep snapshot lines deleted, actor ids `anonymised` elsewhere, team figures kept; (b) everything kept as `anonymised` | Decided: **(a)** |
+| Q-G-18 | HubSpot goals that do not match a month, quarter or fiscal year exactly | (a) skipped and reported; (b) custom periods | Decided: **(a)**; custom periods are a later minor if asked |
+| Q-G-19 | Release shape (target tag ~2026-12-08) | (a) one minor (forecast, goals, teams, HubSpot, report types); (b) G-1 forecast + goals + teams, G-2 HubSpot + report types | Decided: **(a)** if the HubSpot goal properties are confirmed on a sandbox by 2026-12-04; else **(b)** so the core ships on time |
 
 ## 17. Test plan
 
@@ -879,10 +999,22 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
 - **Directory.** Null adapter; TaskBoard bridge refused with a non-default tenant resolver (container build test);
   foreign or look-alike team ids from a host adapter dropped; > 500 teams / > 1 000 members truncated with a warning;
   answers not kept across requests (worker test).
-- **Functional, per profile** (guest, member, CRM user, rep, team manager, forecast viewer, goals manager, CRM
-  manager, admin, other tenant): every route and operation of §13 with its denial (404 / 403) and the rules of §8;
-  a rep sees only own figures; a manager sees the managed teams only; amounts hidden without `amounts_view` in pages,
-  API and reports; hidden deals counted, not listed.
+- **Functional, per profile** (guest, member, CRM user, rep, team manager with and without `forecast_view_team`,
+  forecast viewer, goals manager with and without `forecast_view`, CRM manager, admin, other tenant): every route and
+  operation of §13 with its denial (404 / 403) and the rules of §8; a rep sees only own figures; a manager sees the
+  managed teams only with `forecast_view_team`; team aggregates hidden for teams below `member_aggregates_min_size`
+  (and always with 0); `goals_manage` alone cannot close or see others' progress; amounts hidden without
+  `amounts_view` in pages, API and reports; hidden deals counted, not listed.
+- **Fail closed (B-1).** A host checker without `CrmKitForecastAccessCheckerInterface`: forecast_view,
+  forecast_view_team and goals_manage all false; with `forecast_fallback: manage` they follow `manage` and the
+  container build logs the warning.
+- **Tenant isolation of keys (B-7).** A deal or stage id of another tenant (and a look-alike id) on `override`,
+  `mapStage`, `dealForecast` and `history`, through pages and API: 404, and a table dump shows nothing written.
+- **Team lifecycle (B-6).** A goal whose team the directory stops returning reads "team no longer exists", is not
+  counted anywhere and can only be deleted; `teamRemoved()` deletes the open goals, keeps closed snapshots and frozen
+  goals, nulls the team map, and is idempotent.
+- **Calendar port (B-8 / B-9).** Host answers win over settings (fields read-only); null answers fall back to the
+  settings and to the configured default; the page shows the zone in use.
 - **Forecast figures.** Reference fixture of 60 deals (3 currencies, 4 reps, 2 teams with one shared member, open /
   won / lost / trashed, with and without close dates, overrides, mapped and unmapped stages) against a hand-computed
   table per period kind; won deal on the boundary second in the tenant zone; fiscal year starting in April.
@@ -897,15 +1029,24 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
   write waiting on a lock answering 409 `CONFLICT_001` + `Retry-After` + `X-Conflict-Code`, connection usable after.
 - **HubSpot.** FakeHubSpot extended with owners' `teams`, `/settings/v3/users/teams`, `goal_targets` (month, quarter,
   year, custom period, unknown type, team assignee, unknown user); scope probes and the read-only rule; mapping step
-  (match by name, create through a fake provisioner, skip); provisioner failure pauses; second run creates 0
+  (match by name, create through a fake provisioner, skip); the provisioner receives `confirmedBy` and only actors
+  the directory knows in the tenant; `TeamProvisionDenied` ⇒ row outcome `team_provision_denied` and the run goes on;
+  another provisioner failure pauses with `hubspot_team_provision_failed`; second run creates 0
   (SC-007); erased tombstones never return; no token or property value in logs (leak test).
 - **Reports.** Each type built for a recipient with and without each permission; a recipient who lost access gets the
-  "not available" report; boundaries in the tenant zone whatever the owner's zone.
-- **GDPR.** Member export lists every new kind; anonymisation parity (everything exported is gone or `anonymised`);
-  deal anonymisation blanks reasons; deal purge removes forecast rows; retention purge of history and snapshots.
+  "not available" report; boundaries in the tenant zone whatever the owner's zone; without an explicit-actor port
+  every type shows "not available: actor access checker not configured"; with a non-default tenant resolver the
+  default subject resolver refuses every request (container warning asserted) and a **project context never resolves
+  to a tenant** (B-14).
+- **GDPR.** Member export lists every new kind; anonymisation parity (everything exported is gone, blanked or
+  `anonymised`); the member's reasons blanked by default and kept with `gdpr.keep_member_reasons: true`; a second
+  run returns 0; refused inside an open transaction; deal anonymisation blanks reasons; deal purge removes forecast
+  rows; retention purge of history and snapshots.
 - **Kit switch.** With `forecast.enabled: false`: no table mapped, no route, no report type, no index on `crm_deal`
   (SC-006).
-- **Budgets.** Forecast page and drill-down query counts (§13.1) with 2 000 deals and 50 reps.
+- **Budgets.** Forecast page and drill-down query counts (§13.1) with 2 000 deals and 50 reps; the port calls of the
+  §13.1 table asserted with a counting fake directory and calendar (250 teams ⇒ `membersOf` in 3 chunks on the
+  *Everyone* page and on period close).
 - **UI.** Vitest for any new script (period picker, dialog wiring); Playwright smoke in the demo (forecast page,
   override dialog, goal dialog) against the demo's fixtures.
 
@@ -923,10 +1064,19 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
 
 ## 19. Beacon side (T062 – T064, for reference)
 
+**Prerequisites (B-13).** CrmKit ≥ 0.16.1 (explicit-actor port), ReportKit ^0.3, `security.actor_access_checker`
+wired (otherwise every report type shows "not available: actor access checker not configured"), and a cumulative
+UPGRADING path from Beacon's current CrmKit 0.14 to the phase G minor (0.17.0 or 0.18.0): "To 0.15.0", "To 0.16.0",
+"To 0.16.1" and "To 0.1x.0" applied in order (each section lists its DDL and configuration steps; the phase G section
+repeats the 0.16.1 `actor_access_checker` step as a requirement).
+
 Beacon only wires: `forecast.enabled: true`; its `CrmTeamDirectoryInterface` adapter over the teams of Q-G-2 (and,
-with Q-G-3 (b), a `CrmTeamProvisionerInterface`); `CrmTenantTimeZoneInterface` over the organization's time zone;
-`crm.forecast.view` / `crm.goals.manage` in its area checker (`CrmKitForecastAccessCheckerInterface`) and in
-`security.actor_access_checker` for scheduled reports; the ReportKit types in Customers → Reports (spec 252) with a
+with Q-G-3 (b), a `CrmTeamProvisionerInterface` that re-checks `confirmedBy` and active membership); a call to
+`CrmTeamLifecycleInterface::teamRemoved()` after it removes a team (TeamRefs never reused); `CrmTenantCalendarInterface`
+over the organization's time zone (and fiscal start when Beacon has one); `crm.forecast.view` /
+`crm.forecast.view_team` / `crm.goals.manage` in its area checker (`CrmKitForecastAccessCheckerInterface`, no
+`forecast_fallback`) and in `security.actor_access_checker` for scheduled reports, with a *Sales manager* grant that
+holds goals manage, forecast view and amounts view together; the ReportKit types in Customers → Reports (spec 252) with a
 `CrmReportSubjectResolverInterface` for its owner and organization refs; the two HubSpot scopes in the app's
 `optionalScopes` (`hs project upload`); the migration from the kit's mapping; menus, breadcrumbs, the manual (Forecast,
 Goals) and e2e per profile (T063).

@@ -52,8 +52,8 @@ use const SORT_STRING;
 
 /**
  * Goal writes (0.17.0, FR-072; §10, §14): `goals_manage` (money targets also `amounts_view`). One write unit each: the
- * `goals` counter (`goals.max_per_tenant`), the period rows `FOR SHARE` (closed ⇒ refused), then the goal by id (the
- * close's order: periods before goals, audit ZFE-L1); the unique
+ * period rows `FOR SHARE` (closed ⇒ refused), then the goal by id (the close's order: periods before goals, audit
+ * ZFE-L1), then the `goals` counter (`goals.max_per_tenant`; ZFE-v-I1); the unique
  * key refuses a duplicate goal (form error after a fresh read; twice ⇒ `crm_write_conflict`). Team goals need a
  * directory that knows the team (`teamsByRefs()`, B-5), asked before the unit. Stateless.
  */
@@ -99,10 +99,11 @@ final readonly class GoalService implements GoalServiceInterface
     {
         $f    = $this->forecast;
         $work = function (Effects $effects) use ($f, $context, $period, $assignee, $target, $funnel, $name): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            // ZFE-v-I1: the period rows first, then the `goals` counter, the order of delete and teamRemoved().
+            $this->openPeriods($context, [$period]);
             if (!$f->pipeline->support->store->takeCounter($context->tenant, self::COUNTER, $f->maxGoals, static fn (): int => $f->store->countGoals($context->tenant))) {
                 throw new ConflictException(ConflictException::LIMIT);
             }
-            $this->openPeriods($context, [$period]);
             $id = $f->pipeline->support->id();
             $f->pipeline->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $assignee->kind, $assignee->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, $funnel, $target->currency ?? '', $target->value, $name, GoalSource::Manual, $context->now, $this->person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             $f->pipeline->support->audit($effects, $context, 'crm.goal.created', null, $id, ['metric' => $target->metric->value, 'assignee' => $assignee->kind->value]);

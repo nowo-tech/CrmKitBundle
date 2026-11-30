@@ -8,7 +8,11 @@ CrmKit **v0.16.1** (`main` 8c38342). **Owner 2026-11-30: Q-G-1..19 decided as re
 ([section 16](#16-questions-for-the-owner-q-g)). **Revision 2026-11-30: Beacon's review (15 points, B-1..B-15) folded
 in** (fail-closed access, team forecast permission, small-team aggregates, provisioner refusals, team lookups and
 lifecycle, composite keys, tenant calendar port, API registration, port-call budgets, member reasons, prerequisites,
-report subject resolver, close permissions). This page becomes CONTRACT §32 (summary) when the slice is built, as for
+report subject resolver, close permissions). **Revision 2026-11-30 (second Beacon review of 06e2cd8, R-1..R-6)
+folded in**: a deal's forecast category, history and reasons follow the line rule (R-1), member aggregates have no
+drill-down (R-2), the small-team residual risk is documented and the minimum size also covers snapshots (R-3), a null
+tenant key is a denial (R-4), `teamRemoved()` needs a durable host retry and a tenant purge entry point is defined
+(R-5), grant and `teams.list` notes (R-6). This page becomes CONTRACT §32 (summary) when the slice is built, as for
 §29 – §31.
 
 ## Table of contents
@@ -260,7 +264,9 @@ is a `LogicException` at the first use (configuration error, never a silent defa
   `Infrastructure\Symfony\Security\CrmKitForecastAccessCheckerInterface` with
   `canViewForecast(?object $user, ?string $tenantKey = null): bool`,
   `canViewTeamForecast(?object $user, ?string $tenantKey = null): bool` and
-  `canManageGoals(?object $user, ?string $tenantKey = null): bool`. The default `ConfigurableCrmKitAccessChecker`
+  `canManageGoals(?object $user, ?string $tenantKey = null): bool`. **The kit always passes the tenant key (R-4)**; the
+  default checker and the kit's own adapters answer **false for a null tenant key** (a host checker should do the
+  same; the kit never relies on a null answer meaning "every tenant"). The default `ConfigurableCrmKitAccessChecker`
   implements it with `security.forecast_view_roles` / `forecast_view_team_roles` / `goals_manage_roles`. No method is
   added to `CrmKitAccessCheckerInterface` (no BC break for Beacon's `BeaconCrmAreaAccess`).
 - **Fail closed (B-1).** A host checker that does not implement the interface gets **false** for all three. Only with
@@ -285,6 +291,32 @@ closed periods, and sets `team_id = NULL` on the `crm_team_map` rows pointing at
 again). A system API: no actor or permission check, never exposed to users, HTTP or agents. Until the host calls it
 (or when it never does), a team goal whose team `teamsByRefs()` no longer returns is shown as "team no longer
 exists", is never counted in any figure and can only be deleted (§10.1).
+
+**Durable retry (R-5).** `teamRemoved()` is one write unit and may answer `CONFLICT_001` (a lock conflict with a
+running override, close or goal write). The host must call it **after its own commit through a durable retry**
+(a Messenger message with retries, or an outbox row processed until it succeeds), never only inline in the request
+that removed the team: a lost call leaves the team's open goals in the "team no longer exists" state above (never
+counted, never wrong figures, but not cleaned up). The call is idempotent, so retries are safe.
+
+### 4.6 `CrmForecastTenantPurgeInterface` (kit-implemented, host-called, R-5)
+
+```php
+interface CrmForecastTenantPurgeInterface            // implemented by the kit (service nowo_crm_kit.forecast_tenant_purge)
+{
+    /** The host deleted the tenant / organisation. Deletes every forecast and goal row of the tenant; the rows deleted. */
+    public function purgeTenant(TenantRef $tenant): int;
+}
+```
+
+The kit has no tenant purge path today (its records are tenant-scoped and the host owns tenant lifecycle), so phase G
+defines this entry point for its own tables. The host calls it after the commit that deleted the tenant (same
+durable-retry rule as `teamRemoved()`); the command `nowo:crm-kit:forecast:purge-tenant <tenant>` calls it for
+operators. It deletes, by tenant, in batches of 200 rows per write unit (re-selected by primary key, so a replay is
+safe and a second call returns 0): `crm_forecast_change`, `crm_deal_forecast`, `crm_stage_forecast`,
+`crm_forecast_snapshot`, `crm_goal`, `crm_forecast_period`, `crm_forecast_settings`, `crm_team_map` (when mapped), the
+`goals` counter row and the `goal_targets` external refs. A system API: no actor or permission check, never exposed to
+users, HTTP or agents; audited `crm.forecast.tenant_purged` with counts only. It refuses to start inside an open
+transaction (as every kit write). Purging the tenant's other CRM tables stays the host's (unchanged by phase G).
 
 ## 5. Value objects, enums and read models
 
@@ -586,11 +618,11 @@ deal, goal or period ⇒ 404). "Manager of X" means `TeamRole::Manager` in a tea
 | Forecast page, own line (deals the actor owns) | every CRM user | `view` |
 | Lines of the members of teams one manages, those teams' totals and goals | team managers | `forecast_view_team` **and** `TeamRole::Manager` in that team (B-2) |
 | Every line, team and the tenant total, unassigned deals | forecast viewers | `forecast_view` |
-| Own teams' **team goals and totals** as an aggregate (no teammates' lines) | team members | `view` (Q-G-13), only for teams with at least `teams.member_aggregates_min_size` members (default 3; 0 = never; B-3); smaller teams show "too small to show team figures" |
+| Own teams' **team goals and totals** as an aggregate (no teammates' lines) | team members | `view` (Q-G-13), only for teams with at least `teams.member_aggregates_min_size` members (default 3; 0 = never; B-3); smaller teams show "too small to show team figures"; **no drill-down** from these aggregates (R-2: the cells are not links and `forecast.deals` with a team scope refuses a plain member with 403); team snapshots of closed periods follow the same minimum size (R-3) |
 | Amounts (sums, weighted values, money goals' targets and attained values, gaps) | — | additionally `amounts_view`; without it counts and percentages only (Q-G-12) |
 | Drill-down list of a cell | as the line | the line's rule **and** `view` on each deal (record visibility); hidden deals counted, not listed |
 | Override or clear a deal's category | the deal's owner, managers of the owner's teams, CRM managers | `edit` on the deal **and** one of: owner; manager of the owner (`forecast_view_team` **and** `TeamRole::Manager`, B-2); `manage` (Q-G-6) |
-| A deal's forecast field and history (including reasons) | anyone who may view the deal | `view` on the deal |
+| A deal's forecast category, source, override, history and reasons (R-1) | as the line: the deal's owner, a manager of the owner's teams, forecast viewers | `view` on the deal **and** one of: owner; manager of the owner (`forecast_view_team` **and** `TeamRole::Manager`); `forecast_view`. Everyone else who may view the deal sees only "from stage" (no category, no history, no reasons) in the UI, the API (`deal.forecast.get` answers `category: null, restricted: true`; `deal.forecast.history` 403) and MCP |
 | Stage → category mapping | CRM managers | `manage` |
 | Create / edit / delete goals (any assignee of the tenant) | goals managers | `goals_manage` (spec FR-072) |
 | Read goals and progress | as the forecast lines (own; managed teams; all with `forecast_view`) | `view` / `forecast_view_team` + manager role / `forecast_view` |
@@ -603,6 +635,17 @@ deal, goal or period ⇒ 404). "Manager of X" means `TeamRole::Manager` in a tea
 people's figures: the goals page then shows targets without progress for assignees outside the person's own line, and
 the close / reopen actions are absent. Hosts should grant `goals_manage`, `forecast_view` (and usually
 `amounts_view`) together, e.g. as one *Sales manager* grant; Beacon's role matrix offers that bundle.
+
+**Grant note (R-6).** Inside a *Sales manager* grant `forecast_view_team` is redundant: `forecast_view` already covers
+every line and team. It matters only for team managers who are not sales managers.
+
+**Residual risk of the minimum size (B-3, R-3).** `member_aggregates_min_size` stops a member from reading one
+colleague's figures off a two-person team, but it cannot stop **differencing**: a member of two overlapping teams, or
+one who compares a team's figures across periods or snapshots while its membership changes (a colleague joins or
+leaves), may still infer an individual's figures. The kit does not try to prevent this (it would need membership
+history, Q-G-14); hosts that consider it a risk set the minimum higher or to 0 (never). The minimum also applies to the
+team lines of a closed period's snapshot shown to a plain member (the size counted is the membership frozen at
+close).
 
 **Team managers (B-2).** The directory role alone grants nothing: a `TeamRole::Manager` without `forecast_view_team`
 sees and overrides like a plain member.
@@ -664,6 +707,10 @@ crm_stage_forecast`; owner ids re-checked with `===` in PHP.
 - **Stage mapping** changes are audited (`crm.forecast.stage_mapped`) but not written to any deal's history (they
   change the default of many deals; the history is per decision about one deal).
 - History is shown newest first, paged (keyset on `(occurred_at, id)`), 50 per page.
+- **Who reads it (R-1).** The effective category, the override, its author and reason and the history are shown only to
+  the deal's owner, a manager of the owner's teams (with `forecast_view_team`) and forecast viewers (§8). Anyone else
+  who may view the deal sees the forecast row as "from stage" without a category; `dealForecast()` returns a
+  restricted view (no category, no override, no reason) and `history()` refuses (403).
 
 ### 9.5 Period close and reopen (Q-G-9)
 
@@ -848,6 +895,9 @@ directory and calendar:
 | Override (manager rule) | 1 | 0 | 1 (the actor) | 0 | 0 |
 | Period close | 1 | 1 | 0 | ⌈teams / 100⌉ (chunks of 100) | 1 per chunk of team goals (labels) |
 
+Team aggregates shown to plain members (Q-G-13, B-3) are **never drill-down links** (R-2); the drill-down route and
+`forecast.deals` refuse a team cell to anyone without `forecast_view` or the manager rule.
+
 ### 13.2 `{api.http.prefix}/crm/v1` operations (`since` the phase G version)
 
 Paths are `{api.http.prefix}/crm/v1/...` (`api.http.prefix`, default `/api`, as the existing operations; B-10), e.g.
@@ -868,7 +918,7 @@ the default token capabilities**: a token gets them only when the host lists the
 | `goal.create` | `crm_goal_create` | new `manage_goals` (grant edit or more + person `goals_manage`; money targets also the `amounts` tick) | — |
 | `goal.update` | `crm_goal_update` | `manage_goals` | yes |
 | `goal.delete` | `crm_goal_delete` | `manage_goals` + `destructive` tick | yes |
-| `teams.list` | `crm_teams` | `read` | — |
+| `teams.list` | `crm_teams` | `read` (R-6: exposes every team name of the tenant to any token with `read`; Beacon accepts this knowingly) | — |
 | `forecast.period.close` / `.reopen` | — (not offered to agents) | `manage_goals` + grant `manage` + person `forecast_view`; not in the default token capabilities | reopen: yes |
 
 Every write needs an idempotency key (API.md); new codes `CRM_014` (deal not open, 409), `CRM_015` (period closed,
@@ -916,6 +966,7 @@ lock conflict, domain conflicts with their own body codes. Locks in a fixed orde
 | `teamRemoved()` (host, after its commit) | 1 unit | the team's open-period goals `FOR UPDATE` in id order, deleted (counter −1 each); `crm_team_map` rows of the team updated by PK; closed periods untouched; a second call finds nothing (idempotent) | lock ⇒ CONFLICT_001 (the host retries) |
 | Auto-close command | 1 unit per period | single-run claim like the retention purge (`SKIP LOCKED`); each period as *Period close* | another run ⇒ exits at once |
 | Retention (snapshots, history) | 1 unit per batch of 200 | rows re-selected `FOR UPDATE` by PK after an unlocked page read | batch replays |
+| Tenant purge (`purgeTenant()`, R-5) | 1 unit per batch of 200 | rows of the tenant re-selected `FOR UPDATE` by PK after an unlocked page read, deleted by PK | batch replays; lock ⇒ CONFLICT_001 (the host retries durably) |
 
 The `FOR SHARE` of overrides against the `FOR UPDATE` of close gives the rule "no override commits into a closed
 period" without serialising overrides among themselves. MySQL 8.4 and PostgreSQL use `FOR SHARE`, MariaDB
@@ -955,6 +1006,8 @@ override, and asserts no crossed figures and flat memory.
 - **Retention.** History rows older than `timeline_years` are purged; snapshots and goals of periods that ended more
   than `snapshot_years` ago are purged; the team map lives as long as the HubSpot connection (deleted on disconnect).
   `nowo:crm-kit:purge` does both in batches of 200 and audits counts only.
+- **Tenant deletion (R-5).** `CrmForecastTenantPurgeInterface::purgeTenant()` (§4.6) deletes every forecast and goal
+  row of a deleted tenant.
 
 ## 16. Questions for the owner (Q-G)
 
@@ -1008,6 +1061,15 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
 - **Fail closed (B-1).** A host checker without `CrmKitForecastAccessCheckerInterface`: forecast_view,
   forecast_view_team and goals_manage all false; with `forecast_fallback: manage` they follow `manage` and the
   container build logs the warning.
+- **Deal forecast read rule (R-1).** A viewer of the deal who is not its owner, not a manager with
+  `forecast_view_team` and has no `forecast_view` gets "from stage" only on the deal page, `deal.forecast.get`
+  (restricted, no category or reason) and a 403 on the history dialog, `deal.forecast.history` and the MCP tools.
+- **Member aggregates (R-2, R-3).** No drill-down link on a member's team aggregate and a 403 on the drill-down /
+  `forecast.deals` team scope; closed-period team snapshot lines hidden below the minimum size.
+- **Null tenant key (R-4).** The default checker answers false for the three forecast methods with a null tenant key;
+  the kit's calls always pass the tenant (asserted with a recording checker).
+- **Tenant purge (R-5).** `purgeTenant()` removes every forecast and goal row of the tenant, leaves another tenant's
+  rows, and a second call returns 0; the command calls it.
 - **Tenant isolation of keys (B-7).** A deal or stage id of another tenant (and a look-alike id) on `override`,
   `mapStage`, `dealForecast` and `history`, through pages and API: 404, and a table dump shows nothing written.
 - **Team lifecycle (B-6).** A goal whose team the directory stops returning reads "team no longer exists", is not
@@ -1066,13 +1128,14 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
 
 **Prerequisites (B-13).** CrmKit ≥ 0.16.1 (explicit-actor port), ReportKit ^0.3, `security.actor_access_checker`
 wired (otherwise every report type shows "not available: actor access checker not configured"), and a cumulative
-UPGRADING path from Beacon's current CrmKit 0.14 to the phase G minor (0.17.0 or 0.18.0): "To 0.15.0", "To 0.16.0",
+UPGRADING path (confirmed in the build, R-6) from Beacon's current CrmKit 0.14 to the phase G minor (0.17.0 or 0.18.0): "To 0.15.0", "To 0.16.0",
 "To 0.16.1" and "To 0.1x.0" applied in order (each section lists its DDL and configuration steps; the phase G section
 repeats the 0.16.1 `actor_access_checker` step as a requirement).
 
 Beacon only wires: `forecast.enabled: true`; its `CrmTeamDirectoryInterface` adapter over the teams of Q-G-2 (and,
 with Q-G-3 (b), a `CrmTeamProvisionerInterface` that re-checks `confirmedBy` and active membership); a call to
-`CrmTeamLifecycleInterface::teamRemoved()` after it removes a team (TeamRefs never reused); `CrmTenantCalendarInterface`
+`CrmTeamLifecycleInterface::teamRemoved()` after it removes a team (TeamRefs never reused; durable retry, R-5), a call
+to `CrmForecastTenantPurgeInterface::purgeTenant()` after it deletes an organisation; `CrmTenantCalendarInterface`
 over the organization's time zone (and fiscal start when Beacon has one); `crm.forecast.view` /
 `crm.forecast.view_team` / `crm.goals.manage` in its area checker (`CrmKitForecastAccessCheckerInterface`, no
 `forecast_fallback`) and in `security.actor_access_checker` for scheduled reports, with a *Sales manager* grant that

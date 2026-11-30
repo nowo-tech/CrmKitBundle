@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler;
 
 use Nowo\CrmKitBundle\Domain\Port\CrmActorAccessCheckerInterface;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitForecastAccessCheckerInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\ServiceDefinitions;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\AllowAllCrmKitAccessChecker;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitAccessCheckerInterface;
@@ -62,6 +63,24 @@ final class CrmKitWebUiSecurityPass implements CompilerPassInterface
             $container->setAlias(CrmKitAccessCheckerInterface::class, AllowAllCrmKitAccessChecker::class)->setPublic(true);
         }
         $this->actorChecker($container, is_string($checker) ? $checker : '');
+        $this->forecastFallback($container, is_string($checker) ? $checker : '');
+    }
+
+    /**
+     * 0.17.0 (B-1): with `security.forecast_fallback: manage` and a host area checker that does not implement
+     * {@see CrmKitForecastAccessCheckerInterface}, the forecast permissions follow `manage`: the build logs a warning
+     * naming the checker class.
+     */
+    private function forecastFallback(ContainerBuilder $container, string $areas): void
+    {
+        $p = ServiceDefinitions::P;
+        if ($areas === '' || !$container->hasParameter($p . 'security.forecast_fallback') || $container->getParameter($p . 'security.forecast_fallback') !== 'manage') {
+            return;
+        }
+        $class = $this->classOf($container, $areas) ?? $areas;
+        if (!is_a($class, CrmKitForecastAccessCheckerInterface::class, true)) {
+            $container->log($this, sprintf('nowo_crm_kit.security.forecast_fallback: manage — the area checker %s does not implement %s, so forecast_view, forecast_view_team and goals_manage follow manage (CRM managers).', $class, CrmKitForecastAccessCheckerInterface::class));
+        }
     }
 
     /**

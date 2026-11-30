@@ -903,7 +903,7 @@ directory and calendar:
 | Drill-down (team cell) | 1 | 0 | 1 | 1 | 1 |
 | Goals page | 1 | 0 | 1 | ⌈shown teams / 100⌉ | ⌈team goals' teams / 100⌉ |
 | Goal create / update (team) | 1 | 0 | 0 | 0 | 1 |
-| Override (manager rule) | 1 | 0 | 1 (the actor) | 0 | 0 |
+| Override (manager rule) and the R-1 read rule (deal forecast row, history, `deal.forecast.get` / `.history`) | 1 | 0 | 1 (the actor) + 1 (the owner, only when the actor is not the owner, lacks `manage` / `forecast_view`, holds `forecast_view_team` and manages a team; the two answers are intersected; contract update 30/11) | 0 | 0 |
 | Period close | 1 | 1 | 0 | ⌈teams / 100⌉ (chunks of 100) | 1 per chunk of team goals (labels) |
 
 Team aggregates shown to plain members (Q-G-13, B-3) are **never drill-down links** (R-2); the drill-down route and

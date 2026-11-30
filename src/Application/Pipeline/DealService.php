@@ -228,7 +228,9 @@ final readonly class DealService
             }
             $from = $deal->getStageId();
             $this->change($context, $deal, $from, $stage->getId(), max(0, $context->now->getTimestamp() - $deal->getStageEnteredAt()->getTimestamp()));
+            $status = $deal->getStatus();
             $deal->moveTo($stage->getId(), DealStatus::of($stage->getKind()), $lostReason, $lostNote, $context->now);
+            $this->pipeline->moved($context, $deal, $status);
             $deal->touch($context->now, $context->actor->value);
             $this->pipeline->support->activity($context, SubjectType::Deal, $id, ActivityKind::StageMoved, ['from' => $from, 'to' => $stage->getId()]);
             $this->pipeline->support->audit($effects, $context, 'crm.deal.stage_moved', SubjectType::Deal, $id, ['from' => $from, 'to' => $stage->getId(), 'kind' => $stage->getKind()->value]);

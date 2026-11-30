@@ -18,6 +18,7 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitAccessCheckerInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitQuoteAccessCheckerInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmResourceAccessChecker;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\ForecastAreas;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\ScopedRecordVisibility;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\TenantAwareCrmKitAccessCheckerInterface;
 
@@ -41,6 +42,7 @@ final readonly class PrincipalCaller implements CrmCallerInterface
         private ScopedRecordVisibility $visibility,
         private ?ActorProfile $self = null,
         private ?CrmApiUnitHooks $hooks = null,
+        private bool $forecastFallback = false,
     ) {
     }
 
@@ -149,6 +151,10 @@ final readonly class PrincipalCaller implements CrmCallerInterface
         $a    = $this->areas;
         $user = $this->principal->user;
         $t    = $tenant->value;
+        if (ForecastAreas::covers($permission)) {
+            // 0.17.0 (B-1): fail closed, never the `default => true` below.
+            return ($a instanceof TenantAwareCrmKitAccessCheckerInterface ? $a->canAccess($user, $t) : $a->canAccess($user)) && ForecastAreas::decide($a, $permission, $user, $t, $this->forecastFallback);
+        }
         if ($a instanceof TenantAwareCrmKitAccessCheckerInterface) {
             return $a->canAccess($user, $t) && match ($permission) {
                 CrmPermission::Create      => $a->canCreate($user, $t),

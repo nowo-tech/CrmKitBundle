@@ -44,6 +44,17 @@ use Nowo\CrmKitBundle\Application\Engagement\MentionNotifier;
 use Nowo\CrmKitBundle\Application\Engagement\Mentions;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\FieldService;
+use Nowo\CrmKitBundle\Application\Forecast\DealOutcomeHook;
+use Nowo\CrmKitBundle\Application\Forecast\ForecastHousekeeping;
+use Nowo\CrmKitBundle\Application\Forecast\ForecastReader;
+use Nowo\CrmKitBundle\Application\Forecast\ForecastService;
+use Nowo\CrmKitBundle\Application\Forecast\ForecastSupport;
+use Nowo\CrmKitBundle\Application\Forecast\GoalAttainment;
+use Nowo\CrmKitBundle\Application\Forecast\GoalReader;
+use Nowo\CrmKitBundle\Application\Forecast\GoalService;
+use Nowo\CrmKitBundle\Application\Forecast\Port\ForecastStoreInterface;
+use Nowo\CrmKitBundle\Application\Forecast\TeamLifecycle;
+use Nowo\CrmKitBundle\Application\Forecast\TeamReader;
 use Nowo\CrmKitBundle\Application\HostLinkService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotCatalogWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotConnectionService;
@@ -122,6 +133,7 @@ use Nowo\CrmKitBundle\Domain\Port\CrmArticleSuggesterInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmAuditSinkInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmBrandProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmFeatureGateInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmForecastTenantPurgeInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmHostActivitySourceInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmHostObjectResolverInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmMailSenderInterface;
@@ -134,6 +146,9 @@ use Nowo\CrmKitBundle\Domain\Port\CrmRecordVisibilityInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmSecretBoxInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmSignatureProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmTaskPort;
+use Nowo\CrmKitBundle\Domain\Port\CrmTeamDirectoryInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmTeamLifecycleInterface;
+use Nowo\CrmKitBundle\Domain\Port\CrmTeamProvisionerInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmTenantResolverInterface;
 use Nowo\CrmKitBundle\Domain\Port\IdGeneratorInterface;
 use Nowo\CrmKitBundle\Domain\Service\ActivityFeedInterface;
@@ -148,10 +163,15 @@ use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
 use Nowo\CrmKitBundle\Domain\Service\CrmQuoteTotalsBySeriesInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmReaderInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmSettingsInterface;
+use Nowo\CrmKitBundle\Domain\Service\CrmTeamReaderInterface;
 use Nowo\CrmKitBundle\Domain\Service\EmailTemplatesInterface;
 use Nowo\CrmKitBundle\Domain\Service\EngagementJobLoggerInterface;
 use Nowo\CrmKitBundle\Domain\Service\EngagementServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\FieldServiceInterface;
+use Nowo\CrmKitBundle\Domain\Service\ForecastReaderInterface;
+use Nowo\CrmKitBundle\Domain\Service\ForecastServiceInterface;
+use Nowo\CrmKitBundle\Domain\Service\GoalReaderInterface;
+use Nowo\CrmKitBundle\Domain\Service\GoalServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\HostLinkServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\HostObjectPickerInterface;
 use Nowo\CrmKitBundle\Domain\Service\HubSpotConnectionServiceInterface;
@@ -173,6 +193,7 @@ use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCrmActorDataStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCrmBatchLookupStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineCrmStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineEngagementStore;
+use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineForecastStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineHubSpotStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrinePipelineStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineQuoteLinkThrottle;
@@ -191,6 +212,8 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\PrincipalCallerFactory;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\SecurityUserCrmApiAuthenticator;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\ApiPurgeIdempotencyCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\CountersRebuildCommand;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\ForecastCloseDueCommand;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\ForecastPurgeTenantCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\ImportResumeCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\PurgeCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\SecretsRotateCommand;
@@ -266,6 +289,7 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NeutralCrmBrandProvider;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NoHostActivitySource;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NullCrmArticleSuggester;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NullCrmNotifier;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\NullCrmTeamDirectory;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\OwnLinkSignatureProvider;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\PsrLogAuditSink;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\ScopedRecordAudience;
@@ -297,6 +321,7 @@ use function in_array;
 use function intdiv;
 use function interface_exists;
 use function is_array;
+use function is_int;
 use function is_string;
 use function max;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
@@ -382,7 +407,7 @@ final class ServiceDefinitions
         // REQ-UI-002: the area checker (security.*_roles, or the host's security.access_checker), the record checker
         // with its event, and the port adapter the application asks.
         $auth = service('security.authorization_checker')->nullOnInvalid();
-        $s->set(ConfigurableCrmKitAccessChecker::class)->args([$auth, param($p . 'security.access_roles'), param($p . 'security.manage_roles'), param($p . 'security.settings_roles'), param($p . 'security.export_roles'), param($p . 'security.erase_roles'), param($p . 'security.amounts_roles'), param($p . 'security.campaigns_roles'), param($p . 'security.quotes_send_roles')]);
+        $s->set(ConfigurableCrmKitAccessChecker::class)->args([$auth, param($p . 'security.access_roles'), param($p . 'security.manage_roles'), param($p . 'security.settings_roles'), param($p . 'security.export_roles'), param($p . 'security.erase_roles'), param($p . 'security.amounts_roles'), param($p . 'security.campaigns_roles'), param($p . 'security.quotes_send_roles'), param($p . 'security.forecast_view_roles'), param($p . 'security.forecast_view_team_roles'), param($p . 'security.goals_manage_roles')]);
         $s->set(AllowAllCrmKitAccessChecker::class);
         $s->alias(CrmKitAccessCheckerInterface::class, ConfigurableCrmKitAccessChecker::class)->public();
         $s->set(ScopedRecordVisibility::class)->args([service(CrmKitAccessCheckerInterface::class), service('security.token_storage')->nullOnInvalid(), $events, param($p . 'security.resource_scoping')]);
@@ -393,7 +418,7 @@ final class ServiceDefinitions
         $resolver = is_array($config['security'] ?? null) && is_string($config['security']['actor_resolver'] ?? null) ? $config['security']['actor_resolver'] : IdentifierActorResolver::class;
         $s->alias(CrmActorResolverInterface::class, $resolver)->public();
         $s->set($p . 'default.access_checker', SecurityCrmAccessChecker::class)
-            ->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service('security.token_storage')->nullOnInvalid(), param($p . 'security.allow_unauthenticated'), service(CrmActorResolverInterface::class)]);
+            ->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service('security.token_storage')->nullOnInvalid(), param($p . 'security.allow_unauthenticated'), service(CrmActorResolverInterface::class), self::forecastFallback($config)]);
         $s->set(CrmKitGuard::class)->args([service(CrmAccess::class)])->public();
         $s->set(CrmKitAccessListener::class)->args([service(CrmKitGuard::class), service(CrmAccessCheckerInterface::class), service('security.firewall.map')->nullOnInvalid()])
             ->tag('kernel.event_listener', ['event' => 'kernel.controller', 'method' => 'onKernelController', 'priority' => 16]);
@@ -426,7 +451,7 @@ final class ServiceDefinitions
         $s->alias(CrmStoreInterface::class, DoctrineCrmStore::class);
         $s->set(DoctrineCrmBatchLookupStore::class)->args([service(DoctrineTransactionRunner::class)]);
         $s->alias(CrmBatchLookupStoreInterface::class, DoctrineCrmBatchLookupStore::class);
-        $s->set(CrmMetadataListener::class)->args([param($p . 'doctrine.table_prefix')])->tag('doctrine.event_listener', ['event' => 'loadClassMetadata']);
+        $s->set(CrmMetadataListener::class)->args([param($p . 'doctrine.table_prefix'), self::forecastOn($config)])->tag('doctrine.event_listener', ['event' => 'loadClassMetadata']);
         $s->set(EntityManagerHygieneListener::class)->args([service(DoctrineTransactionRunner::class)])
             ->tag('kernel.event_listener', ['event' => 'kernel.finish_request', 'method' => 'clear', 'priority' => -2048])
             ->tag('kernel.event_listener', ['event' => 'kernel.terminate', 'method' => 'clear', 'priority' => -2048])
@@ -499,7 +524,7 @@ final class ServiceDefinitions
         $s->set(CrmExporter::class)->args([service(WriteSupport::class), service(CrmReader::class), service(RecordViews::class)]);
         $s->alias(CrmExporterInterface::class, CrmExporter::class)->public();
         // System API (0.2.1): a host person's references across tenants.
-        $s->set(DoctrineCrmActorDataStore::class)->args([service(DoctrineTransactionRunner::class), $mentions ? service(Mentions::class) : null]);
+        $s->set(DoctrineCrmActorDataStore::class)->args([service(DoctrineTransactionRunner::class), $mentions ? service(Mentions::class) : null, param($p . 'gdpr.keep_member_reasons')]);
         $s->alias(CrmActorDataStoreInterface::class, DoctrineCrmActorDataStore::class);
         $s->set(ActorPersonalData::class)->args([service(CrmActorDataStoreInterface::class), service(TransactionRunnerInterface::class), service(CrmAuditSinkInterface::class), $clock, $events, [
             ...CrmActorDataStoreInterface::KINDS,
@@ -508,6 +533,8 @@ final class ServiceDefinitions
             // 0.15.0: the deals and the HubSpot connection too (only while their tables are mapped).
             ...($pipeline ? CrmActorDataStoreInterface::PIPELINE_KINDS : []),
             ...($hubspot ? CrmActorDataStoreInterface::HUBSPOT_KINDS : []),
+            // 0.17.0: the forecast and the goals (only while forecast.enabled maps their tables).
+            ...(self::forecastOn($config) ? CrmActorDataStoreInterface::FORECAST_KINDS : []),
         ]]);
         $s->alias(CrmActorPersonalDataInterface::class, ActorPersonalData::class)->public();
         // 0.13.0 (audit ZDI-M1): with the e-mail templates, the contact's erasure covers MailKit's sent-mail log.
@@ -530,7 +557,7 @@ final class ServiceDefinitions
 
         // Console.
         $api = is_array($config['api'] ?? null) && ($config['api']['enabled'] ?? false) === true;
-        $s->set(PurgeCommand::class)->args([service(RecordPurger::class), $api ? service(CrmApiIdempotencyStoreInterface::class) : null, $clock, $quotesOn ? service(QuoteHousekeeping::class) : null])->tag('console.command');
+        $s->set(PurgeCommand::class)->args([service(RecordPurger::class), $api ? service(CrmApiIdempotencyStoreInterface::class) : null, $clock, $quotesOn ? service(QuoteHousekeeping::class) : null, self::forecastOn($config) ? service(ForecastHousekeeping::class) : null])->tag('console.command');
         $s->set(ImportResumeCommand::class)->args([service(ImportService::class)])->tag('console.command');
         $s->set(CountersRebuildCommand::class)->args([service(CrmStoreInterface::class), service(PlanCounter::class), service(TransactionRunnerInterface::class), $housekeeping])->tag('console.command');
 
@@ -544,8 +571,18 @@ final class ServiceDefinitions
         }
         $ui      = is_array($config['ui'] ?? null) && ($config['ui']['enabled'] ?? false) === true;
         $catalog = $catalogOn;
+        // 0.17.0: the team directory (every phase may use it) and its reader.
+        $teams = is_array($config['teams'] ?? null) ? $config['teams'] : [];
+        $s->set(NullCrmTeamDirectory::class);
+        $s->alias(CrmTeamDirectoryInterface::class, is_string($teams['directory'] ?? null) && $teams['directory'] !== '' ? $teams['directory'] : NullCrmTeamDirectory::class)->public();
+        $s->set(TeamReader::class)->args([service(CrmAccess::class), service(CrmTeamDirectoryInterface::class)])->public();
+        $s->alias(CrmTeamReaderInterface::class, TeamReader::class)->public();
+        $forecastOn = self::forecastOn($config);
         if ($pipeline) {
-            self::pipeline($container, $activities, $catalog, $quotesOn);
+            self::pipeline($container, $activities, $catalog, $quotesOn, $forecastOn);
+        }
+        if ($forecastOn) {
+            self::forecast($container, $config, $activities, $hubspot);
         }
         if ($catalog) {
             self::catalog($container);
@@ -575,7 +612,7 @@ final class ServiceDefinitions
                 ->tag('kernel.event_listener', ['event' => self::WORKER_MESSAGE_FAILED, 'method' => 'clear', 'priority' => -2048]);
         }
         if ($api) {
-            self::api($container, $pipeline, $catalog, $quotesOn);
+            self::api($container, $pipeline, $catalog, $quotesOn, self::forecastFallback($config));
         }
         if ($ui) {
             self::ui($container, self::tabIcons($config['ui']), $templates, $catalog);
@@ -849,14 +886,15 @@ final class ServiceDefinitions
     /**
      * The funnels (0.3.0, only with `pipeline.enabled`).
      */
-    private static function pipeline(ContainerConfigurator $container, bool $activities = false, bool $catalog = false, bool $quotes = false): void
+    private static function pipeline(ContainerConfigurator $container, bool $activities = false, bool $catalog = false, bool $quotes = false, bool $forecast = false): void
     {
         $s = $container->services();
         $p = self::P;
         $s->set(DoctrinePipelineStore::class)->args([service(DoctrineTransactionRunner::class)]);
         $s->alias(PipelineStoreInterface::class, DoctrinePipelineStore::class);
-        $s->set(PipelineSupport::class)->args([service(WriteSupport::class), service(PipelineStoreInterface::class), param($p . 'pipeline.lost_reasons')]);
-        $s->set(PipelineHousekeeping::class)->args([service(PipelineStoreInterface::class), service(CrmStoreInterface::class), service(PlanCounter::class), $activities ? service(EngagementHousekeeping::class) : null, $catalog ? service(CatalogStoreInterface::class) : null, $quotes ? service(QuoteStoreInterface::class) : null]);
+        // 0.17.0: with forecast.enabled, a deal won or lost drops its forecast override (DealOutcomeHook, Q-G-8).
+        $s->set(PipelineSupport::class)->args([service(WriteSupport::class), service(PipelineStoreInterface::class), param($p . 'pipeline.lost_reasons'), $forecast ? service(DealOutcomeHook::class) : null]);
+        $s->set(PipelineHousekeeping::class)->args([service(PipelineStoreInterface::class), service(CrmStoreInterface::class), service(PlanCounter::class), $activities ? service(EngagementHousekeeping::class) : null, $catalog ? service(CatalogStoreInterface::class) : null, $quotes ? service(QuoteStoreInterface::class) : null, $forecast ? service(ForecastStoreInterface::class) : null]);
         // The task port: pipeline.task_port, else the TaskBoard bridge (CrmPortsPass), else the built-in list.
         $s->set($p . 'default.task_port', BuiltInCrmTaskPort::class);
         $s->alias(CrmTaskPort::class, $p . 'default.task_port')->public();
@@ -868,6 +906,82 @@ final class ServiceDefinitions
         $s->set(FunnelStatistics::class)->args([service(PipelineSupport::class), service(DealReader::class), $catalog])->public();
         $s->set(PartyStageService::class)->args([service(PipelineSupport::class)])->public();
         $s->set(NextActionService::class)->args([service(PipelineSupport::class), service(CrmTaskPort::class), service(CrmActorDirectoryInterface::class), service(NextActionViews::class)])->public();
+    }
+
+    /**
+     * Whether `forecast.enabled` (0.17.0; it needs `pipeline.enabled`).
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function forecastOn(array $config): bool
+    {
+        return is_array($config['pipeline'] ?? null) && ($config['pipeline']['enabled'] ?? false) === true
+            && is_array($config['forecast'] ?? null) && ($config['forecast']['enabled'] ?? false) === true;
+    }
+
+    /**
+     * `security.forecast_fallback: manage` (0.17.0, B-1).
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function forecastFallback(array $config): bool
+    {
+        return is_array($config['security'] ?? null) && ($config['security']['forecast_fallback'] ?? 'deny') === 'manage';
+    }
+
+    /**
+     * The forecast and the goals (0.17.0, only with `forecast.enabled` and `pipeline.enabled`): the store, the services,
+     * the outcome hook, the lifecycle and tenant-purge system APIs, the housekeeping and the commands. The calendar and
+     * the provisioner are the host's services when configured.
+     *
+     * @param array<string, mixed> $config
+     */
+    private static function forecast(ContainerConfigurator $container, array $config, bool $activities, bool $hubspot): void
+    {
+        $s        = $container->services();
+        $p        = self::P;
+        $forecast = is_array($config['forecast'] ?? null) ? $config['forecast'] : [];
+        $teams    = is_array($config['teams'] ?? null) ? $config['teams'] : [];
+        $calendar = is_string($forecast['calendar'] ?? null) && $forecast['calendar'] !== '' ? service($forecast['calendar']) : null;
+        $s->set(DoctrineForecastStore::class)->args([service(DoctrineTransactionRunner::class), $hubspot, $activities]);
+        $s->alias(ForecastStoreInterface::class, DoctrineForecastStore::class);
+        $s->set(ForecastSupport::class)->args([
+            service(PipelineSupport::class),
+            service(ForecastStoreInterface::class),
+            service(CrmTeamDirectoryInterface::class),
+            service(RecordViews::class),
+            $calendar,
+            param($p . 'forecast.default_time_zone'),
+            param($p . 'forecast.periods'),
+            param($p . 'forecast.default_currency'),
+            param($p . 'teams.member_aggregates_min_size'),
+            param($p . 'forecast.goals.metrics'),
+            param($p . 'forecast.goals.max_per_tenant'),
+            false,
+            $activities,
+            service('logger')->nullOnInvalid(),
+        ]);
+        $s->set(GoalAttainment::class)->args([service(ForecastSupport::class)]);
+        $s->set(ForecastReader::class)->args([service(ForecastSupport::class)])->public();
+        $s->alias(ForecastReaderInterface::class, ForecastReader::class)->public();
+        $s->set(ForecastService::class)->args([service(ForecastSupport::class), service(ForecastReader::class), service(GoalAttainment::class)])->public();
+        $s->alias(ForecastServiceInterface::class, ForecastService::class)->public();
+        $s->set(GoalReader::class)->args([service(ForecastSupport::class), service(GoalAttainment::class)])->public();
+        $s->alias(GoalReaderInterface::class, GoalReader::class)->public();
+        $s->set(GoalService::class)->args([service(ForecastSupport::class), service(CrmActorDirectoryInterface::class)])->public();
+        $s->alias(GoalServiceInterface::class, GoalService::class)->public();
+        $s->set(DealOutcomeHook::class)->args([service(ForecastStoreInterface::class), service(WriteSupport::class)]);
+        $s->set($p . 'team_lifecycle', TeamLifecycle::class)->args([service(ForecastStoreInterface::class), service(CrmStoreInterface::class), service(TransactionRunnerInterface::class), service(CrmAuditSinkInterface::class), service($p . 'clock'), service('event_dispatcher')->nullOnInvalid()])->public();
+        $s->alias(CrmTeamLifecycleInterface::class, $p . 'team_lifecycle')->public();
+        $s->alias($p . 'forecast_tenant_purge', $p . 'team_lifecycle')->public();
+        $s->alias(CrmForecastTenantPurgeInterface::class, $p . 'team_lifecycle')->public();
+        $auto = $forecast['auto_close_after_days'] ?? null;
+        $s->set(ForecastHousekeeping::class)->args([service(ForecastStoreInterface::class), service(CrmStoreInterface::class), service(TransactionRunnerInterface::class), service(CrmAuditSinkInterface::class), service($p . 'clock'), service(ForecastService::class), is_int($auto) ? $auto : null, service('logger')->nullOnInvalid()])->public();
+        $s->set(ForecastCloseDueCommand::class)->args([service(ForecastHousekeeping::class)])->tag('console.command');
+        $s->set(ForecastPurgeTenantCommand::class)->args([service(CrmForecastTenantPurgeInterface::class)])->tag('console.command');
+        if (is_string($teams['provisioner'] ?? null) && $teams['provisioner'] !== '') {
+            $s->alias(CrmTeamProvisionerInterface::class, $teams['provisioner']);
+        }
     }
 
     /**
@@ -925,13 +1039,13 @@ final class ServiceDefinitions
      * The API (0.3.0, only with `api.enabled`): the operations, the principal caller, the idempotency store and, with
      * `api.http.enabled`, the `/crm/v1` routes' controller and error listener.
      */
-    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false, bool $quotes = false): void
+    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false, bool $quotes = false, bool $forecastFallback = false): void
     {
         $s = $container->services();
         $p = self::P;
         $s->set(DoctrineCrmApiIdempotencyStore::class)->args([service(DoctrineTransactionRunner::class)]);
         $s->alias(CrmApiIdempotencyStoreInterface::class, DoctrineCrmApiIdempotencyStore::class)->public();
-        $s->set(PrincipalCallerFactory::class)->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service(ScopedRecordVisibility::class), service(CrmActorDirectoryInterface::class), service(CrmActorResolverInterface::class)]);
+        $s->set(PrincipalCallerFactory::class)->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service(ScopedRecordVisibility::class), service(CrmActorDirectoryInterface::class), service(CrmActorResolverInterface::class), $forecastFallback]);
         $s->alias(CrmApiCallerFactoryInterface::class, PrincipalCallerFactory::class)->public();
         $s->set(CrmApiOperations::class)->args([$pipeline, $catalog, $quotes])->public();
         $s->set(CrmApiGuard::class)->args([service(CrmAccess::class), service(CrmApiCallerFactoryInterface::class), service(CrmApiOperations::class)]);

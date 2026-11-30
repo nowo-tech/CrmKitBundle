@@ -17,9 +17,11 @@ interface CrmActorPersonalDataInterface
     /**
      * Every CRM reference to the actor id in every tenant (owner, note author, created_by / updated_by, timeline actor,
      * consent recorder, link and role creator, import uploader, merge actor, owner inside timeline entries and merge
-     * snapshots), as tenant => kind => row keys.
+     * snapshots), as tenant => kind => row keys. **(0.17.0)** With `forecast.enabled`, `details` (only when there are
+     * any) gives tenant => kind => row key => what the person's forecast rows hold (goals with metric, period, target and
+     * attained value; overrides and history with deal, categories, reason and time; rep snapshot lines).
      *
-     * @return array{actor: string, tenants: array<string, array<string, list<string>>>}
+     * @return array{actor: string, tenants: array<string, array<string, list<string>>>, details?: array<string, array<string, array<string, array<string, int|string|null>>>>}
      */
     public function exportActor(string $actorId): array;
 

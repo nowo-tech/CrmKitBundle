@@ -17,9 +17,17 @@ use Nowo\CrmKitBundle\Domain\Model\Activity;
 use Nowo\CrmKitBundle\Domain\Model\Company;
 use Nowo\CrmKitBundle\Domain\Model\Consent;
 use Nowo\CrmKitBundle\Domain\Model\Contact;
+use Nowo\CrmKitBundle\Domain\Model\Counter;
 use Nowo\CrmKitBundle\Domain\Model\CrmSettings;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementAttendee;
+use Nowo\CrmKitBundle\Domain\Model\Forecast\DealForecast;
+use Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastChange;
+use Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastPeriodState;
+use Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastSettings;
+use Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastSnapshot;
+use Nowo\CrmKitBundle\Domain\Model\Forecast\Goal;
+use Nowo\CrmKitBundle\Domain\Model\Forecast\StageForecast;
 use Nowo\CrmKitBundle\Domain\Model\HostLink;
 use Nowo\CrmKitBundle\Domain\Model\HubSpot\HubSpotConnection;
 use Nowo\CrmKitBundle\Domain\Model\Import;
@@ -37,6 +45,8 @@ use function count;
 use function end;
 use function implode;
 use function is_array;
+use function is_int;
+use function is_scalar;
 use function is_string;
 use function json_decode;
 use function json_encode;
@@ -97,10 +107,128 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
     ];
 
     /**
-     * Wires the collaborators.
+     * 0.17.0: the forecast kinds ⇒ [entity, column, key (`@period`: tenant and period key), extra SQL condition, delete
+     * the rows instead of replacing the id, blank the person's reasons, versioned].
      */
-    public function __construct(private DoctrineTransactionRunner $runner, private ?Mentions $mentions = null)
+    private const FORECAST_MAP = [
+        'forecast_override.overridden_by' => [DealForecast::class, 'overridden_by_id', 'deal_id', null, false, true, true],
+        'forecast_change.actor'           => [ForecastChange::class, 'actor_id', 'id', null, false, true, false],
+        'forecast_period.closed_by'       => [ForecastPeriodState::class, 'closed_by_id', '@period', null, false, false, true],
+        'forecast_period.reopened_by'     => [ForecastPeriodState::class, 'reopened_by_id', '@period', null, false, false, true],
+        'forecast_settings.updated_by'    => [ForecastSettings::class, 'updated_by_id', 'tenant_id', null, false, false, true],
+        'stage_forecast.updated_by'       => [StageForecast::class, 'updated_by_id', 'stage_id', null, false, false, true],
+        'goal.assignee'                   => [Goal::class, 'assignee_id', 'id', "assignee_kind = 'actor'", true, false, true],
+        'goal.created_by'                 => [Goal::class, 'created_by_id', 'id', null, false, false, true],
+        'goal.updated_by'                 => [Goal::class, 'updated_by_id', 'id', null, false, false, true],
+        'forecast_snapshot.rep'           => [ForecastSnapshot::class, 'scope_id', 'id', "scope_kind = 'rep'", true, false, false],
+    ];
+
+    /**
+     * Wires the collaborators (`$keepMemberReasons`: `gdpr.keep_member_reasons`, 0.17.0).
+     */
+    public function __construct(private DoctrineTransactionRunner $runner, private ?Mentions $mentions = null, private bool $keepMemberReasons = false)
     {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function details(string $kind, array $keys): array
+    {
+        if (!isset(self::FORECAST_MAP[$kind]) || $keys === []) {
+            return [];
+        }
+        [$class, , $key] = self::FORECAST_MAP[$kind];
+        $em              = $this->runner->manager();
+        $db              = $em->getConnection();
+        $table           = $em->getClassMetadata($class)->getTableName();
+        $expr            = $this->keyExpression($db, $key);
+        $columns         = match ($class) {
+            Goal::class             => 'metric, period_key, target_value, currency_key, final_attained',
+            DealForecast::class     => 'deal_id, category, reason, overridden_at',
+            ForecastChange::class   => 'deal_id, from_override, to_override, reason, occurred_at',
+            ForecastSnapshot::class => 'period_key, currency, pipeline_count, best_case_count, commit_count, closed_count, closed_minor',
+            default                 => 'tenant_id',
+        };
+        $out = [];
+        foreach ($db->fetchAllAssociative(sprintf('SELECT %s AS row_key, %s FROM %s WHERE %s IN (?)', $expr, $columns, $table, $expr), [$keys], [ArrayParameterType::STRING]) as $row) {
+            $rowKey = $row['row_key'];
+            if (!is_string($rowKey)) {
+                continue;
+            }
+            unset($row['row_key']);
+            $clean = [];
+            foreach ($row as $column => $value) {
+                $clean[(string) $column] = is_int($value) || is_string($value) || $value === null ? $value : (is_scalar($value) ? (string) $value : null);
+            }
+            $out[$rowKey] = $clean;
+        }
+
+        return $out;
+    }
+
+    /**
+     * 0.17.0: a forecast kind (export and anonymisation, §15): the matched rows are replaced by the placeholder, or
+     * deleted (a person's goals and rep snapshot lines), and the person's reasons blanked unless
+     * `gdpr.keep_member_reasons`.
+     *
+     * @return array{rows: list<array{tenant: string, key: string}>, next: string|null}
+     */
+    private function scanForecast(string $kind, string $actorId, ?string $after, int $limit, ?string $replacement): array
+    {
+        [$class, $column, $key, $extra, $delete, $blank, $versioned] = self::FORECAST_MAP[$kind];
+        $em                                                          = $this->runner->manager();
+        $db                                                          = $em->getConnection();
+        $table                                                       = $em->getClassMetadata($class)->getTableName();
+        $expr                                                        = $this->keyExpression($db, $key);
+        $where                                                       = [$column . ' = ?'];
+        $args                                                        = [$actorId];
+        if ($extra !== null) {
+            $where[] = $extra;
+        }
+        if ($after !== null) {
+            $where[] = $expr . ' > ?';
+            $args[]  = $after;
+        }
+        $rows  = $db->fetchAllAssociative(sprintf('SELECT %s AS row_key, tenant_id, %s AS ref FROM %s WHERE %s ORDER BY %s LIMIT %d', $expr, $column, $table, implode(' AND ', $where), $expr, $limit), $args);
+        $found = $this->matches($rows, null, $actorId);
+        if ($replacement !== null && $found !== []) {
+            $lock   = $db->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
+            $keys   = array_column($found, 'key');
+            $locked = $db->fetchAllAssociative(sprintf('SELECT %s AS row_key, tenant_id, %s AS ref FROM %s WHERE %s IN (?)%s ORDER BY %s%s', $expr, $column, $table, $expr, $extra === null ? '' : ' AND ' . $extra, $expr, $lock), [$keys], [ArrayParameterType::STRING]);
+            $found  = $this->matches($locked, null, $actorId);
+            $keys   = array_column($found, 'key');
+            if ($keys !== [] && $delete) {
+                $db->executeStatement(sprintf('DELETE FROM %s WHERE %s IN (?) AND %s = ?', $table, $expr, $column), [$keys, $actorId], [ArrayParameterType::STRING, ParameterType::STRING]);
+                if ($class === Goal::class) {
+                    // The deleted goals give their `goals` counter units back, per tenant.
+                    $counts = [];
+                    foreach ($found as $row) {
+                        $counts[$row['tenant']] = ($counts[$row['tenant']] ?? 0) + 1;
+                    }
+                    foreach ($counts as $tenant => $n) {
+                        $db->executeStatement('UPDATE ' . $em->getClassMetadata(Counter::class)->getTableName() . " SET value = CASE WHEN value > ? THEN value - ? ELSE 0 END WHERE tenant_id = ? AND resource = 'goals'", [$n, $n, (string) $tenant]);
+                    }
+                }
+            } elseif ($keys !== []) {
+                $set = $column . ' = ?' . ($blank && !$this->keepMemberReasons ? ', reason = NULL' : '') . ($versioned ? ', version = version + 1' : '');
+                $db->executeStatement(sprintf('UPDATE %s SET %s WHERE %s IN (?) AND %s = ?', $table, $set, $expr, $column), [$replacement, $keys, $actorId], [ParameterType::STRING, ArrayParameterType::STRING, ParameterType::STRING]);
+            }
+        }
+        $last = $rows === [] ? null : end($rows)['row_key'];
+
+        return [
+            'rows' => array_map(static fn (array $f): array => ['tenant' => $f['tenant'], 'key' => $f['key']], $found),
+            'next' => count($rows) === $limit && is_string($last) ? $last : null,
+        ];
+    }
+
+    /**
+     * The SQL of a key column (`@period`: tenant and period key joined by `|`).
+     */
+    private function keyExpression(Connection $db, string $key): string
+    {
+        return $key === '@period' ? $db->getDatabasePlatform()->getConcatExpression('tenant_id', "'|'", 'period_key') : $key;
     }
 
     /**
@@ -110,6 +238,9 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
     {
         if ($kind === self::MENTION_KIND && $this->mentions instanceof Mentions) {
             return $this->scanMentions($this->mentions, $actorId, $after, $limit, $replacement);
+        }
+        if (isset(self::FORECAST_MAP[$kind])) {
+            return $this->scanForecast($kind, $actorId, $after, $limit, $replacement);
         }
         [$class, $column, $key, $versioned, $path] = self::MAP[$kind] ?? throw new LogicException(sprintf('Unknown actor reference kind "%s".', $kind));
         $em                                        = $this->runner->manager();

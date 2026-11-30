@@ -70,6 +70,12 @@ final class NowoCrmKitBundle extends AbstractBundle
     /** Doctrine mapping name of the quotes (0.16.0; only with `quotes.enabled`). */
     public const QUOTES_MAPPING_NAME = 'NowoCrmKitBundleQuotes';
 
+    /** Doctrine mapping name of the forecast and the goals (0.17.0; only with `forecast.enabled`). */
+    public const FORECAST_MAPPING_NAME = 'NowoCrmKitBundleForecast';
+
+    /** Doctrine mapping name of the HubSpot team map (0.17.0; only with `forecast.enabled` and `import.hubspot.enabled`). */
+    public const FORECAST_HUBSPOT_MAPPING_NAME = 'NowoCrmKitBundleForecastHubSpot';
+
     /** Doctrine mapping name of the HubSpot import (0.10.0; only with `import.hubspot.enabled`). */
     public const HUBSPOT_MAPPING_NAME = 'NowoCrmKitBundleHubSpot';
 
@@ -144,7 +150,11 @@ final class NowoCrmKitBundle extends AbstractBundle
         $mails    = false;
         $catalog  = false;
         $quotes   = false;
+        $forecast = false;
         foreach ($builder->getExtensionConfig(self::ALIAS) as $config) {
+            if (is_array($config) && is_array($config['forecast'] ?? null) && array_key_exists('enabled', $config['forecast'])) {
+                $forecast = $config['forecast']['enabled'] === true;
+            }
             if (is_array($config) && is_array($config['activities'] ?? null) && array_key_exists('enabled', $config['activities'])) {
                 $active = $config['activities']['enabled'] === true;
             }
@@ -202,6 +212,14 @@ final class NowoCrmKitBundle extends AbstractBundle
         if ($quotes && $catalog && $pipeline) {
             // 0.16.0: the quotes, their lines, documents, links, answers and the numbering sequences only while `quotes.enabled`.
             $mappings[self::QUOTES_MAPPING_NAME] = ['type' => 'xml', 'dir' => __DIR__ . '/Resources/config/doctrine-quotes', 'prefix' => 'Nowo\\CrmKitBundle\\Domain\\Model\\Quote', 'is_bundle' => false];
+        }
+        if ($forecast && $pipeline) {
+            // 0.17.0: the forecast settings, stage mappings, overrides and their history, periods, snapshots and goals.
+            $mappings[self::FORECAST_MAPPING_NAME] = ['type' => 'xml', 'dir' => __DIR__ . '/Resources/config/doctrine-forecast', 'prefix' => 'Nowo\\CrmKitBundle\\Domain\\Model\\Forecast', 'is_bundle' => false];
+            if ($hubspot) {
+                // 0.17.0: the HubSpot team map, with both forecast.enabled and import.hubspot.enabled.
+                $mappings[self::FORECAST_HUBSPOT_MAPPING_NAME] = ['type' => 'xml', 'dir' => __DIR__ . '/Resources/config/doctrine-forecast-hubspot', 'prefix' => 'Nowo\\CrmKitBundle\\Domain\\Model\\Forecast\\HubSpot', 'is_bundle' => false];
+            }
         }
         if ($hubspot) {
             // 0.10.0: the HubSpot connection and external reference tables only while `import.hubspot.enabled`.

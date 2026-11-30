@@ -305,6 +305,7 @@ final readonly class QuoteAnswers
         $core    = $support->pipeline->support;
         $core->store->add(new StageChange($core->id(), $context->tenant->value, SubjectType::Deal, $deal->getId(), $deal->getFunnelId(), $from, $target->getId(), $context->actor->value, JobCaller::CHANNEL, $context->now, $seconds)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         $deal->moveTo($target->getId(), DealStatus::of($kind), $reason, $note === null ? null : mb_substr($note, 0, 500), $context->now);
+        $support->pipeline->moved($context, $deal, DealStatus::Open);
         $core->activity($context, SubjectType::Deal, $deal->getId(), ActivityKind::StageMoved, ['from' => $from, 'to' => $target->getId()]);
         $core->audit($effects, $context, 'crm.deal.stage_moved', SubjectType::Deal, $deal->getId(), ['from' => $from, 'to' => $target->getId(), 'kind' => $kind->value]);
 

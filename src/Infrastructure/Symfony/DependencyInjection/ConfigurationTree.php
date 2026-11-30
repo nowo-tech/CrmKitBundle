@@ -10,6 +10,7 @@ use Nowo\CrmKitBundle\Domain\Value\CallOutcomeKey;
 use Nowo\CrmKitBundle\Domain\Value\ConsentPurpose;
 use Nowo\CrmKitBundle\Domain\Value\LostReasonKey;
 use Nowo\CrmKitBundle\Domain\Value\RoleKey;
+use Nowo\CrmKitBundle\Domain\Value\TimeZoneId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\UiOptions;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\NodeBuilder;
@@ -85,6 +86,10 @@ final class ConfigurationTree
         $security->arrayNode('amounts_roles')->info('Deal amounts, quote and invoice totals, revenue figures (phase B on); [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
         $security->arrayNode('campaigns_roles')->info('Sending informative circulars (phase E2 on); [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
         $security->arrayNode('quotes_send_roles')->info('0.16.0: sending quotes to customers (with edit on the deal and amounts_view); [] = any authenticated user.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->end();
+        $security->arrayNode('forecast_view_roles')->info('0.17.0: every forecast line, team and the tenant total (Beacon crm.forecast.view). At least one role.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->requiresAtLeastOneElement()->end();
+        $security->arrayNode('forecast_view_team_roles')->info('0.17.0: the lines of the members of the teams one manages (with TeamRole::Manager in the directory; Beacon crm.forecast.view_team). At least one role.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->requiresAtLeastOneElement()->end();
+        $security->arrayNode('goals_manage_roles')->info('0.17.0: create, edit and delete goals; with forecast_view also close / reopen periods (Beacon crm.goals.manage). At least one role.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->requiresAtLeastOneElement()->end();
+        $security->enumNode('forecast_fallback')->values(['deny', 'manage'])->defaultValue('deny')->info('0.17.0 (B-1): what a host security.access_checker that does not implement CrmKitForecastAccessCheckerInterface answers for forecast_view, forecast_view_team and goals_manage: deny (default, fail closed) or manage (a CRM manager; the build logs a warning naming the checker).')->end();
         $security->booleanNode('resource_scoping')->defaultFalse()->info('true: a record is open by default only to its owner (or when it has none) and to settings_roles; nowo_crm_kit.record_access_check listeners decide the rest.')->end();
         $security->end()->end();
         $children->arrayNode('feature')->addDefaultsIfNotSet()->children()
@@ -119,7 +124,9 @@ final class ConfigurationTree
             ->arrayNode('purposes')->scalarPrototype()->end()->defaultValue(['marketing_email', 'newsletter', 'tracking'])
                 ->validate()->ifTrue(static fn (array $v): bool => !self::purposes($v))->thenInvalid('gdpr.purposes are distinct keys of 1-64 characters of a-z, 0-9, "_" or ".", starting with a letter.')->end()
             ->end()
+            ->booleanNode('keep_member_reasons')->defaultFalse()->info('0.17.0 (B-12): keep the forecast override reasons a member wrote when that member is anonymised (default: blanked).')->end()
         ->end()->end();
+        self::forecast($children);
         $children->arrayNode('roles')->addDefaultsIfNotSet()->children()
             ->arrayNode('catalogue')->info('Party role keys a company or contact may hold (several at once); labels: role.<key> in the NowoCrmKitBundle domain. Built in: customer, supplier, partner; distributor is translated but opt-in.')
                 ->scalarPrototype()->end()->defaultValue(self::DEFAULT_ROLES)
@@ -192,6 +199,7 @@ final class ConfigurationTree
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'catalog') && !self::on($v, 'pipeline'))->thenInvalid('nowo_crm_kit.catalog.enabled needs pipeline.enabled: line items belong to deals.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'quotes') && !self::on($v, 'catalog'))->thenInvalid('nowo_crm_kit.quotes.enabled needs catalog.enabled: a quote copies the line items of its deal.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'quotes') && is_array($v['quotes'] ?? null) && is_string($v['quotes']['lost_reason'] ?? null) && !in_array($v['quotes']['lost_reason'], is_array($v['pipeline'] ?? null) && is_array($v['pipeline']['lost_reasons'] ?? null) ? $v['pipeline']['lost_reasons'] : [], true))->thenInvalid('nowo_crm_kit.quotes.lost_reason must be one of pipeline.lost_reasons (or null: the first of them).')->end();
+        $root->validate()->ifTrue(static fn (array $v): bool => self::on($v, 'forecast') && !self::on($v, 'pipeline'))->thenInvalid('nowo_crm_kit.forecast.enabled needs pipeline.enabled: the forecast sums the deals of the funnels.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::hubspotOn($v) && !class_exists(HttpClient::class))->thenInvalid('nowo_crm_kit.import.hubspot.enabled needs symfony/http-client: composer require symfony/http-client.')->end();
         $root->validate()->ifTrue(static fn (array $v): bool => self::hubspotOn($v) && !self::hasSecretBox($v))->thenInvalid('nowo_crm_kit.import.hubspot.enabled needs a secret box: set secrets.box, or secrets.keys with secrets.current_key one of them.')->end();
         foreach (self::LATER_PHASES as $phase => $release) {
@@ -228,6 +236,7 @@ final class ConfigurationTree
         $secrets->end()->end();
         $hubspot = $import->arrayNode('hubspot')->addDefaultsIfNotSet()->info('0.10.0: import companies, contacts, owners and lists from HubSpot (a private app token per tenant, read-only scopes).')->children();
         $hubspot->booleanNode('enabled')->defaultFalse()->info('Needs a secret box (secrets.box, or secrets.keys + current_key) and symfony/http-client; maps the HubSpot tables and routes.')->end();
+        $hubspot->booleanNode('goals')->defaultTrue()->info('0.17.0 (T061): offer goals and teams on the HubSpot start step (needs forecast.enabled; scopes crm.objects.goals.read and settings.users.teams.read, both optional).')->end();
         $hubspot->integerNode('page_size')->defaultValue(100)->min(10)->max(100)->info('Objects per HubSpot page (HubSpot\'s maximum is 100).')->end();
         $hubspot->integerNode('pages_per_request')->defaultValue(2)->min(1)->max(20)->info('Pages a web request settles before "Continue", the resume command or the background run.')->end();
         $hubspot->integerNode('max_records')->defaultValue(50000)->min(1)->max(500000)->info('Most objects per kind per run; beyond, the import fails with hubspot_too_many.')->end();
@@ -476,6 +485,41 @@ final class ConfigurationTree
         $knowledge = $children->arrayNode('knowledge')->addDefaultsIfNotSet()->info('0.16.0: knowledge-base suggestions for ticket replies (block D, FR-081).')->children();
         $knowledge->scalarNode('article_suggester')->defaultNull()->info('Service id of a host CrmArticleSuggesterInterface (search over the tenant\'s published articles); null = no suggestion.')->end();
         $knowledge->end()->end();
+    }
+
+    /**
+     * The team directory (0.17.0, FR-070; works for every phase) and the forecast with goals (phase G, Beacon spec 254
+     * T060): `forecast.enabled` maps the tables and registers the services, routes, menu entries and report types.
+     */
+    private static function forecast(NodeBuilder $children): void
+    {
+        $teams = $children->arrayNode('teams')->addDefaultsIfNotSet()->info('0.17.0: the host\'s teams (CrmTeamDirectoryInterface), used by the forecast, goals and the HubSpot import.')->children();
+        $teams->scalarNode('directory')->defaultNull()->info('Service id of a host CrmTeamDirectoryInterface; null = NullCrmTeamDirectory (no teams). nowo_crm_kit.bridge.task_board.team_directory (TaskBoard teams) only with the default single-tenant resolver: TaskBoard teams have no tenant.')->end();
+        $teams->scalarNode('provisioner')->defaultNull()->info('Service id of a host CrmTeamProvisionerInterface (the HubSpot teams import creates teams and adds members, never removes); null = HubSpot teams are mapped to existing teams only.')->end();
+        $teams->booleanNode('record_visibility')->defaultFalse()->info('With security.resource_scoping: team managers (TeamRole::Manager) also see the records their members own.')->end();
+        $teams->integerNode('member_aggregates_min_size')->defaultValue(3)->min(0)->max(1000)->info('B-3: team totals and team goals shown to plain members only for teams of at least this many members (snapshots: the size at the close); 0 = never. Residual risk (differencing across overlapping teams or periods): CONCURRENCY / SECURITY docs.')->end();
+        $teams->end()->end();
+        $forecast = $children->arrayNode('forecast')->addDefaultsIfNotSet()->info('0.17.0 (phase G): forecast categories with override history, period close with snapshots, goals per rep / team and period. Needs pipeline.enabled. Tables, services, routes, menu entries and report types only while enabled.')->children();
+        $forecast->booleanNode('enabled')->defaultFalse()->end();
+        $forecast->scalarNode('calendar')->defaultNull()->info('Service id of a host CrmTenantCalendarInterface (time zone and fiscal start per tenant; its answers win over the settings page); null = the kit settings only.')->end();
+        $forecast->scalarNode('default_time_zone')->defaultValue('UTC')->info('IANA time zone used when neither the calendar port nor the tenant settings give one.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || !TimeZoneId::isValid($v))->thenInvalid('forecast.default_time_zone is an IANA time zone identifier such as Europe/Madrid or UTC; got %s.')->end()
+        ->end();
+        $forecast->arrayNode('periods')->info('Offered period kinds: month, quarter, year (fiscal quarters and years).')->enumPrototype()->values(['month', 'quarter', 'year'])->end()->defaultValue(['month', 'quarter', 'year'])->requiresAtLeastOneElement()->end();
+        $forecast->scalarNode('default_currency')->defaultNull()->info('ISO 4217 code preselected in goal forms and the forecast page; null = the most frequent deal currency of the tenant.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || preg_match('/\A[A-Z]{3}\z/D', $v) !== 1))->thenInvalid('forecast.default_currency is an ISO 4217 code such as EUR, or null; got %s.')->end()
+        ->end();
+        $forecast->scalarNode('auto_close_after_days')->defaultNull()->info('1-90: nowo:crm-kit:forecast:close-due closes periods that ended this many days ago (as the system); null = manual close only (Q-G-9).')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_int($v) || $v < 1 || $v > 90))->thenInvalid('forecast.auto_close_after_days is 1-90 or null; got %s.')->end()
+        ->end();
+        $goals = $forecast->arrayNode('goals')->addDefaultsIfNotSet()->children();
+        $goals->arrayNode('metrics')->info('Goal metrics offered: won_amount, deals_created, activities_logged (offered only with activities.enabled); tickets_closed is reserved until tickets ship (block D-1).')->enumPrototype()->values(['won_amount', 'deals_created', 'activities_logged', 'tickets_closed'])->end()->defaultValue(['won_amount', 'deals_created', 'activities_logged'])
+            ->validate()->ifTrue(static fn (array $v): bool => in_array('tickets_closed', $v, true))->thenInvalid('forecast.goals.metrics: tickets_closed arrives with the tickets (block D-1).')->end()
+        ->end();
+        $goals->integerNode('max_per_tenant')->defaultValue(5000)->min(1)->max(1000000)->info('Active goals per tenant (409 crm_limit_reached beyond).')->end();
+        $goals->end()->end();
+        $forecast->booleanNode('report_kit')->defaultTrue()->info('Register the ReportKit report types crm_forecast, crm_goals and crm_activity when nowo-tech/report-kit-bundle (^0.3) is installed.')->end();
+        $forecast->end()->end();
     }
 
     /**

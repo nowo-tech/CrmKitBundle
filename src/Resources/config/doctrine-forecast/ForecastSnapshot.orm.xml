@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastSnapshot" table="crm_forecast_snapshot">
+        <unique-constraints>
+            <unique-constraint name="crm_forecast_snapshot_key" columns="tenant_id,period_key,close_seq,scope_kind,scope_id,currency"/>
+        </unique-constraints>
+        <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="periodKey" column="period_key" type="string" length="16"/>
+        <field name="closeSeq" column="close_seq" type="integer"/>
+        <field name="scopeKind" column="scope_kind" type="string" length="8" enum-type="Nowo\CrmKitBundle\Domain\Enum\ForecastScopeKind"/>
+        <field name="scopeId" column="scope_id" type="string" length="128"/>
+        <field name="currency" column="currency" type="string" length="3"/>
+        <field name="pipelineCount" column="pipeline_count" type="integer"/>
+        <field name="pipelineMinor" column="pipeline_minor" type="bigint"/>
+        <field name="bestCaseCount" column="best_case_count" type="integer"/>
+        <field name="bestCaseMinor" column="best_case_minor" type="bigint"/>
+        <field name="commitCount" column="commit_count" type="integer"/>
+        <field name="commitMinor" column="commit_minor" type="bigint"/>
+        <field name="closedCount" column="closed_count" type="integer"/>
+        <field name="closedMinor" column="closed_minor" type="bigint"/>
+        <field name="omittedCount" column="omitted_count" type="integer"/>
+        <field name="weightedMinor" column="weighted_minor" type="bigint"/>
+        <field name="label" column="label" type="string" length="120" nullable="true"/>
+        <field name="memberCount" column="member_count" type="integer" nullable="true"/>
+        <field name="createdAt" column="created_at" type="nowo_crm_utc_datetime"/>
+    </entity>
+</doctrine-mapping>

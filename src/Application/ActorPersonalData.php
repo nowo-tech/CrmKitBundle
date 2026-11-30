@@ -22,6 +22,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 use ReflectionProperty;
 use Throwable;
 
+use function in_array;
 use function ksort;
 
 use const SORT_STRING;
@@ -77,8 +78,20 @@ final readonly class ActorPersonalData implements CrmActorPersonalDataInterface
             } while ($after !== null);
         }
         ksort($tenants, SORT_STRING);
+        // 0.17.0: what the person's forecast and goal rows hold (goals, overrides with their reasons, snapshot lines).
+        $details = [];
+        foreach ($tenants as $tenant => $kinds) {
+            foreach ($kinds as $kind => $keys) {
+                if (in_array($kind, CrmActorDataStoreInterface::FORECAST_KINDS, true)) {
+                    $rows = $this->runner->read(fn (): array => $this->store->details($kind, $keys));
+                    if ($rows !== []) {
+                        $details[$tenant][$kind] = $rows;
+                    }
+                }
+            }
+        }
 
-        return ['actor' => $actorId, 'tenants' => $tenants];
+        return $details === [] ? ['actor' => $actorId, 'tenants' => $tenants] : ['actor' => $actorId, 'tenants' => $tenants, 'details' => $details];
     }
 
     /**

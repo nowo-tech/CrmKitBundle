@@ -133,8 +133,15 @@ no change with it off.
 
 ### Fixed
 
-- No released behaviour changes: phase G only adds (everything behind `forecast.enabled`, the team directory behind
-  `teams.directory`).
+- **Deleting a meeting during an edit or a HubSpot re-import could leave attendee rows behind** (MySQL / MariaDB,
+  audit ZEZ-v-L1, since 0.11.0). A delete's first read fixes its REPEATABLE READ snapshot before it waits for the
+  record lock, so the attendee rows a person's edit (which replaces the attendees) or a re-import (which adds a new
+  contact) committed meanwhile were not seen by the plain read and stayed without their meeting (never shown; ids
+  only; erasing the contact removed them). The removal paths (`delete()`, `removeBySource()`, the purge or erasure
+  of a record) now delete the attendee rows with one `DELETE … WHERE tenant_id = ? AND engagement_id IN (…)`
+  statement, a current read, as the time purge already did. No permission or tenant effect, no schema,
+  configuration or public API change.
+- Phase G itself only adds (everything behind `forecast.enabled`, the team directory behind `teams.directory`).
 
 ### Security
 

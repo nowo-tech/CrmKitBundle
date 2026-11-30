@@ -361,11 +361,9 @@ final readonly class EngagementService implements EngagementServiceInterface, En
                 $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }
         }
-        foreach ($this->engagements->attendeesOf($context->tenant, $ids) as $list) {
-            foreach ($list as $row) {
-                $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            }
-        }
+        // Audit ZEZ-v-L1: a current-read DELETE, so attendee rows an edit or a HubSpot re-import committed after this
+        // unit's snapshot (MySQL / MariaDB) go too.
+        $this->engagements->deleteAttendeesOf($context->tenant, $ids);
         foreach ($rows as $row) {
             $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         }

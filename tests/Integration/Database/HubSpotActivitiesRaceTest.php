@@ -31,6 +31,7 @@ use function array_replace_recursive;
  * person's delete of the same imported call never leave a subject row without its activity.
  * - Audit ZEZ-L1: the delete's first read fixes its snapshot (MySQL / MariaDB, REPEATABLE READ); a re-import that
  *   commits a company row on the call before the delete's record lock must not leave that row behind.
+ * - Audit ZEZ-v-L1 (0.17.0): the same with an imported meeting, whose re-import adds the new contact's attendee row.
  * - Audit ZEZ-I3: a re-import that found the call before its record locks, while a person deleted it, makes the call
  *   again instead of giving the deleted one subject rows.
  */
@@ -55,6 +56,26 @@ final class HubSpotActivitiesRaceTest extends HubSpotTestCase
         self::assertSame([], $this->ctx()->onLoad, 'the re-import committed inside our unit');
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id = ?', [$call]));
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$call]), 'no subject row without its activity');
+    }
+
+    public function testADeleteRemovesTheAttendeeRowAReImportAddedAfterItsSnapshot(): void
+    {
+        $fake = $this->importedMeeting();
+        if (!$fake instanceof FakeHubSpot) {
+            return;
+        }
+        $meeting = $this->target('5001', 'meeting');
+        $other   = $this->second($fake);
+        // Audit ZEZ-v-L1: after our delete's first read of the meeting (its snapshot), the re-import commits the new
+        // contact's subject row (locked read, ZEZ-L1) and attendee row (current-read DELETE).
+        $this->ctx()->onLoad['Engagement'] = function () use ($other): void {
+            $this->reImport($other, HubSpotActivity::Meeting);
+        };
+        $this->service(EngagementServiceInterface::class)->delete($meeting);
+        self::assertSame([], $this->ctx()->onLoad, 'the re-import committed inside our unit');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id = ?', [$meeting]));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$meeting]), 'no subject row without its meeting');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_attendee WHERE engagement_id = ?', [$meeting]), 'no attendee row without its meeting');
     }
 
     public function testAReImportMakesAgainACallDeletedBeforeItsRecordLocks(): void
@@ -106,11 +127,35 @@ final class HubSpotActivitiesRaceTest extends HubSpotTestCase
     }
 
     /**
-     * A calls-only import on the kernel, run to the end.
+     * HubSpot on, the records imported, one meeting (contact 2001 only, as attendee) imported; then HubSpot lists
+     * contact 2002 too, so a re-import adds a subject row and an attendee row. Null without a database server.
      */
-    private function reImport(TestKernel $kernel): void
+    private function importedMeeting(): ?FakeHubSpot
     {
-        $id   = $this->activities($kernel);
+        if (!self::serverDatabase()) {
+            $this->addToAssertionCount(1); // two connections need a database server
+
+            return null;
+        }
+        $fake = $this->hubspot(self::ON);
+        $fake->seedContacts(2);
+        $this->connect($fake);
+        $this->finish($this->startAndConfirm([HubSpotObject::Contact]));
+        $fake->engagements['meetings'] = ['5001' => ['properties' => ['hs_meeting_start_time' => '2026-04-01T09:00:00Z', 'hs_meeting_end_time' => '2026-04-01T10:00:00Z', 'hs_meeting_title' => 'Kick-off'], 'contacts' => ['2001']]];
+        $this->finish($this->activities($this->kernel, HubSpotActivity::Meeting));
+        $meeting = $this->target('5001', 'meeting');
+        self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_attendee WHERE engagement_id = ?', [$meeting]));
+        $fake->engagements['meetings']['5001']['contacts'] = ['2001', '2002'];
+
+        return $fake;
+    }
+
+    /**
+     * An import of one activity kind (calls by default) on the kernel, run to the end.
+     */
+    private function reImport(TestKernel $kernel, HubSpotActivity $kind = HubSpotActivity::Call): void
+    {
+        $id   = $this->activities($kernel, $kind);
         $runs = self::svc($kernel, ImportServiceInterface::class);
         for ($i = 0; $i < 30 && !$runs->run($id, 5); ++$i) {
             // one request at a time
@@ -119,12 +164,12 @@ final class HubSpotActivitiesRaceTest extends HubSpotTestCase
     }
 
     /**
-     * Starts and confirms a calls-only import on the kernel; its id.
+     * Starts and confirms an import of one activity kind (calls by default) on the kernel; its id.
      */
-    private function activities(TestKernel $kernel): string
+    private function activities(TestKernel $kernel, HubSpotActivity $kind = HubSpotActivity::Call): string
     {
         $imports = self::svc($kernel, HubSpotImportServiceInterface::class);
-        $id      = $imports->start(new HubSpotImportScope([], [], [HubSpotActivity::Call]));
+        $id      = $imports->start(new HubSpotImportScope([], [], [$kind]));
         $imports->confirm($id, new HubSpotMapping([]), DuplicatePolicy::Skip, $imports->schema($id)->version);
 
         return $id;

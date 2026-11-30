@@ -380,8 +380,13 @@ deal before its forecast rows before the period rows; periods by key; goals by i
    and, while the HubSpot import is on, activities with a HubSpot reference, to which a re-import adds contact and
    company rows (0.16.2, ZEZ-L1: the re-import holds the record lock, but on MySQL / MariaDB the removing unit's
    snapshot is taken by its first read, before its own record lock, so a plain read after the wait would miss that
-   row). No other unit adds rows to an existing activity, so (0.16.2, ZET-v2-L1) the rows of the other activities are
-   read plainly and removing them never holds that gap; removing the newest imported activity may, like a keyed one.
+   row). No other unit adds subject rows to an existing activity, so (0.16.2, ZET-v2-L1) the subject rows of the other
+   activities are read plainly and removing them never holds that gap; removing the newest imported activity may,
+   like a keyed one. Attendee rows are different: a person's edit of a meeting replaces them and a re-import adds a
+   new contact's row, both under the record lock but after the removing unit's snapshot. So the removal paths delete
+   them with one `DELETE … WHERE tenant_id = ? AND engagement_id IN (…)` statement, a current read that also removes
+   rows committed after that snapshot (0.17.0, ZEZ-v-L1), as the time purge does; on MySQL / MariaDB its next-key
+   locks stay on `crm_engagement_attendee_meeting` `(tenant_id, engagement_id)`, within the tenant.
    A re-import reads the calls and meetings it updates again under its record locks, with a locking read, so one a
    person deleted meanwhile is made again and never given rows (0.16.2, ZEZ-I3). The companies of a hand-off come
    from the unit's snapshot; a company whose row another unit handed to the activity after that snapshot shows in the

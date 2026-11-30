@@ -19,6 +19,8 @@ use Nowo\CrmKitBundle\Domain\Service\NoteServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\PinnedNotesInterface;
 use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
 use Nowo\CrmKitBundle\Domain\Value\ActivitySourceKey;
+use Nowo\CrmKitBundle\Domain\Value\MeetingAttendee;
+use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTransactionRunner;
@@ -36,7 +38,8 @@ use function array_replace_recursive;
  * 0.11.0 (REQ-RUNTIME-003): two sessions on their own connections race on the same record. Pins serialise on the
  * record's lock, so the pin limit holds (never two pinned notes); two edits of one activity at the same version give
  * one write and one stale conflict; an activity logged while the contact is being erased waits, gives up with a lock
- * conflict (409), and after the erasure is refused (never an activity of an erased person). Needs a database server.
+ * conflict (409), and after the erasure is refused (never an activity of an erased person); a meeting deleted while
+ * an edit replaces its attendees leaves no attendee row (0.17.0, audit ZEZ-v-L1). Needs a database server.
  */
 final class ActivitiesRaceTest extends CrmTestCase
 {
@@ -199,6 +202,28 @@ final class ActivitiesRaceTest extends CrmTestCase
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id IN (?, ?)', [$holder, $twin]), 'no dangling subject row');
     }
 
+    public function testDeletingAMeetingWhileAnEditReplacesItsAttendeesLeavesNoAttendeeRow(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        $ada     = $this->contact();
+        $bea     = $this->contact('Bea', 'Other');
+        $cara    = $this->contact('Cara', 'Third');
+        $meeting = $this->engagements()->log(SubjectType::Contact, $ada, self::meetingInput($bea));
+        $other   = $this->second();
+        // Audit ZEZ-v-L1: our delete reads the meeting first (its snapshot, MySQL / MariaDB); then the second
+        // connection edits it, replacing the attendee Bea by Cara, and commits before our record lock. Our removal must
+        // delete Cara's row too, which the snapshot does not hold.
+        $this->ctx()->onLoad['Engagement'] = static function () use ($other, $meeting, $cara): void {
+            self::svc($other, EngagementServiceInterface::class)->edit($meeting, self::meetingInput($cara), 1);
+        };
+        $this->engagements()->delete($meeting);
+        self::assertSame([], $this->ctx()->onLoad, 'the edit committed inside our unit');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id = ?', [$meeting]));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_attendee WHERE engagement_id = ?', [$meeting]), 'no attendee row without its meeting');
+    }
+
     public function testDeletingTheNewestKeylessActivityDoesNotBlockAnotherTenantsNewActivity(): void
     {
         if (!$this->twoConnections()) {
@@ -250,6 +275,13 @@ final class ActivitiesRaceTest extends CrmTestCase
     private static function callInput(string $title): EngagementInput
     {
         return new EngagementInput(ActivityKind::Call, new DateTimeImmutable('2026-11-18 09:00', new DateTimeZone('UTC')), $title, null, ActivityDirection::Out);
+    }
+
+    private static function meetingInput(string $attendee): EngagementInput
+    {
+        $at = new DateTimeImmutable('2026-11-18 10:00', new DateTimeZone('UTC'));
+
+        return new EngagementInput(ActivityKind::Meeting, $at, 'Review', endsAt: $at->modify('+1 hour'), timezone: 'UTC', attendees: [MeetingAttendee::contact(new RecordId($attendee))]);
     }
 
     private static function emailInput(): EngagementInput

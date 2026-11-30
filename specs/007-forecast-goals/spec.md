@@ -11,7 +11,8 @@ B-1..B-15 and R-1..R-6, contract updates 30/11 (team labels on *Me* / *My teams*
 (CONTRACT §32). Beacon confirmed that G is built before F.
 Out of scope: forecast submissions (a rep's or manager's submitted number per period), multi-currency conversion,
 custom periods, revenue attribution, MRR-based forecasts (MRR is a column only), quota planning tools, leaderboards,
-the metric `tickets_closed` before block D-1 (reserved, refused).
+the metric `tickets_closed` before block D-1 (reserved, refused), and **G-2, the HubSpot goals import** (Q-G-19 (b),
+split 2026-11-30: the goal target properties cannot be verified yet; branch `feat/g2-hubspot-goals`, ROADMAP "G-2").
 
 ## Summary
 
@@ -29,8 +30,8 @@ period with live progress and pace. Teams come from the host through `CrmTeamDir
 TaskBoard adapter for single-tenant hosts only, because TaskBoard teams have no tenant). The tenant's time zone and
 fiscal start month may come from the host (`CrmTenantCalendarInterface`). Hosts announce removed teams
 (`CrmTeamLifecycleInterface::teamRemoved()`) and deleted tenants (`CrmForecastTenantPurgeInterface::purgeTenant()`)
-through system APIs called after their own commit with a durable retry. The HubSpot import reads goal targets and the
-owners' teams through two optional read scopes. Everything is opt-in (`forecast.enabled`, needs `pipeline.enabled`).
+through system APIs called after their own commit with a durable retry. The HubSpot import reads the owners' teams (with
+the optional read scope `settings.users.teams.read`, every team and member); its goal targets follow in G-2. Everything is opt-in (`forecast.enabled`, needs `pipeline.enabled`).
 
 ## User scenarios
 
@@ -88,10 +89,11 @@ directory no longer returns reads "team no longer exists", is never counted and 
 ReportKit report types `crm_forecast`, `crm_goals` and `crm_activity`, scoped at build and send time for the
 recipient through the explicit-actor port.
 
-### US-G10 - Import goals and teams from HubSpot (P2)
+### US-G10 - Import teams from HubSpot (P2)
 
-The HubSpot start step offers goals and teams when the optional scopes are granted; teams are matched by name, created
-through a host provisioner, or skipped; goal targets become goals; re-runs update by HubSpot id and never duplicate.
+The HubSpot start step offers the teams (with the forecast and `import.hubspot.teams`); teams are matched by name,
+created through a host provisioner, or skipped; re-runs offer the earlier choices and never duplicate. Goal targets
+becoming goals is G-2 (later).
 
 ## Requirements
 
@@ -150,9 +152,10 @@ through a host provisioner, or skipped; goal targets become goals; re-runs updat
 - **FR-G14** ReportKit types (`forecast.report_kit`, ReportKit ^0.3) with `CrmReportSubjectResolverInterface` (default
   refuses every request with a non-default tenant resolver, B-14); without an explicit-actor port every type shows
   "not available: actor access checker not configured" (B-13).
-- **FR-G15** HubSpot goals and teams (`import.hubspot.goals`): stages `teams` → `goals`; optional scopes
-  `crm.objects.goals.read`, `settings.users.teams.read`; team map step; goal outcomes `assignee_unmatched`,
-  `unsupported_period`, `unsupported_goal_type`, `period_closed`; upsert by `crm_external_ref` (`goal_targets`).
+- **FR-G15** HubSpot teams (`import.hubspot.teams`): stage `teams`; the owners' teams, or with the optional scope
+  `settings.users.teams.read` `/settings/v3/users/teams`; team map step; outcomes `team_provision_denied`,
+  `team_membership_not_applied`, `owner_unmatched`; a provisioner failure pauses (`hubspot_team_provision_failed`).
+  The goals stage, its scope `crm.objects.goals.read` and its outcomes are G-2 (out of scope).
 - **FR-G16** GDPR and retention: member kinds `forecast_override`, `forecast_change`, `forecast_period`,
   `forecast_settings`, `stage_forecast`, `goal_assignee`, `goal_author`, `forecast_snapshot` in export (with
   `details`) and anonymisation (individual goals and rep snapshot lines deleted, reasons blanked unless
@@ -166,5 +169,5 @@ through a host provisioner, or skipped; goal targets become goals; re-runs updat
 
 - 100 % line coverage; SQLite, MySQL 8.4, MariaDB 11.4, PostgreSQL 16 suites green.
 - No schema change and no behaviour change with `forecast.enabled: false` (SC-006).
-- No override commits into a closed period; two closes give one snapshot set; a second HubSpot run creates 0 goals and
-  0 teams (SC-007); a second `purgeTenant()` / `teamRemoved()` returns 0.
+- No override commits into a closed period; two closes give one snapshot set; a second HubSpot run creates 0 teams
+  (SC-007); a second `purgeTenant()` / `teamRemoved()` returns 0.

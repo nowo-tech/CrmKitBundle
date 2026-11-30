@@ -64,7 +64,7 @@
   - [Teams: the directory and its rules](#teams-the-directory-and-its-rules)
   - [Team removal and tenant deletion (system APIs)](#team-removal-and-tenant-deletion-system-apis)
   - [Reports (ReportKit)](#reports-reportkit)
-  - [HubSpot goals and teams](#hubspot-goals-and-teams)
+  - [HubSpot teams](#hubspot-teams)
   - [Through the API and MCP](#through-the-api-and-mcp)
 - [Knowledge-base suggestions (port, 0.16.0)](#knowledge-base-suggestions-port-0160)
 - [Product catalogue and line items (0.14.0)](#product-catalogue-and-line-items-0140)
@@ -698,7 +698,7 @@ when run again). **(0.15.0)** With `pipeline.enabled` the kinds include `deal.ow
 `forecast_settings.updated_by`, `stage_forecast.updated_by`, `goal.assignee`, `goal.created_by` / `updated_by` and
 `forecast_snapshot.rep`; the export then adds `details` (tenant ⇒ kind ⇒ row key ⇒ the goal's metric, period, target
 and attained value, the override's deal, categories, reason and time, the rep snapshot line). Anonymisation deletes
-the person's own goals (`goal.assignee`; an imported goal's HubSpot reference becomes a tombstone) and rep snapshot
+the person's own goals (`goal.assignee`) and rep snapshot
 lines, and blanks the reasons the person wrote on overrides and history unless `gdpr.keep_member_reasons: true`; team
 and tenant lines and team goals stay. System actor ids (`system:<key>`) are not persons: both calls refuse
 them, and rows a system actor wrote are never exported or replaced. Records, notes and everyone else's data stay. After the commits it dispatches `ActorAnonymised`
@@ -1709,7 +1709,7 @@ directory that X belongs to.
 | Stage → category mapping, forecast settings | `manage` |
 | Create, edit, delete goals | `goals_manage` |
 | Close, reopen a period | `goals_manage` **and** `forecast_view` |
-| HubSpot goals and teams import | `import`; creating teams through the provisioner also `manage` |
+| HubSpot teams import | `import`; creating teams through the provisioner also `manage` |
 | Report types (built for the subscription's owner) | the explicit-actor port with `View`, `ForecastView`, `ForecastViewTeam`, `AmountsView` |
 
 - **R-1.** The deal forecast read rule above also applies to the API (`deal.forecast.get` answers `category: null,
@@ -1820,7 +1820,7 @@ $rows    = $tenantPurge->purgeTenant($tenant);                // every forecast 
   returns 0). Until it runs, such goals read "team no longer exists" and are never counted.
 - `purgeTenant()` (after the commit that deleted the tenant; also `nowo:crm-kit:forecast:purge-tenant <tenant>`):
   deletes the tenant's override history, overrides, stage mappings, snapshots (with their team labels), goals,
-  periods, settings, HubSpot team map, the `goals` counter and the goals' HubSpot references, in batches of 200 rows
+  periods, settings, HubSpot team map and the `goals` counter, in batches of 200 rows
   per write unit; audited `crm.forecast.tenant_purged` with the count; a second call returns 0. The tenant's other
   CRM tables stay yours to purge.
 - **Durable retry (R-5).** Both may answer a lock conflict (`CONFLICT_001`). Call them **through a durable retry** —
@@ -1867,31 +1867,22 @@ final class OrganisationReportSubjects implements CrmReportSubjectResolverInterf
 }
 ```
 
-### HubSpot goals and teams
+### HubSpot teams
 
-With `import.hubspot.enabled`, `import.hubspot.goals` (default `true`) and `forecast.enabled`, the start step offers
-**teams** and **goals** (stages after the existing ones: teams, then goals). Both scopes are optional
-(`settings.users.teams.read`, `crm.objects.goals.read`); an account without them is not offered the choice.
+With `import.hubspot.enabled`, `import.hubspot.teams` (default `true`) and `forecast.enabled`, the start step offers
+the **teams** (a stage after the existing ones). No extra scope is needed: with the optional
+`settings.users.teams.read` every team and all its members are read from `/settings/v3/users/teams`; without it the
+teams come from the owners' `teams` (only members that are owners).
 
-- **Teams.** HubSpot's teams (from the owners' `teams`, or `/settings/v3/users/teams` with its scope) are matched to
-  your teams by name (case-insensitive), or offered as "create" (with a provisioner and `manage`) or "skip"; the
-  choice is kept in `crm_team_map`. With a provisioner the run creates the team and adds the members whose HubSpot
-  user maps to a known actor (`owner_unmatched` otherwise); without one, memberships are reported only
-  (`team_membership_not_applied`).
-- **Goals.** Each goal target maps its assignee (user → actor through the owners, team → mapped team; else
-  `assignee_unmatched`), its start and end to exactly one month, quarter or fiscal year of the tenant (else
-  `unsupported_period`), its type to a metric (else `unsupported_goal_type`, never guessed) and its amount to the
-  account's company currency; then it is created or updated by HubSpot id (`crm_external_ref`, `goal_targets`). A goal
-  of a closed period is left (`period_closed`); a manual goal with the same key follows the duplicate policy. A second
-  run creates nothing new.
-- **Unverified property names.** `src/Application/HubSpot/HubSpotGoalProperties.php` is the one place naming the
-  goal properties: `hs_goal_name`, `hs_target_amount`, `hs_start_datetime`, `hs_end_datetime` are documented by
-  HubSpot; **`hs_assignee_user_id`, `hs_assignee_team_id`, `hs_kpi_type` and the type values (`revenue`, `deals_won`,
-  `deals_created`, `tickets_closed`) are UNVERIFIED** until checked against a sandbox account. Until then a goal whose
-  type is not recognised is skipped.
-- **Manual edits.** A re-run updates target and name whenever HubSpot's value differs from the goal's: the external
-  ref keeps no hash of the last import, so a manual edit made after an import is overwritten when HubSpot holds
-  another value (ROADMAP).
+- **Mapping.** HubSpot's teams are matched to your teams by name (case-insensitive), or offered as "create" (with a
+  provisioner and `manage`) or "skip"; the choice is kept in `crm_team_map` and offered again on the next run.
+- **Run.** With a provisioner the run creates the team and adds the members whose HubSpot user maps to a known actor
+  (`owner_unmatched` otherwise), as the person who confirmed the import; a refusal is a row
+  (`team_provision_denied`) and the run goes on, any other failure pauses the import
+  (`hubspot_team_provision_failed`). Without a provisioner, memberships are reported only
+  (`team_membership_not_applied`). A second run creates no team.
+- **Goals: G-2.** Importing HubSpot goal targets as goals is not in 0.17.0: it follows in G-2 (a later minor, scope
+  `crm.objects.goals.read`) once HubSpot's goal properties are confirmed on a sandbox account (ROADMAP "G-2").
 
 ### Through the API and MCP
 

@@ -99,13 +99,12 @@ no change with it off.
   `activities.enabled`); `CrmReportSubjectResolverInterface` maps owner and context to tenant and actor (the default
   refuses every request with a non-default tenant resolver, B-14); every build checks the explicit-actor port (without
   one: "not available: actor access checker not configured", B-13).
-- **HubSpot goals and teams** (T061, `import.hubspot.goals`): owners' teams and goal targets through the optional
-  read-only scopes `crm.objects.goals.read` and `settings.users.teams.read` (probed for service keys); a teams mapping
-  step (match by name, create through the optional `CrmTeamProvisionerInterface` (`teams.provisioner`), skip) stored in
-  `crm_team_map`; goals created or updated by HubSpot id; outcomes `assignee_unmatched`, `unsupported_period`,
-  `unsupported_goal_type`, `period_closed`, `team_provision_denied`, `team_membership_not_applied`; a provisioner
-  failure pauses with `hubspot_team_provision_failed`. The goal property names are partly unverified
-  (`HubSpotGoalProperties`).
+- **HubSpot teams** (T061, `import.hubspot.teams`): the owners' teams (`crm.objects.owners.read`, already required)
+  or, with the optional read-only scope `settings.users.teams.read` (probed for service keys), every team with all
+  its members; a teams mapping step (match by name, create through the optional `CrmTeamProvisionerInterface`
+  (`teams.provisioner`), skip) stored in `crm_team_map`; outcomes `team_provision_denied`, `team_membership_not_applied`,
+  `owner_unmatched`; a provisioner failure pauses with `hubspot_team_provision_failed`. The HubSpot **goals** import
+  follows in **G-2** (a later minor, Q-G-19 (b)): its goal target properties cannot be verified yet.
 - **GDPR**: person kinds `forecast_override.overridden_by`, `forecast_change.actor`, `forecast_period.closed_by` /
   `reopened_by`, `forecast_settings.updated_by`, `stage_forecast.updated_by`, `goal.assignee`, `goal.created_by` /
   `updated_by`, `forecast_snapshot.rep`; `exportActor()` adds `details` (what each row holds); new key
@@ -121,11 +120,11 @@ no change with it off.
 - `CrmPermission` gains `ForecastView`, `ForecastViewTeam`, `GoalsManage`; `CrmApiOperation` thirteen cases;
   `CrmApiCapability` `ManageGoals` (exhaustive `match` must add them).
 - `CrmActorPersonalDataInterface::exportActor()` may return `details`; anonymisation deletes the person's individual
-  goals (an imported goal's HubSpot reference becomes a tombstone) and rep snapshot lines and blanks the reasons the
+  goals and rep snapshot lines and blanks the reasons the
   person wrote, unless `gdpr.keep_member_reasons: true`.
 - A purged deal takes its override and override history (`PipelineHousekeeping`).
 - `HubSpotOwner` keeps the owner's user id and teams; `HubSpotImportScope` and `HubSpotSchemaView` gain optional
-  teams / goals arguments; the HubSpot connection's scopes list and probes gain the two optional scopes.
+  teams arguments; the HubSpot connection's scopes list and probes gain the optional `settings.users.teams.read`.
 - The API's identity answer lists `forecast.period.close` / `.reopen` only for a grant that lists them.
 - A deal won or lost through an accepted or rejected quote (0.16.0 public answer) goes through the same outcome hook
   as a stage move, so its forecast override is dropped too.
@@ -157,14 +156,13 @@ no change with it off.
 - **GDPR (contract update 30/11).** Erasing a contact (`CrmPersonalDataInterface::erase()`, and the purge of a trashed
   contact) blanks the forecast override reason and the history reasons of the deals linked to it, in the erasure's
   write unit, current tenant only (categories, dates and actors stay; idempotent): free text about a customer may name
-  them. A deal's own purge deletes its forecast rows. A member's anonymisation marks the HubSpot references of the
-  person's deleted goals as tombstones, so a re-import never brings them back.
+  them. A deal's own purge deletes its forecast rows.
 
 ### Not in this release
 
-- Forecast submissions, currency conversion, custom periods, HubSpot hash-based manual-edit protection (a re-import
-  overwrites a manual goal edit whenever HubSpot's value differs), the confirmed HubSpot goal property names,
-  ReportKit funnel and team filters, `crm_sla` (D-1).
+- Forecast submissions, currency conversion, custom periods, ReportKit funnel and team filters, `crm_sla` (D-1).
+- **G-2, the HubSpot goals import** (Q-G-19 (b)): HubSpot goal targets as goals, with manual-edit protection by hash,
+  once a sandbox with `crm.objects.goals.read` confirms the goal properties (ROADMAP "G-2").
 
 ## [0.16.2] - 2026-11-30
 

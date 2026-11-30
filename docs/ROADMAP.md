@@ -127,7 +127,8 @@ when they are scheduled (numbers move up when another release lands first; the o
 | **F-1** scoring (phase S) | 0.23.0 | Explainable rule scoring, hot / warm / cold bands, breakdown, worker-safe recompute | `scoring.enabled` | — | v1.182 |
 | **F-2** circulars (phase E2) | 0.24.0 | Informative and marketing circulars through MailKit's queue, only from a verified domain | `campaigns.enabled` | MailKit (`sending_domains`, tracking) | v1.183 |
 | **F-3** automation + sequences | 0.25.0 | CRM triggers and actions for AutomationKit, the mailbox e-mail action and the sequence stop signals (reply, booking, unsubscribe); the sequences engine itself is AutomationKit's (Q-AK-1) | `automation.enabled` | **new `nowo-tech/automation-kit-bundle`** 0.1.0 (Q-254-7: repo created, contract first; Workflow evaluated first); WorkflowBundle through an AutomationKit action (as is); UiKit rule builder; OutboundUrlGuard (as is) | v1.184 |
-| **G** forecast, goals, teams | 0.17.0 (built 2026-11-30, before B and F at Beacon's request) | Forecast categories with override history, period close, goals per rep / team and period, the team directory port; HubSpot goals and owners' teams | `forecast.enabled` | ReportKit ^0.3 (as is; CrmKit ships the report types in `Bridge/ReportKit`); TaskBoard teams for single-tenant hosts only (F-1) | after the tag (Beacon T062 – T064) |
+| **G** forecast, goals, teams | 0.17.0 (built 2026-11-30, before B and F at Beacon's request) | Forecast categories with override history, period close, goals per rep / team and period, the team directory port; HubSpot teams | `forecast.enabled` | ReportKit ^0.3 (as is; CrmKit ships the report types in `Bridge/ReportKit`); TaskBoard teams for single-tenant hosts only (F-1) | after the tag (Beacon T062 – T064) |
+| **G-2** HubSpot goals import | later (Q-G-19 (b)) | HubSpot goal targets → goals (branch `feat/g2-hubspot-goals`), with manual-edit hash protection | `import.hubspot.goals` with `forecast.enabled` | — | after a sandbox with the goals scope |
 | **H** knowledge base | — (bridge in 0.20.0) | Published spaces; suggestions in ticket replies | — | **WikiBundle `published_spaces`** (next Wiki minor) | with D-2 or alone |
 | **I** booking links | 0.27.0 | Booking pages, availability (free / busy only), signed cancel / reschedule, meeting + ICS, sequence stop | `booking.enabled` | TaskBoard (event source, as is); **TimeTrack: busy-window reader** (Google / Microsoft) | v1.186 |
 
@@ -507,7 +508,7 @@ created, README only).
   `ForecastOverride` (with history), `ForecastPeriod` (month / quarter), `GoalMetric` (won amount, deals created,
   activities logged, tickets closed), `GoalTarget`, `GoalProgress`. New permissions `forecast_view`, `goals_manage`.
 - **Audit before tag (normal).** A rep sees only their own figures without `forecast_view`; amounts by permission.
-- **HubSpot import.** Goals and owners' teams.
+- **HubSpot import.** Owners' teams in 0.17.0; goals in G-2 (below).
 - **Contract (2026-11-30).** [design/PHASE_G_FORECAST_GOALS.md](design/PHASE_G_FORECAST_GOALS.md): G is built before F
   (Beacon); ports, tables, permissions, concurrency, HubSpot scopes and owner questions Q-G-1..19.
 - **Built in 0.17.0 (G before F, and before B's mail linking).** The team directory port (`CrmTeamDirectoryInterface`,
@@ -515,18 +516,28 @@ created, README only).
   mapping, overrides and their history, the period close with snapshots and reopen, goals for four metrics
   (`tickets_closed` reserved for D-1) with attainment and pace, the lifecycle and tenant-purge system APIs, the
   permissions `forecast_view`, `forecast_view_team`, `goals_manage` (fail closed), the pages, the `/crm/v1`
-  operations and MCP tools, the ReportKit types `crm_forecast`, `crm_goals`, `crm_activity`, the HubSpot goals and
-  teams import (optional scopes) and the GDPR kinds. The ROADMAP's reuse verdict "TaskBoard teams as is" is narrowed to
+  operations and MCP tools, the ReportKit types `crm_forecast`, `crm_goals`, `crm_activity`, the HubSpot teams
+  import (optional scope `settings.users.teams.read`) and the GDPR kinds. The ROADMAP's reuse verdict "TaskBoard teams as is" is narrowed to
   single-tenant hosts (TaskBoard teams have no tenant). Draft PR; pre-tag audit pending.
 - **Later (not in 0.17.0).**
   - Forecast submissions (a rep's or a manager's submitted number per period), currency conversion (CurrencyKit
     rates), custom periods for HubSpot goals that match no month, quarter or fiscal year (Q-G-18).
-  - HubSpot manual-edit protection by hash: the import overwrites a manual edit of a goal's target or name whenever
-    HubSpot's value differs, because `crm_external_ref` keeps no hash of the last imported values.
-  - The HubSpot goal property names to confirm on a sandbox account (`hs_assignee_user_id`, `hs_assignee_team_id`,
-    `hs_kpi_type` and the type values in `HubSpotGoalProperties`); until then unknown goal types are skipped.
   - ReportKit funnel and team filters on `crm_forecast` / `crm_goals` once ReportKit offers free-text parameters.
   - The `crm_sla` report type ships with D-1.
+- **G-2 — HubSpot goals import (later; owner decision Q-G-19 (b), split 2026-11-30).** HubSpot goal targets → goals
+  (`GET /crm/v3/objects/goal_targets`, optional scope `crm.objects.goals.read`, Sales Hub Starter or higher; stage
+  `goals` after `teams`; exact fiscal periods, Q-G-18; upsert by `crm_external_ref` `goal_targets` with erased
+  tombstones; closed periods left; the duplicate policy for manual goals). The code is saved on the branch
+  `feat/g2-hubspot-goals` (`HubSpotGoalProperties`, `HubSpotGoal` / `HubSpotGoalPage`, the goals half of the writer,
+  tests). Before it ships:
+  - a sandbox account **with the goals scope** (Beacon's free tier has none) to confirm `hs_assignee_user_id`,
+    `hs_assignee_team_id`, `hs_kpi_type` and the type values (`revenue`, `deals_won`, `deals_created`,
+    `tickets_closed`); until then the mapping is a guess and is not shipped;
+  - manual-edit protection by hash: the external ref keeps a hash of the last imported values, so a re-run overwrites
+    a manual edit of a goal's target or name only when HubSpot's value changed since the last run (as H1 does for
+    records);
+  - its own configuration key (`import.hubspot.goals`), the scope probe, the GDPR tombstone of a deleted imported
+    goal and the tenant purge of the `goal_targets` refs.
 
 ### Block H — knowledge base (WikiBundle `published_spaces`; CrmKit bridge in 0.20.0)
 
@@ -575,7 +586,7 @@ Checked on 2026-11-23 against HubSpot's public scope page
 | C | products, line items, quotes | `e-commerce`, `crm.objects.line_items.read`, `crm.objects.quotes.read` | `e-commerce` is **deprecated** ("should not be used for new apps") and is not read-only. `crm.objects.line_items.read`, `crm.schemas.line_items.read`, `crm.objects.quotes.read`, `crm.schemas.quotes.read`, `tax_rates.read` verified. `crm.objects.products.read` exists in the `2026-09` API but is not on the scope page (**unverified** for v3) | `crm.objects.products.read`, `crm.objects.line_items.read`, `crm.objects.quotes.read` (+ the `crm.schemas.*.read` for the mapping step, `tax_rates.read` if tax rates are mapped); never `e-commerce` |
 | D | tickets, ticket pipelines | `tickets` | `tickets` is **legacy** ("migrate to the granular scopes") and is not read-only. `crm.objects.tickets.read` verified. Scope for `GET /crm/v3/pipelines/tickets`: **unverified** (v1 docs name `tickets`) | `crm.objects.tickets.read`; confirm the pipelines endpoint accepts it in the D-1 build task |
 | E | lists, form definitions | `crm.lists.read`, `forms` | `crm.lists.read` verified ("view contact lists"). `forms` verified for `GET /marketing/v3/forms`, but it covers the forms APIs as a whole (no read-only variant), so the H1 rule refuses it. Whether active-list filter definitions are readable with `crm.lists.read`: **unverified** | `crm.lists.read`; no `forms` (Q-254-3, decided: form definitions not imported in v1) |
-| G | goals, owners' teams | `crm.objects.goals.read`, `crm.objects.owners.read` | Both verified (`crm.objects.goals.read`: Sales Hub Starter or higher). `settings.users.teams.read` exists for teams; whether the owners endpoint returns teams with `crm.objects.owners.read` alone: **unverified** | Both, plus `settings.users.teams.read` only if the owners response lacks teams |
+| G | goals, owners' teams | `crm.objects.goals.read`, `crm.objects.owners.read` | Both verified (`crm.objects.goals.read`: Sales Hub Starter or higher). `settings.users.teams.read` exists for teams; the Owners v3 response documents `userId` and `teams: [{id, name, primary}]`. The goal targets' assignee and type properties are **unverified** (no sandbox with the goals scope) | 0.17.0: `crm.objects.owners.read` (required) plus `settings.users.teams.read` (optional) for teams; `crm.objects.goals.read` with G-2 |
 
 Also found: HubSpot's reference now documents date-versioned paths (`/crm/objects/2026-09/…`, `/crm/owners/2026-03`)
 and files the `v3` paths under "legacy". H1–H3 use `v3` as designed; a move is a separate slice when HubSpot announces

@@ -87,7 +87,7 @@ nowo_crm_kit:
             rate_limit: { max_attempts: 5, max_retry_after: 60 }
             connect_rate_limit: { limit: 5, interval: 600 }   # credential checks per tenant per window (seconds)
             browse_rate_limit: { limit: 60, interval: 600 }   # 0.10.1: HubSpot reads of the start / mapping pages per tenant
-            goals: true            # 0.17.0: offer goals and teams on the start step (needs forecast.enabled)
+            teams: true            # 0.17.0: offer the teams on the start step (needs forecast.enabled)
         messenger:                 # 0.10.0, any format
             enabled: false         # true: confirm / "Continue" dispatch RunCrmImport (symfony/messenger)
             units: 20              # 1..1000 chunks or pages per message
@@ -869,7 +869,7 @@ nowo_crm_kit:
 | `forecast.report_kit` | `true` | Register the ReportKit types `crm_forecast`, `crm_goals` and `crm_activity` (with `activities.enabled`) when ReportKit ^0.3 is installed |
 | `security.forecast_view_roles`, `security.forecast_view_team_roles`, `security.goals_manage_roles`, `security.forecast_fallback` | see [Security](#security-req-ui-002) | The three forecast permissions, fail closed (B-1) |
 | `gdpr.keep_member_reasons` | `false` | `true` keeps the override reasons a member wrote when the member is anonymised (default: blanked with the anonymisation, B-12) |
-| `import.hubspot.goals` | `true` | Offer goals and teams on the HubSpot start step (with `forecast.enabled`; the scopes `crm.objects.goals.read` and `settings.users.teams.read` are optional and probed) |
+| `import.hubspot.teams` | `true` | Offer the teams on the HubSpot start step (needs `forecast.enabled`; the scope `settings.users.teams.read` is optional and probed, else the owners' teams are read). The HubSpot goals import is G-2 (later) |
 | `api.http.default_grant.operations` | `[]` | Operations outside the default token capabilities that the firewall user gets only when listed: `forecast.period.close`, `forecast.period.reopen` (they also need `level: manage`; any other value fails the build) |
 
 The per-tenant forecast settings (`crm_forecast_settings`, the settings page, `manage`) are not container

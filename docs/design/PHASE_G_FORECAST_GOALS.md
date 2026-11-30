@@ -13,7 +13,9 @@ folded in**: a deal's forecast category, history and reasons follow the line rul
 drill-down (R-2), the small-team residual risk is documented and the minimum size also covers snapshots (R-3), a null
 tenant key is a denial (R-4), `teamRemoved()` needs a durable host retry and a tenant purge entry point is defined
 (R-5), grant and `teams.list` notes (R-6). **Contract updates 30/11 (owner and Beacon):** team labels on the *Me* /
-*My teams* pages through `teamsByRefs()` (§13.1), snapshot `label` and `member_count` columns (§7). This page becomes CONTRACT §32 (summary) when the slice is built, as for
+*My teams* pages through `teamsByRefs()` (§13.1), snapshot `label` and `member_count` columns (§7). **Split 2026-11-30
+(Q-G-19 (b)):** 0.17.0 (G-1) imports the HubSpot **teams** only; the HubSpot goal targets import moves to **G-2**
+(later), because the goal properties cannot be verified on a sandbox yet (§12). This page becomes CONTRACT §32 (summary) when the slice is built, as for
 §29 – §31.
 
 ## Table of contents
@@ -29,7 +31,7 @@ tenant key is a denial (R-4), `teamRemoved()` needs a durable host retry and a t
 - [9. Forecast categories and override history](#9-forecast-categories-and-override-history)
 - [10. Goals and attainment](#10-goals-and-attainment)
 - [11. Team directory](#11-team-directory)
-- [12. HubSpot import: goals and teams](#12-hubspot-import-goals-and-teams)
+- [12. HubSpot import: teams (G-1); goals later (G-2)](#12-hubspot-import-teams-g-1-goals-later-g-2)
 - [13. UI, API and report surfaces](#13-ui-api-and-report-surfaces)
 - [14. Concurrency and worker mode](#14-concurrency-and-worker-mode)
 - [15. GDPR: export, erasure, retention](#15-gdpr-export-erasure-retention)
@@ -55,8 +57,9 @@ Phase G turns the phase B funnels into a sales forecast and adds goals:
   that fall in a closed period are refused.
 - **Goals** per rep or team and period for four metrics: won amount, deals created, activities logged and (once D-1
   exists) tickets closed. Progress and pace are computed live; a closed period freezes the attained value.
-- **HubSpot import**: goal targets → goals, owners' teams → host teams (mapped, or created through an optional host
-  provisioner), with re-runs that update by HubSpot id and never duplicate.
+- **HubSpot import (teams only in 0.17.0, G-1)**: owners' teams → host teams (mapped, or created through an optional
+  host provisioner), with re-runs that reuse the earlier choices and never duplicate. The goal targets import
+  (goal targets → goals) is **G-2, later** (Q-G-19 (b)): its properties cannot be verified yet (§12).
 - **Surfaces**: a Forecast page and a Goals page, a forecast field with an override dialog and a history dialog on the
   deal page, a stage mapping on the funnel admin page, `/crm/v1` operations, and three ReportKit report types
   (forecast, goals, activity; SLA ships with D-1).
@@ -131,7 +134,7 @@ nowo_crm_kit:
         keep_member_reasons: false # B-12: keep override reasons a member wrote when that member is anonymised
     import:
         hubspot:
-            goals: true            # offer goals and teams on the HubSpot start step (needs forecast.enabled)
+            teams: true            # offer the teams on the HubSpot start step (needs forecast.enabled; G-2 adds the goals)
 ```
 
 Per-tenant settings (not container configuration; table `crm_forecast_settings`, settings page, `manage`):
@@ -315,8 +318,8 @@ durable-retry rule as `teamRemoved()`); the command `nowo:crm-kit:forecast:purge
 operators. It deletes, by tenant, in batches of 200 rows per write unit (re-selected by primary key, so a replay is
 safe and a second call returns 0): `crm_forecast_change`, `crm_deal_forecast`, `crm_stage_forecast`,
 `crm_forecast_snapshot` (with the team names in `label`), `crm_goal`, `crm_forecast_period`, `crm_forecast_settings`,
-`crm_team_map` (when mapped, with the HubSpot team names), the
-`goals` counter row and the `goal_targets` external refs. A system API: no actor or permission check, never exposed to
+`crm_team_map` (when mapped, with the HubSpot team names) and the
+`goals` counter row (G-2 adds the `goal_targets` external refs). A system API: no actor or permission check, never exposed to
 users, HTTP or agents; audited `crm.forecast.tenant_purged` with counts only. It refuses to start inside an open
 transaction (as every kit write). Purging the tenant's other CRM tables stays the host's (unchanged by phase G).
 
@@ -405,8 +408,8 @@ directory always returns the **current** name, and every page shows it; the froz
 for a team the directory no longer returns). The tenant purge (§4.6) deletes the snapshot rows and so their labels.
 Rows without amounts (no currency) are stored under currency `''`.
 
-HubSpot goal ids use the existing `crm_external_ref` (`object_type = 'goal_targets'`, `target_type = 'goal'`,
-`target_id` = goal id); no change to that table. `funnel_key` / `currency_key` hold `''` for "any funnel" / "not a
+G-2 (the HubSpot goals import, later) will keep HubSpot goal ids in the existing `crm_external_ref`
+(`object_type = 'goal_targets'`, `target_type = 'goal'`); 0.17.0 writes none. `funnel_key` / `currency_key` hold `''` for "any funnel" / "not a
 money metric" so the unique key works on every engine (NULLs are distinct in unique keys).
 
 ### 7.1 MySQL 8.4
@@ -639,7 +642,7 @@ deal, goal or period ⇒ 404). "Manager of X" means `TeamRole::Manager` in a tea
 | Read goals and progress | as the forecast lines (own; managed teams; all with `forecast_view`) | `view` / `forecast_view_team` + manager role / `forecast_view` |
 | Close / reopen a period | sales managers | `goals_manage` **and** `forecast_view` (Q-G-9, B-15) |
 | Forecast settings (fiscal start, reason required, retention) | CRM managers | `manage` |
-| HubSpot goals and teams import | importers | `import` (as H1); team creation through the provisioner also `manage` |
+| HubSpot teams import (G-2 adds goals) | importers | `import` (as H1); team creation through the provisioner also `manage` |
 | Scheduled reports (ReportKit) | the subscription's owner, re-checked at build | `isGrantedTo(owner, View \| ForecastView \| ForecastViewTeam, tenant)` + directory (§13.4) |
 
 **`goals_manage` alone (B-15)** lets a person create, edit and delete goals (targets and assignees), but not see other
@@ -801,72 +804,70 @@ calendars per team) with the same port and no change.
 Beacon (T062) maps its organization teams. Beacon has no organization team object today (TaskBoard teams are global,
 TimeTrack's teams are projects), so Beacon decides what backs the port (Q-G-2).
 
-## 12. HubSpot import: goals and teams
+## 12. HubSpot import: teams (G-1); goals later (G-2)
 
-### 12.1 Endpoints (legacy v3, as H1 – H2; re-checked against HubSpot's reference in the build task)
+**Teams only in 0.17.0 (G-1); the goal targets import moves to G-2 (later)** — owner decision Q-G-19 (b), split
+2026-11-30. The goal targets' assignee and type properties (`hs_assignee_user_id`, `hs_assignee_team_id`,
+`hs_kpi_type` and its values) are not documented by HubSpot and cannot be verified: Beacon's free-tier sandbox has no
+goals scope. The G-2 code is kept on the branch `feat/g2-hubspot-goals` (ROADMAP "G-2"). Everything below describes
+0.17.0; nothing of it reads goal targets or needs `crm.objects.goals.read`.
+
+### 12.1 Endpoints (legacy v3, as H1 – H2)
 
 | Purpose | Call | Scope |
 | --- | --- | --- |
-| Owners with their teams | `GET /crm/v3/owners?limit=100&after=…` (already read by H1; the response's `teams: [{id, name, primary}]` is mapped instead of dropped) | `crm.objects.owners.read` |
-| Teams (fallback when owners carry no teams, and team names) | `GET /settings/v3/users/teams` | `settings.users.teams.read` |
-| Goal targets | `GET /crm/v3/objects/goal_targets?limit=100&after=…&properties=hs_goal_name,hs_target_amount,hs_start_datetime,hs_end_datetime,hs_assignee_user_id,hs_assignee_team_id,hs_kpi_type,…&archived=false` | `crm.objects.goals.read` (Sales Hub Starter or higher) |
-| Probe (service keys) | `GET /crm/v3/objects/goal_targets?limit=1&archived=false`; `GET /settings/v3/users/teams` | as above |
+| Owners with their teams | `GET /crm/v3/owners?limit=100&after=…` (already read by H1; the documented `userId` and `teams: [{id, name, primary}]` are mapped instead of dropped) | `crm.objects.owners.read` (already required by H1) |
+| Teams with every member (names, `userIds`, `secondaryUserIds`) | `GET /settings/v3/users/teams` | `settings.users.teams.read` (optional) |
+| Probe (service keys) | `GET /settings/v3/users/teams` | as above |
 
-The exact goal property names (assignee user / team, the KPI or template property telling the goal type, the currency)
-are **unverified** today: HubSpot documents `hs_goal_name`, `hs_target_amount`, `hs_start_datetime`,
-`hs_end_datetime` and `hs_created_by_user_id` on its Goals page; the build task reads one goal's full property list
-from a sandbox account and fixes the mapping in this section before coding. Unknown goal types are skipped, never
-guessed. Goal assignees are HubSpot **user** ids; owners carry `userId`, so the H1 owner map (owner → actor by e-mail)
-gives user → actor.
+With `settings.users.teams.read` the teams come from the Settings Users API; without it, from the owners' `teams`
+(each owner's HubSpot user is a member of each of its teams). Team members are HubSpot **user** ids; owners carry
+`userId`, so the H1 owner map (owner → actor by e-mail) gives user → actor.
 
 ### 12.2 Scopes
 
 H1 required scopes stay as they are. The Beacon manual's HubSpot app (H3 registration) lists exactly 8
 `requiredScopes` (`crm.objects.companies.read`, `crm.schemas.companies.read`, `crm.objects.contacts.read`,
 `crm.schemas.contacts.read`, `crm.objects.deals.read`, `crm.schemas.deals.read`, `crm.objects.owners.read`,
-`crm.lists.read`). Phase G needs **two more, both read-only, both in `optionalScopes`** (an account without them still
-installs; the start step simply does not offer goals or teams):
+`crm.lists.read`). Phase G 0.17.0 needs **one more, read-only, in `optionalScopes`** (an account without it still
+installs and still gets the teams, from the owners):
 
 | Scope | Why | Required when |
 | --- | --- | --- |
-| `crm.objects.goals.read` | Goal targets | goals are chosen |
-| `settings.users.teams.read` | Team names and members when the owners response carries no `teams` | teams are chosen and the owners response lacks them (probed) |
+| `settings.users.teams.read` | Team names and every member (also secondary members) | never: without it the owners' `teams` are read (probed) |
 
-Together with C-1's pending `crm.objects.products.read` and `crm.objects.line_items.read`, the app's
-`optionalScopes` becomes four entries. Both new scopes end in `.read`, so the Q-H2 rule (refuse any write scope) is
-unchanged. The connection's `scopes` list (≤ 40) and the probe table `HttpHubSpotReader::PROBES` gain the two entries.
+`crm.objects.goals.read` comes with **G-2** (goal targets; Sales Hub Starter or higher). Together with C-1's
+`crm.objects.products.read` and `crm.objects.line_items.read`, the app's `optionalScopes` becomes three entries. The
+new scope ends in `.read`, so the Q-H2 rule (refuse any write scope) is unchanged. The connection's `scopes` list
+(≤ 40) and the probe table `HttpHubSpotReader::PROBES` gain the entry.
 
 ### 12.3 Stages, mapping and outcomes
 
-Stages after the existing ones: `… → teams → goals → done` (teams first, so team goals resolve).
+One stage after the existing ones: `… → teams → done` (G-2 will add `goals` after `teams`, so team goals resolve).
+Configuration: `import.hubspot.teams` (default `true`) with `forecast.enabled`.
 
 - **Teams step (mapping, on confirmation).** The start step lists HubSpot's teams (name, member count). Each team is
   matched to a host team by `TeamName::key()` (exact after lower-casing), else offered as "create in Beacon" (only
-  with a provisioner and `manage`) or "skip". The choice is stored in `crm_team_map` (`team_id` null = skipped).
+  with a provisioner and `manage`) or "skip"; a re-run offers the earlier choice of the account. The choice is stored
+  in `crm_team_map` (`team_id` null = skipped).
 - **Teams stage (run).** With a provisioner: `ensureTeam()` for "create" rows (external key
   `hubspot:<account>:<team id>`), then `addMembers()` with the members whose HubSpot user maps to an actor that
   `CrmActorDirectoryInterface` knows in the tenant (never removes; others are counted `owner_unmatched`), both with
   `confirmedBy` = the person who confirmed the import (B-4). A `TeamProvisionDenied` gives the row outcome
   `team_provision_denied` and the run continues. Without a provisioner: memberships are reported only (row outcome
   `team_membership_not_applied`).
-- **Goals stage.** Per goal target: assignee user → actor or team → mapped team (else outcome `assignee_unmatched`);
-  start / end → a month, quarter or year of the tenant's fiscal calendar in its zone, exactly (else
-  `unsupported_period`, Q-G-18); type → `GoalMetric` (else `unsupported_goal_type`); amount → `MinorMoney` in the
-  account's company currency (H1 reads it from `/account-info/v3/details`); then upsert by `crm_external_ref`
-  (`goal_targets`, HubSpot id). A goal of a closed period is not changed (`period_closed`). Re-runs update target and
-  name only; a manual edit after the import is overwritten only when the HubSpot value changed since the last run
-  (the ref keeps the last imported hash, as H1 does for records).
-- **Duplicates.** A manual goal with the same unique key as an imported one: the import links the ref to it and
-  updates it (duplicate policy `update`) or leaves it (`skip`), as H1's policy.
+- **Goals stage: G-2.** Goal targets → goals (assignee, exact fiscal period Q-G-18, type → `GoalMetric`, amount in the
+  company currency, upsert by `crm_external_ref` `goal_targets`, closed periods left, manual edits protected by the
+  last imported hash) is specified again with G-2 once a sandbox with the goals scope confirms the properties.
 
 ### 12.4 Idempotency and atomicity
 
-As design/HUBSPOT_IMPORT.md §10.2: HTTP outside any transaction; one unit per page (import row `FOR UPDATE`, cursor
-check, goals locked in id order, external refs, counters, cursor). Provisioner calls happen **between** units, outside
-any kit transaction (REQ-RUNTIME-003 rule 9), are idempotent by external key, and the team map row is written in the
-next unit; a crash between the two re-runs the idempotent call. A provisioner refusal (`TeamProvisionDenied`) is a
-row outcome, not a pause; any other provisioner exception (infrastructure) pauses the import with
-`hubspot_team_provision_failed` (no retry loop). SC-007: a second run creates 0 goals and 0 teams.
+As design/HUBSPOT_IMPORT.md §10.2: HTTP outside any transaction; one unit per page of teams (import row `FOR UPDATE`,
+cursor check, team map rows, import rows, cursor). Provisioner calls happen **between** units, outside any kit
+transaction (REQ-RUNTIME-003 rule 9), are idempotent by external key, and the team map row is written in the next
+unit; a crash between the two re-runs the idempotent call. A provisioner refusal (`TeamProvisionDenied`) is a row
+outcome, not a pause; any other provisioner exception (infrastructure) pauses the import with
+`hubspot_team_provision_failed` (no retry loop). SC-007: a second run creates 0 teams.
 
 ## 13. UI, API and report surfaces
 
@@ -973,7 +974,7 @@ lock conflict, domain conflicts with their own body codes. Locks in a fixed orde
 | Goal create | 1 unit | goal counter row (`crm_counter`, resource `goals`: `UPDATE … WHERE value < limit`, CONTRACT §15.1); period row `FOR SHARE` (closed ⇒ refusal); insert; unique key catch ⇒ re-read in a fresh read ⇒ form error "a goal for … exists" | limit ⇒ 409 `crm_limit_reached`; twice refused ⇒ 409 `crm_write_conflict` |
 | Goal update / delete | 1 unit | goal `FOR UPDATE`, version compared, period `FOR SHARE`; unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ 409 `crm_goal_period_closed` |
 | Settings | 1 unit | upsert with PK catch, then version | stale ⇒ 409 `crm_settings_stale` |
-| HubSpot teams / goals pages | 1 unit per page (§12.4) | import row `FOR UPDATE`, cursor check; goals by id order after their refs; team map upsert | as H1 |
+| HubSpot teams pages (goals: G-2) | 1 unit per page (§12.4) | import row `FOR UPDATE`, cursor check; team map upsert | as H1 |
 | `teamRemoved()` (host, after its commit) | 1 unit | the team's open-period goals `FOR UPDATE` in id order, deleted (counter −1 each); `crm_team_map` rows of the team updated by PK; closed periods untouched; a second call finds nothing (idempotent) | lock ⇒ CONFLICT_001 (the host retries) |
 | Auto-close command | 1 unit per period | single-run claim like the retention purge (`SKIP LOCKED`); each period as *Period close* | another run ⇒ exits at once |
 | Retention (snapshots, history) | 1 unit per batch of 200 | rows re-selected `FOR UPDATE` by PK after an unlocked page read | batch replays |
@@ -1052,7 +1053,7 @@ reasons (B-12), the fiscal start month may come from the host (B-8 / B-9).
 | Q-G-16 | Which activities count for `activities_logged`? | (a) calls, meetings not cancelled, e-mails logged by hand (no `source_key`); (b) also mailbox-linked and imported e-mails | Decided: **(a)**: synced mail would inflate the figure; imported HubSpot activities have a source key too |
 | Q-G-17 | Member anonymisation | (a) individual goals and rep snapshot lines deleted, actor ids `anonymised` elsewhere, team figures kept; (b) everything kept as `anonymised` | Decided: **(a)** |
 | Q-G-18 | HubSpot goals that do not match a month, quarter or fiscal year exactly | (a) skipped and reported; (b) custom periods | Decided: **(a)**; custom periods are a later minor if asked |
-| Q-G-19 | Release shape (target tag ~2026-12-08) | (a) one minor (forecast, goals, teams, HubSpot, report types); (b) G-1 forecast + goals + teams, G-2 HubSpot + report types | Decided: **(a)** if the HubSpot goal properties are confirmed on a sandbox by 2026-12-04; else **(b)** so the core ships on time |
+| Q-G-19 | Release shape (target tag ~2026-12-08) | (a) one minor (forecast, goals, teams, HubSpot, report types); (b) G-1 forecast + goals + teams, G-2 HubSpot + report types | Decided: **(b)** — split 1/12: G-1 = 0.17.0 (forecast, goals, teams, reports, HubSpot teams); G-2 (HubSpot goals import) later: the goal_targets properties cannot be verified (Beacon's free tier has no goals scope) |
 
 ## 17. Test plan
 
@@ -1102,14 +1103,16 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
 - **Concurrency** (two connections, MySQL / MariaDB / PostgreSQL): override racing a period close (the override either
   commits before and is in the snapshot, or waits and is refused); two overrides of one deal (one stale); override
   racing the deal's move to won (no override row left); two goal creates with one key (one form error, no duplicate);
-  goal creates at the limit; two closes (one snapshot set); HubSpot page replay after a lock (0 duplicates); an HTTP
+  goal creates at the limit; two closes (one snapshot set); HubSpot teams page replay after a lock (0 duplicates); an HTTP
   write waiting on a lock answering 409 `CONFLICT_001` + `Retry-After` + `X-Conflict-Code`, connection usable after.
-- **HubSpot.** FakeHubSpot extended with owners' `teams`, `/settings/v3/users/teams`, `goal_targets` (month, quarter,
-  year, custom period, unknown type, team assignee, unknown user); scope probes and the read-only rule; mapping step
-  (match by name, create through a fake provisioner, skip); the provisioner receives `confirmedBy` and only actors
-  the directory knows in the tenant; `TeamProvisionDenied` ⇒ row outcome `team_provision_denied` and the run goes on;
-  another provisioner failure pauses with `hubspot_team_provision_failed`; second run creates 0
-  (SC-007); erased tombstones never return; no token or property value in logs (leak test).
+- **HubSpot (teams, G-1).** FakeHubSpot extended with owners' `userId` and `teams` and `/settings/v3/users/teams`; the
+  scope probe and the read-only rule; the start step offers teams only with the forecast and `import.hubspot.teams`;
+  mapping step (match by name, create through a fake provisioner, skip; the earlier choices on a re-run); the
+  provisioner receives `confirmedBy` and only actors the directory knows in the tenant; `TeamProvisionDenied` ⇒ row
+  outcome `team_provision_denied` and the run goes on; another provisioner failure pauses with
+  `hubspot_team_provision_failed`; the owners' teams without the teams scope; second run creates 0 teams (SC-007); no
+  token or HubSpot value in logs (leak test); a teams page replayed after a lock (0 duplicates). The goal targets
+  cases (periods, types, assignees, tombstones) come with G-2.
 - **Reports.** Each type built for a recipient with and without each permission; a recipient who lost access gets the
   "not available" report; boundaries in the tenant zone whatever the owner's zone; without an explicit-actor port
   every type shows "not available: actor access checker not configured"; with a non-default tenant resolver the
@@ -1129,15 +1132,17 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
 
 ## 18. Version, size and schedule
 
-- **Version:** the next free minor when the PR is opened: **0.17.0** if it is built before block B's mail-linking
-  slice, else **0.18.0** (ROADMAP numbering rule: numbers move up, the order does not). ROADMAP's "0.26.0" for G was
-  the 2026-11-23 plan before G moved ahead of F.
+- **Version:** **0.17.0** (G-1: forecast, goals, teams, report types, HubSpot teams), the next free minor when the PR
+  was opened (ROADMAP numbering rule: numbers move up, the order does not). ROADMAP's "0.26.0" for G was the
+  2026-11-23 plan before G moved ahead of F. **G-2** (the HubSpot goals import, Q-G-19 (b)) ships in a later minor
+  once a sandbox with `crm.objects.goals.read` confirms the goal properties.
 - **Size: M+** (spec 254 says M; the period close and the HubSpot teams make it the size of C-2 quotes): about 8
   tables, ~30 VOs / enums / read models, 5 services, 1 hook into phase B, 10 routes, 14 API operations, 3 ReportKit
-  types, 2 HubSpot stages, 7 locales; **~11 000 – 13 000 lines, ~150 – 170 files** including tests (C-2 was +12 245
+  types, 1 HubSpot stage (G-2 adds the second), 7 locales; **~11 000 – 13 000 lines, ~150 – 170 files** including tests (C-2 was +12 245
   lines, 164 files; C-1 +9 638, 136 files).
-- **Schedule:** contract agreed ~2026-12-03; build 2026-12-03 → 2026-12-06 (one builder; the HubSpot sandbox check of
-  §12.1 first, Q-G-19); REQ-SEC-004 audit 2026-12-07; tag ~2026-12-08; Beacon T062 – T064 after the tag.
+- **Schedule:** contract agreed ~2026-12-03; build 2026-12-03 → 2026-12-06 (one builder; Q-G-19 decided (b) on
+  2026-11-30: no sandbox check needed for G-1); REQ-SEC-004 audit 2026-12-07; tag ~2026-12-08; Beacon T062 – T064 after
+  the tag; G-2 later.
 
 ## 19. Beacon side (T062 – T064, for reference)
 
@@ -1155,6 +1160,6 @@ over the organization's time zone (and fiscal start when Beacon has one); `crm.f
 `crm.forecast.view_team` / `crm.goals.manage` in its area checker (`CrmKitForecastAccessCheckerInterface`, no
 `forecast_fallback`) and in `security.actor_access_checker` for scheduled reports, with a *Sales manager* grant that
 holds goals manage, forecast view and amounts view together; the ReportKit types in Customers → Reports (spec 252) with a
-`CrmReportSubjectResolverInterface` for its owner and organization refs; the two HubSpot scopes in the app's
-`optionalScopes` (`hs project upload`); the migration from the kit's mapping; menus, breadcrumbs, the manual (Forecast,
+`CrmReportSubjectResolverInterface` for its owner and organization refs; the HubSpot scope `settings.users.teams.read` in the app's
+`optionalScopes` (`hs project upload`; `crm.objects.goals.read` with G-2); the migration from the kit's mapping; menus, breadcrumbs, the manual (Forecast,
 Goals) and e2e per profile (T063).

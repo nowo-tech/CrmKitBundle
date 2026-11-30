@@ -15,11 +15,11 @@
   conformance contract regenerated
 - [x] T060.7 ReportKit types `crm_forecast`, `crm_goals`, `crm_activity` and the subject resolver; TaskBoard team
   directory for single-tenant hosts
-- [x] T061 HubSpot goals and owners' teams (optional scopes, team map, provisioner)
+- [x] T061 HubSpot owners' teams (optional scope, team map, provisioner); goals import split to G-2 (Q-G-19 (b))
 - [x] GDPR kinds, export details, reason blanking, retention; commands `forecast:close-due`, `forecast:purge-tenant`
 - [x] Tests: unit, functional per profile, budgets, concurrency, worker, four database engines (CI green, 100 % lines)
 - [x] Docs: CHANGELOG, UPGRADING, CONFIGURATION, USAGE, SECURITY, CONCURRENCY, CONTRACT §32, ROADMAP, code inventory
-- [ ] HubSpot goal property names confirmed on a sandbox (`HubSpotGoalProperties`, unverified)
 - [ ] Pre-tag REQ-SEC-004 audit
-- [ ] Follow-up: forecast submissions, currency conversion, custom periods, hash-based manual-edit protection of
-  imported goals, ReportKit funnel / team filters
+- [ ] Follow-up: forecast submissions, currency conversion, custom periods, ReportKit funnel / team filters
+- [ ] G-2 (out of scope of 0.17.0): HubSpot goals import from `feat/g2-hubspot-goals` once a sandbox with the goals
+  scope confirms the goal properties; hash-based manual-edit protection of imported goals

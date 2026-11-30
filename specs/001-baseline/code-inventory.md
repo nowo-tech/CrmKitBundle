@@ -2,9 +2,9 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/crm-kit-bundle`  
-**Last audited**: 2026-11-30 (0.17.0: 894/894 files, the 137 phase G files and the 0.16.2 `RemovalSubjectRows` mapped, the 63 changed files tagged with their FR-G ids and 10 earlier 0.15.0-0.16.1 files that were missing added; 0.16.0: 755/755 files, the 81 quote files mapped; 0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
+**Last audited**: 2026-11-30 (0.17.0: 891/891 files after the Q-G-19 split moved `HubSpotGoalProperties`, `HubSpotGoal` and `HubSpotGoalPage` to G-2 and renamed `HubSpotForecastWriter` to `HubSpotTeamsWriter`, the 134 phase G files and the 0.16.2 `RemovalSubjectRows` mapped, the 63 changed files tagged with their FR-G ids and 10 earlier 0.15.0-0.16.1 files that were missing added; 0.16.0: 755/755 files, the 81 quote files mapped; 0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
 
-Scope: every file under `src/`. Audit command: `find src -type f | wc -l` (= `git ls-files src | wc -l`) → **894** (0.17.0, 137 new phase G files and 1 of 0.16.2; **755** with 0.16.0, 81 new quote files; **665** with 0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (767 PHP files, 48 Doctrine XML
+Scope: every file under `src/`. Audit command: `find src -type f | wc -l` (= `git ls-files src | wc -l`) → **891** (0.17.0, 134 new phase G files after the G-2 split and 1 of 0.16.2; **755** with 0.16.0, 81 new quote files; **665** with 0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (766 PHP files, 48 Doctrine XML
 mappings, 60 Twig views, 7 translation files, assets and CSS). Sections headed `0.3.0-0.6.0` were added by the
 2026-11-22 refresh, sections headed `0.7.0-0.10.x` by the 2026-11-24 refresh.
 
@@ -992,7 +992,7 @@ Requirement ids of [`specs/006-quotes/spec.md`](../006-quotes/spec.md#requiremen
 | `src/Domain/Service/CrmQuoteTotalsBySeriesInterface.php` | FR-Q16 |
 | `src/Domain/Service/QuoteTotalsQuery.php` | FR-Q16 |
 
-### 0.17.0: forecast categories, goals and teams (phase G, [spec 007](../007-forecast-goals/spec.md)) (136)
+### 0.17.0: forecast categories, goals and teams (phase G, [spec 007](../007-forecast-goals/spec.md)) (133)
 
 Requirement ids of [`specs/007-forecast-goals/spec.md`](../007-forecast-goals/spec.md#requirements).
 
@@ -1021,8 +1021,7 @@ Requirement ids of [`specs/007-forecast-goals/spec.md`](../007-forecast-goals/sp
 | `src/Application/Forecast/Port/ForecastStoreInterface.php` | FR-G7 |
 | `src/Application/Forecast/TeamLifecycle.php` | FR-G5 |
 | `src/Application/Forecast/TeamReader.php` | FR-G2 |
-| `src/Application/HubSpot/HubSpotForecastWriter.php` | FR-G15 |
-| `src/Application/HubSpot/HubSpotGoalProperties.php` | FR-G15 |
+| `src/Application/HubSpot/HubSpotTeamsWriter.php` | FR-G15 |
 | `src/Application/HubSpot/HubSpotTeams.php` | FR-G15 |
 | `src/Application/Pipeline/Port/DealOutcomeHookInterface.php` | FR-G8 |
 | `src/Bridge/ReportKit/CrmActivityReportType.php` | FR-G14 |
@@ -1077,8 +1076,6 @@ Requirement ids of [`specs/007-forecast-goals/spec.md`](../007-forecast-goals/sp
 | `src/Domain/Read/Forecast/GoalView.php` | FR-G10 |
 | `src/Domain/Read/Forecast/PeriodCloseView.php` | FR-G9 |
 | `src/Domain/Read/Forecast/TeamView.php` | FR-G2 |
-| `src/Domain/Read/HubSpot/HubSpotGoal.php` | FR-G15 |
-| `src/Domain/Read/HubSpot/HubSpotGoalPage.php` | FR-G15 |
 | `src/Domain/Read/HubSpot/HubSpotTeam.php` | FR-G15 |
 | `src/Domain/Service/CrmTeamReaderInterface.php` | FR-G2 |
 | `src/Domain/Service/ForecastDealQuery.php` | FR-G7 |

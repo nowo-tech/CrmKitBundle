@@ -58,7 +58,7 @@ every host:
   `goals.list`, `goal.get|create|update|delete`, `teams.list`, `forecast.period.close|reopen`) and `CrmApiCapability`
   gains `ManageGoals`: an exhaustive `match` over any of them must add the new cases. Every other change is a new
   class or an optional trailing argument (`CrmApiGrant::$operations`, `HubSpotOwner::$userId` / `$teams`,
-  `HubSpotImportScope` `$teams` / `$goals`, `HubSpotSchemaView` `$teams` / `$hostTeams` / `$canCreate`).
+  `HubSpotImportScope` `$teams`, `HubSpotSchemaView` `$teams` / `$hostTeams` / `$canCreate`).
 - **Team directory.** `CrmTeamDirectoryInterface` is always registered (default `NullCrmTeamDirectory`: no teams) and
   `teams.*` is read even with the forecast off; nothing changes until you set `teams.directory`.
 - **Person export.** `CrmActorPersonalDataInterface::exportActor()` may return a third key, `details` (only with
@@ -417,11 +417,13 @@ With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the
 7. **Schedule.** `nowo:crm-kit:purge` (daily, already scheduled) now also deletes override history past the tenant's
    `timeline_years` and snapshots and goals of periods that ended more than `snapshot_years` ago. With
    `forecast.auto_close_after_days` set, schedule `nowo:crm-kit:forecast:close-due` daily too.
-8. **HubSpot** (with `import.hubspot.enabled`; `import.hubspot.goals`, default `true`). Add the two read-only scopes
-   `crm.objects.goals.read` and `settings.users.teams.read` to your HubSpot app's **optional** scopes (Beacon:
-   `optionalScopes` and `hs project upload`); an account without them still connects and the start step simply does
-   not offer goals or teams. Service keys are probed. HubSpot teams are mapped to existing host teams by name, or
-   created through `teams.provisioner` (a `CrmTeamProvisionerInterface`; `manage` needed to choose "create").
+8. **HubSpot teams** (with `import.hubspot.enabled`; new key `import.hubspot.teams`, default `true`; `false` hides the
+   teams on the start step). Add the read-only scope `settings.users.teams.read` to your HubSpot app's **optional**
+   scopes (Beacon: `optionalScopes` and `hs project upload`); an account without it still connects and still gets the
+   teams, read from the owners (`crm.objects.owners.read`, already required), but only the members that are owners.
+   Service keys are probed. HubSpot teams are mapped to existing host teams by name, or created through
+   `teams.provisioner` (a `CrmTeamProvisionerInterface`; `manage` needed to choose "create"). The HubSpot **goals**
+   import is not in 0.17.0: it comes with G-2 (a later minor, with the scope `crm.objects.goals.read`).
 9. **Reports** (optional). With `nowo-tech/report-kit-bundle` **^0.3** installed and `forecast.report_kit: true`
    (default), the types `crm_forecast`, `crm_goals` and `crm_activity` (the latter with `activities.enabled`) register.
    They need the explicit-actor port (the cumulative note above) and, on a multi-tenant host, a service of

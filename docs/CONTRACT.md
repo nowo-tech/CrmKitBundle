@@ -1600,8 +1600,8 @@ reviews B-1..B-15 and R-1..R-6 and the contract updates of 30/11:
   `myTeams`).
 - **Tables.** `crm_forecast_settings`, `crm_stage_forecast` (PK tenant + stage), `crm_deal_forecast` (PK tenant +
   deal), `crm_forecast_change` (append-only), `crm_forecast_period`, `crm_forecast_snapshot` (with the team `label`
-  and `member_count` at close), `crm_goal` (unique metric + assignee + period + funnel + currency), `crm_team_map`;
-  goal ids of HubSpot in `crm_external_ref` (`goal_targets`). DDL: UPGRADING "To 0.17.0".
+  and `member_count` at close), `crm_goal` (unique metric + assignee + period + funnel + currency), `crm_team_map`.
+  DDL: UPGRADING "To 0.17.0".
 - **Permissions (fail closed, B-1).** `forecast_view`, `forecast_view_team`, `goals_manage` through the optional
   `CrmKitForecastAccessCheckerInterface` (always with the tenant key; false for a null key, R-4); any other checker
   answers false unless `security.forecast_fallback: manage`. Own line with `view`; managed teams with
@@ -1617,9 +1617,10 @@ reviews B-1..B-15 and R-1..R-6 and the contract updates of 30/11:
   capability `manage_goals`; codes `CRM_014` (deal not open), `CRM_015` (period closed, also `crm_goal_period_closed`).
 - **Reports.** ReportKit ^0.3 types `crm_forecast`, `crm_goals`, `crm_activity`; subject through
   `CrmReportSubjectResolverInterface` (B-14), access through the explicit-actor port (B-13).
-- **HubSpot (T061).** Owners' teams and goal targets through the optional read-only scopes `crm.objects.goals.read`
-  and `settings.users.teams.read`; stages teams → goals; goal property names partly unverified
-  (`HubSpotGoalProperties`).
+- **HubSpot (T061, teams only).** `import.hubspot.teams`: the owners' teams (`crm.objects.owners.read`) or, with the
+  optional read-only scope `settings.users.teams.read`, `/settings/v3/users/teams`; stage `teams`, mapping to host
+  teams or through `CrmTeamProvisionerInterface`. The HubSpot goals import is **G-2** (later, Q-G-19 (b): the goal
+  target properties cannot be verified yet).
 - **Concurrency.** Deal → forecast row → period rows; overrides take a shared lock on the period rows, the close
   `FOR UPDATE` (CONCURRENCY.md "Forecast and goals").
 - **GDPR.** Actor kinds `forecast_override.overridden_by`, `forecast_change.actor`, `forecast_period.closed_by` /
@@ -1627,6 +1628,5 @@ reviews B-1..B-15 and R-1..R-6 and the contract updates of 30/11:
   `updated_by`, `forecast_snapshot.rep`; export `details`; anonymisation deletes the person's goals and rep lines and
   blanks the person's reasons (`gdpr.keep_member_reasons`); retention by `timeline_years` and `snapshot_years`.
 - **Commands.** `nowo:crm-kit:forecast:close-due`, `nowo:crm-kit:forecast:purge-tenant`.
-- **Deviations.** The HubSpot goals re-import keeps no hash
-  (a manual edit is overwritten when HubSpot's value differs); the ReportKit types have no funnel or team parameter
+- **Deviations.** The ReportKit types have no funnel or team parameter
   (ReportKit ^0.3 has no free-text parameter).

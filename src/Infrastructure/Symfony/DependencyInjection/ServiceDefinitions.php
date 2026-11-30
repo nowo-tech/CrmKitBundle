@@ -60,10 +60,10 @@ use Nowo\CrmKitBundle\Application\HostLinkService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotCatalogWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotConnectionService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotEngagementWriter;
-use Nowo\CrmKitBundle\Application\HubSpot\HubSpotForecastWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotImportService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotRecordWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotRunner;
+use Nowo\CrmKitBundle\Application\HubSpot\HubSpotTeamsWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotTokenOpener;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotReaderInterface;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotStoreInterface;
@@ -538,7 +538,7 @@ final class ServiceDefinitions
         $s->set(CrmExporter::class)->args([service(WriteSupport::class), service(CrmReader::class), service(RecordViews::class)]);
         $s->alias(CrmExporterInterface::class, CrmExporter::class)->public();
         // System API (0.2.1): a host person's references across tenants.
-        $s->set(DoctrineCrmActorDataStore::class)->args([service(DoctrineTransactionRunner::class), $mentions ? service(Mentions::class) : null, param($p . 'gdpr.keep_member_reasons'), $hubspot]);
+        $s->set(DoctrineCrmActorDataStore::class)->args([service(DoctrineTransactionRunner::class), $mentions ? service(Mentions::class) : null, param($p . 'gdpr.keep_member_reasons')]);
         $s->alias(CrmActorDataStoreInterface::class, DoctrineCrmActorDataStore::class);
         $s->set(ActorPersonalData::class)->args([service(CrmActorDataStoreInterface::class), service(TransactionRunnerInterface::class), service(CrmAuditSinkInterface::class), $clock, $events, [
             ...CrmActorDataStoreInterface::KINDS,
@@ -618,7 +618,7 @@ final class ServiceDefinitions
             self::templates($container, $pipeline);
         }
         if ($hubspot) {
-            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline), $catalog, self::hubspotGoals($config));
+            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline), $catalog, self::hubspotTeams($config));
         }
         if ($messenger) {
             $s->set(ImportRunDispatcherInterface::class, MessengerImportRunDispatcher::class)->args([service('messenger.default_bus'), $clock]);
@@ -646,7 +646,7 @@ final class ServiceDefinitions
             self::templatesUi($container, $pipeline);
         }
         if ($ui && $hubspot) {
-            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline), $catalog ? [HubSpotCatalog::Product->value, HubSpotCatalog::LineItem->value] : [], self::hubspotGoals($config) ? ['teams', 'goals'] : []])->public()->tag('controller.service_arguments');
+            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline), $catalog ? [HubSpotCatalog::Product->value, HubSpotCatalog::LineItem->value] : [], self::hubspotTeams($config) ? ['teams'] : []])->public()->tag('controller.service_arguments');
             foreach ([HubSpotConnectType::class, HubSpotStartType::class, HubSpotMappingType::class] as $type) {
                 $s->set($type)->tag('form.type');
             }
@@ -693,16 +693,16 @@ final class ServiceDefinitions
     }
 
     /**
-     * Whether the HubSpot import offers goals and teams (0.17.0, T061): `import.hubspot.enabled`, `import.hubspot.goals`
-     * and `forecast.enabled` (with `pipeline.enabled`).
+     * Whether the HubSpot import offers the teams (0.17.0, T061): `import.hubspot.enabled`, `import.hubspot.teams` and
+     * `forecast.enabled` (with `pipeline.enabled`). The goal targets import is G-2 (later, Q-G-19).
      *
      * @param array<string, mixed> $config
      */
-    public static function hubspotGoals(array $config): bool
+    public static function hubspotTeams(array $config): bool
     {
         $import = is_array($config['import'] ?? null) ? $config['import'] : [];
 
-        return self::hubspotOn($config) && self::forecastOn($config) && is_array($import['hubspot'] ?? null) && ($import['hubspot']['goals'] ?? true) === true;
+        return self::hubspotOn($config) && self::forecastOn($config) && is_array($import['hubspot'] ?? null) && ($import['hubspot']['teams'] ?? true) === true;
     }
 
     /**
@@ -741,9 +741,9 @@ final class ServiceDefinitions
      * @param array<string, mixed> $config
      * @param list<string> $activities the engagement kinds imported
      * @param bool $catalog 0.14.0: `catalog.enabled` (products and line items imported)
-     * @param bool $goals 0.17.0: goals and teams imported ({@see self::hubspotGoals()})
+     * @param bool $teams 0.17.0: the HubSpot teams imported ({@see self::hubspotTeams()})
      */
-    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = [], bool $catalog = false, bool $goals = false): void
+    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = [], bool $catalog = false, bool $teams = false): void
     {
         $s       = $container->services();
         $p       = self::P;
@@ -770,8 +770,8 @@ final class ServiceDefinitions
         if ($catalog) {
             $s->set(HubSpotCatalogWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(CatalogStoreInterface::class), service(PipelineStoreInterface::class), service(LineItemTotals::class), service(HubSpotRecordWriter::class)]);
         }
-        if ($goals) {
-            $s->set(HubSpotForecastWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(ForecastSupport::class), service(CrmActorDirectoryInterface::class), service(CrmTeamProvisionerInterface::class)->nullOnInvalid()]);
+        if ($teams) {
+            $s->set(HubSpotTeamsWriter::class)->args([service(WriteSupport::class), service(ForecastSupport::class), service(CrmActorDirectoryInterface::class), service(CrmTeamProvisionerInterface::class)->nullOnInvalid()]);
         }
         $s->set(HubSpotRunner::class)->args([
             service(WriteSupport::class),
@@ -789,11 +789,11 @@ final class ServiceDefinitions
             param($p . 'import.hubspot.rate_limit.max_retry_after'),
             service(HubSpotEngagementWriter::class),
             $catalog ? service(HubSpotCatalogWriter::class) : null,
-            $goals ? service(HubSpotForecastWriter::class) : null,
+            $teams ? service(HubSpotTeamsWriter::class) : null,
         ]);
         $s->set(HubSpotConnectionService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(CrmSecretBoxInterface::class), param($p . 'import.hubspot.connect_rate_limit.limit'), param($p . 'import.hubspot.connect_rate_limit.interval'), service('logger')->nullOnInvalid(), self::forecastOn($config) ? service(ForecastStoreInterface::class) : null]);
         $s->alias(HubSpotConnectionServiceInterface::class, HubSpotConnectionService::class)->public();
-        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities, $catalog, $goals ? service(HubSpotForecastWriter::class) : null]);
+        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities, $catalog, $teams ? service(HubSpotTeamsWriter::class) : null]);
         $s->alias(HubSpotImportServiceInterface::class, HubSpotImportService::class)->public();
         $s->set(SecretsRotateCommand::class)->args([service(HubSpotStoreInterface::class), service(CrmSecretBoxInterface::class), service(TransactionRunnerInterface::class), $clock, service('logger')->nullOnInvalid()])->tag('console.command');
     }

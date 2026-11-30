@@ -428,12 +428,11 @@ import:
         deal_not_imported: 'Its deal was not imported.'
         deal_hidden: 'You may not change its deal.'
         line_item_refused: 'Its deal refused it (another currency, too large a total or too many line items).'
-        # 0.17.0 (T061): goals and teams.
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
         forecast:
-            label: "Goals and teams"
-            help: "The owners' teams (mapped to your teams) and the goal targets. Needs the read scope crm.objects.goals.read for goals; settings.users.teams.read lists every team member."
+            label: "Teams"
+            help: "The owners' teams, mapped to your teams. With the read scope settings.users.teams.read every team member is listed."
             teams: "Teams"
-            goals: "Goals"
             teams_caption: "Teams"
             team_head: "HubSpot team"
             team_label: "Team “%name%” (%count% members)"
@@ -447,11 +446,6 @@ import:
             team_provision_denied: "Your team service refused this change."
             team_membership_not_applied: "Members not added: no team service is configured (mapping only)."
             owner_unmatched: "Some HubSpot members match no CRM user and were not added."
-            unsupported_goal_type: "Goal type not supported: skipped."
-            unsupported_period: "The goal's dates are not exactly one month, quarter or fiscal year: skipped."
-            assignee_unmatched: "The goal's user or team matches no CRM user or mapped team."
-            goal_target_invalid: "The goal's target cannot be read."
-            period_closed: "The goal's period is closed: left as it is."
     steps: 'Import steps'
     step:
         file: 'File'
@@ -670,7 +664,7 @@ error:
     line_items_limit: 'A deal holds at most 200 line items.'
     amount_from_items: 'This deal takes its amount from its line items: change the line items instead.'
     hubspot_catalog_off: 'The catalogue is switched off.'
-    hubspot_goals_off: "Importing goals and teams is not switched on."
+    hubspot_teams_off: "Importing teams is not switched on."
     hubspot_team_create: "Creating teams needs a CRM manager and a team service configured by the host."
     hubspot_team_provision_failed: "The team service did not answer: the import paused. Continue it later."
     discount_currency_changed: 'The currency changed: give the discount again in the new currency.'

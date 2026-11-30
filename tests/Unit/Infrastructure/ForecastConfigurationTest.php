@@ -37,7 +37,7 @@ final class ForecastConfigurationTest extends TestCase
         self::assertSame(['ROLE_ADMIN'], $config['security']['goals_manage_roles']);
         self::assertSame('deny', $config['security']['forecast_fallback']);
         self::assertFalse($config['gdpr']['keep_member_reasons']);
-        self::assertSame(['goals' => true], array_intersect_key($this->section($config, 'import', 'hubspot'), ['goals' => 1]));
+        self::assertSame(['teams' => true], array_intersect_key($this->section($config, 'import', 'hubspot'), ['teams' => 1]));
     }
 
     public function testValidValues(): void

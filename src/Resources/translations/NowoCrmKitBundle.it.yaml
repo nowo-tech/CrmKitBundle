@@ -428,12 +428,11 @@ import:
         deal_not_imported: 'La sua trattativa non è stata importata.'
         deal_hidden: 'Non puoi modificare la sua trattativa.'
         line_item_refused: 'La sua trattativa l''ha rifiutata (altra valuta, totale troppo grande o troppe righe).'
-        # 0.17.0 (T061): goals and teams.
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
         forecast:
-            label: "Obiettivi e team"
-            help: "I team dei proprietari (associati ai vostri team) e gli obiettivi. Gli obiettivi richiedono l'ambito di lettura crm.objects.goals.read; settings.users.teams.read elenca tutti i membri dei team."
+            label: "Team"
+            help: "I team dei proprietari, associati ai vostri team. Con l'ambito di lettura settings.users.teams.read sono elencati tutti i membri dei team."
             teams: "Team"
-            goals: "Obiettivi"
             teams_caption: "Team"
             team_head: "Team HubSpot"
             team_label: "Team «%name%» (%count% membri)"
@@ -447,11 +446,6 @@ import:
             team_provision_denied: "Il vostro servizio team ha rifiutato questa modifica."
             team_membership_not_applied: "Membri non aggiunti: nessun servizio team configurato (solo associazione)."
             owner_unmatched: "Alcuni membri HubSpot non corrispondono a nessun utente del CRM e non sono stati aggiunti."
-            unsupported_goal_type: "Tipo di obiettivo non supportato: saltato."
-            unsupported_period: "Le date dell'obiettivo non sono esattamente un mese, un trimestre o un anno fiscale: saltato."
-            assignee_unmatched: "L'utente o il team dell'obiettivo non corrisponde a nessun utente del CRM o team associato."
-            goal_target_invalid: "Il valore obiettivo non è leggibile."
-            period_closed: "Il periodo dell'obiettivo è chiuso: lasciato invariato."
     steps: 'Passaggi dell''importazione'
     step:
         file: 'File'
@@ -670,7 +664,7 @@ error:
     line_items_limit: 'Una trattativa contiene al massimo 200 righe.'
     amount_from_items: 'L''importo di questa trattativa deriva dalle sue righe: modifica invece le righe.'
     hubspot_catalog_off: 'Il catalogo è disattivato.'
-    hubspot_goals_off: "L'importazione di obiettivi e team non è attiva."
+    hubspot_teams_off: "L'importazione dei team non è attiva."
     hubspot_team_create: "Creare team richiede un gestore del CRM e un servizio team configurato dall'host."
     hubspot_team_provision_failed: "Il servizio team non ha risposto: l'importazione è in pausa. Riprendila più tardi."
     discount_currency_changed: 'La valuta è cambiata: indica di nuovo lo sconto nella nuova valuta.'

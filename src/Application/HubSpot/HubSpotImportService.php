@@ -76,8 +76,8 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
      * @param list<string> $activities 0.12.0: the engagement kinds the configuration imports (`notes`, `calls`,
      *                                 `meetings` with `activities.enabled`; `tasks` with `pipeline.enabled` too)
      * @param bool $catalog 0.14.0: `catalog.enabled` (products and line items may be imported)
-     * @param HubSpotForecastWriter|null $forecast 0.17.0: goals and teams may be imported (`forecast.enabled` and
-     *                                             `import.hubspot.goals`)
+     * @param HubSpotTeamsWriter|null $forecast 0.17.0: the HubSpot teams may be imported (`forecast.enabled` and
+     *                                          `import.hubspot.teams`)
      */
     public function __construct(
         private WriteSupport $support,
@@ -90,7 +90,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
         private ?LoggerInterface $logger = null,
         private array $activities = [],
         private bool $catalog = false,
-        private ?HubSpotForecastWriter $forecast = null,
+        private ?HubSpotTeamsWriter $forecast = null,
     ) {
     }
 
@@ -145,14 +145,9 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
         if ($scope->lists !== []) {
             $scopes[] = self::LISTS_SCOPE;
         }
-        if ($scope->teams || $scope->goals) {
-            // 0.17.0: goals and teams only with the forecast and import.hubspot.goals; goal targets need their scope.
-            if (!$this->forecast instanceof HubSpotForecastWriter) {
-                throw InvalidInputException::field('forecast', 'error.hubspot_goals_off');
-            }
-            if ($scope->goals) {
-                $scopes[] = HubSpotTeams::GOALS_SCOPE;
-            }
+        if ($scope->teams && !$this->forecast instanceof HubSpotTeamsWriter) {
+            // 0.17.0: the teams only with the forecast and import.hubspot.teams (no extra scope: the owners' teams).
+            throw InvalidInputException::field('forecast', 'error.hubspot_teams_off');
         }
         foreach ($scopes as $needed) {
             if (!in_array($needed, $connection->getScopes(), true)) {
@@ -165,7 +160,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             foreach ([...$scope->objects, ...$scope->activities, ...$scope->catalog] as $object) {
                 $total += $this->reader->count($token, $object);
             }
-            $currency = in_array(HubSpotCatalog::Product, $scope->catalog, true) || $scope->goals ? $this->reader->currency($token) : null;
+            $currency = in_array(HubSpotCatalog::Product, $scope->catalog, true) ? $this->reader->currency($token) : null;
             $kinds    = [];
             foreach ($scope->lists === [] ? [] : $this->reader->lists($token, $scope->lists) as $list) {
                 $kinds[$list->id->value] = $list->object;
@@ -198,7 +193,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             $import->startCursor($state->toArray());
             $import->choosePolicy($policy);
             $this->support->store->add($import); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            $this->support->audit($effects, $context, 'crm.hubspot.import_started', $scope->subjectType(), $id, ['objects' => count($scope->objects), 'activities' => count($scope->activities), 'catalog' => count($scope->catalog), 'lists' => count($scope->lists), 'rows' => $total, 'teams' => (int) $scope->teams, 'goals' => (int) $scope->goals]);
+            $this->support->audit($effects, $context, 'crm.hubspot.import_started', $scope->subjectType(), $id, ['objects' => count($scope->objects), 'activities' => count($scope->activities), 'catalog' => count($scope->catalog), 'lists' => count($scope->lists), 'rows' => $total, 'teams' => (int) $scope->teams]);
 
             return $id;
         });
@@ -231,7 +226,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             foreach ($scope->lists === [] ? [] : $this->reader->lists($token, $scope->lists) as $list) {
                 $lists[] = ['list' => $list, 'tag' => $mapping->lists[$list->id->value] ?? HubSpotMapping::CREATE];
             }
-            $hubTeams = $scope->teams && $this->forecast instanceof HubSpotForecastWriter ? HubSpotTeams::read($this->reader, $token, $connection->getScopes(), 100) : [];
+            $hubTeams = $scope->teams && $this->forecast instanceof HubSpotTeamsWriter ? HubSpotTeams::read($this->reader, $token, $connection->getScopes(), 100) : [];
         } catch (HubSpotException $e) {
             throw HubSpotErrors::input('mapping', $e);
         }
@@ -270,7 +265,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             }
         }
         $forecast = $this->forecast;
-        if ($mapping->teams !== [] && (!$scope->teams || !$forecast instanceof HubSpotForecastWriter)) {
+        if ($mapping->teams !== [] && (!$scope->teams || !$forecast instanceof HubSpotTeamsWriter)) {
             throw InvalidInputException::field('mapping', 'import.error.mapping');
         }
         [$connection, $token] = $this->open($context, true);
@@ -285,7 +280,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
                     }
                 }
             }
-            if ($forecast instanceof HubSpotForecastWriter && $mapping->teams !== []) {
+            if ($forecast instanceof HubSpotTeamsWriter && $mapping->teams !== []) {
                 $this->checkTeams($context, $forecast, HubSpotTeams::read($this->reader, $token, $connection->getScopes(), 100), $mapping);
             }
         } catch (HubSpotException $e) {
@@ -340,7 +335,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
     private function teamChoices(CrmContext $context, HubSpotConnection $connection, array $hubTeams, HubSpotMapping $mapping): array
     {
         $forecast = $this->forecast;
-        if ($hubTeams === [] || !$forecast instanceof HubSpotForecastWriter) {
+        if ($hubTeams === [] || !$forecast instanceof HubSpotTeamsWriter) {
             return [[], [], false];
         }
         $canCreate          = $forecast->canProvision() && $this->support->access->can(CrmPermission::Manage);
@@ -381,7 +376,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
      *
      * @throws InvalidInputException
      */
-    private function checkTeams(CrmContext $context, HubSpotForecastWriter $forecast, array $hubTeams, HubSpotMapping $mapping): void
+    private function checkTeams(CrmContext $context, HubSpotTeamsWriter $forecast, array $hubTeams, HubSpotMapping $mapping): void
     {
         $listed = [];
         foreach ($hubTeams as $team) {

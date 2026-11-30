@@ -35,7 +35,6 @@ use Nowo\CrmKitBundle\Domain\Port\CrmActorEmailLookupInterface;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotAssociation;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagementPage;
-use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotGoalPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotIdPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotOwnerPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotPage;
@@ -125,7 +124,7 @@ final readonly class HubSpotRunner
         private int $maxRetryAfter = 60,
         private ?HubSpotEngagementWriter $engagements = null,
         private ?HubSpotCatalogWriter $catalog = null,
-        private ?HubSpotForecastWriter $forecast = null,
+        private ?HubSpotTeamsWriter $forecast = null,
     ) {
     }
 
@@ -172,7 +171,6 @@ final readonly class HubSpotRunner
                 $catalog instanceof HubSpotCatalog        => $this->catalog($context, $import, $state, $catalog, $secret, $token, $attended),
                 $state->stage === HubSpotRunState::OWNERS => $this->owners($context, $import, $state, $secret, $token, $attended),
                 $state->stage === HubSpotRunState::TEAMS  => $this->teams($context, $import, $state, $connection, $secret, $token, $attended),
-                $state->stage === HubSpotRunState::GOALS  => $this->goals($context, $import, $state, $secret, $token, $attended),
                 default                                   => $this->lists($context, $import, $state, $secret, $token, $attended),
             };
         } catch (HubSpotException $e) {
@@ -322,7 +320,7 @@ final readonly class HubSpotRunner
             $actor = $owner->email instanceof EmailAddress ? ($actors[$owner->email->key()] ?? null) : null;
             if ($actor instanceof ActorRef) {
                 $map['o' . $owner->id->value] = $actor->value;
-                // 0.17.0: goal assignees and team members are HubSpot users.
+                // 0.17.0: team members are HubSpot users.
                 if ($owner->userId instanceof HubSpotObjectId) {
                     $map['u' . $owner->userId->value] = $actor->value;
                 }
@@ -390,7 +388,7 @@ final readonly class HubSpotRunner
     private function teams(CrmContext $context, Import $import, HubSpotRunState $state, HubSpotConnection $connection, HubSpotToken $secret, string $token, bool $attended): string
     {
         $writer = $this->forecast;
-        if (!$writer instanceof HubSpotForecastWriter) {
+        if (!$writer instanceof HubSpotTeamsWriter) {
             return $this->skipped($context, $import, $state, $token, 'teams', 'import.hubspot.forecast.off');
         }
         /** @var list<HubSpotTeam> $teams */
@@ -411,36 +409,6 @@ final readonly class HubSpotRunner
             }
 
             return [$state->advance($next), count($results), $counts];
-        });
-    }
-
-    /**
-     * A page of goal targets (0.17.0, §12.3 / §12.4): mapped outside any transaction (directory, calendar), then the
-     * references, the periods and the goals in id order, the import rows and the cursor in one unit.
-     *
-     * @throws HubSpotException
-     * @throws NeedsPersonException
-     */
-    private function goals(CrmContext $context, Import $import, HubSpotRunState $state, HubSpotToken $secret, string $token, bool $attended): string
-    {
-        $writer = $this->forecast;
-        if (!$writer instanceof HubSpotForecastWriter) {
-            return $this->skipped($context, $import, $state, $token, HubSpotForecastWriter::GOAL_OBJECT, 'import.hubspot.forecast.off');
-        }
-        /** @var HubSpotGoalPage $page */
-        $page     = $this->ask(fn (): HubSpotGoalPage => $this->reader->goals($secret, $state->cursor(), $this->pageSize), $attended);
-        $prepared = $writer->prepareGoals($context->tenant, $state->account, $page->goals, $state->owners, $state->currency);
-
-        return $this->unit($context, $import, $state, $token, function (Effects $effects, int $rowsDone) use ($context, $import, $state, $page, $prepared, $writer): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $counts = [];
-            foreach ($writer->settleGoals($context, $effects, $state->account, $prepared, $import->getDuplicatePolicy()) as $i => [$outcome, $goalId, $message, $hid]) {
-                $row = new ImportRow($this->support->id(), $import->getId(), $context->tenant->value, $rowsDone + $i + 1, ['object' => HubSpotForecastWriter::GOAL_OBJECT, 'id' => $hid], $import->getSubjectType());
-                $row->settle($outcome, $goalId, $message);
-                $this->support->store->add($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-                $counts[$outcome->value] = ($counts[$outcome->value] ?? 0) + 1;
-            }
-
-            return [$state->advance($page->next), count($prepared), $counts];
         });
     }
 

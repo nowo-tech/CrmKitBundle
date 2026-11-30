@@ -8,7 +8,7 @@ use Psr\Log\AbstractLogger;
 use Stringable;
 
 /**
- * A logger that keeps every record (0.17.0, the HubSpot goals and teams leak test): level, message and context.
+ * A logger that keeps every record (0.17.0, the HubSpot teams leak test): level, message and context.
  */
 final class RecordingLogger extends AbstractLogger
 {

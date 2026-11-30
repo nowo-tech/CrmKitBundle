@@ -56,14 +56,13 @@ final readonly class HubSpotConnectionService implements HubSpotConnectionServic
 
     /**
      * The optional read scopes a service key is probed for (an account without them still connects; the start step
-     * simply does not offer what needs them): lists, the catalogue (0.14.0), goal targets and teams (0.17.0, T061).
+     * simply does not offer what needs them): lists, the catalogue (0.14.0), the teams (0.17.0, T061).
      * Every one ends in `.read` (the read-only rule, Q-H2, is unchanged).
      */
     public const OPTIONAL_SCOPES = [
         HubSpotImportService::LISTS_SCOPE,
         'crm.objects.products.read',
         'crm.objects.line_items.read',
-        HubSpotTeams::GOALS_SCOPE,
         HubSpotTeams::SCOPE,
     ];
 

@@ -16,8 +16,7 @@ interface CrmForecastTenantPurgeInterface
 {
     /**
      * Deletes every forecast and goal row of the tenant (settings, stage mappings, overrides and their history,
-     * periods, snapshots, goals, the HubSpot team map, the goals counter and the goal external refs), in batches of
-     * 200 rows per write unit. Idempotent; the rows deleted (0 when run again).
+     * periods, snapshots, goals, the HubSpot team map and the goals counter), in batches of 200 rows per write unit. Idempotent; the rows deleted (0 when run again).
      */
     public function purgeTenant(TenantRef $tenant): int;
 }

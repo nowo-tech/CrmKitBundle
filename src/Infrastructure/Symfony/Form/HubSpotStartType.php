@@ -57,7 +57,7 @@ final class HubSpotStartType extends AbstractType
                 $this->addTypedField('catalog', ChoiceType::class, ['label' => 'import.hubspot.form.catalog', 'help' => 'import.hubspot.form.catalog_help', 'multiple' => true, 'expanded' => true, 'required' => false, 'choices' => $choices]);
             }
             if ($forecast !== []) {
-                // 0.17.0 (T061): the owners' teams and the goal targets (forecast.enabled, import.hubspot.goals).
+                // 0.17.0 (T061): the HubSpot teams (forecast.enabled, import.hubspot.teams).
                 $choices = [];
                 foreach ($forecast as $kind) {
                     $choices['import.hubspot.forecast.' . (is_string($kind) ? $kind : '')] = is_string($kind) ? $kind : '';
@@ -73,8 +73,8 @@ final class HubSpotStartType extends AbstractType
 
     /**
      * Array data, CSRF token `nowo_crm_kit_hubspot_start`; `lists`: list name => list id; `activities` (0.12.0): the
-     * engagement kinds on offer; `catalog` (0.14.0): the catalogue objects on offer; `forecast` (0.17.0): `teams` and
-     * `goals` when on offer.
+     * engagement kinds on offer; `catalog` (0.14.0): the catalogue objects on offer; `forecast` (0.17.0): `teams` when on
+     * offer.
      */
     public function configureOptions(OptionsResolver $resolver): void
     {

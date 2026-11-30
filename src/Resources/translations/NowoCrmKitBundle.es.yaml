@@ -428,12 +428,11 @@ import:
         deal_not_imported: 'Su oportunidad no se importó.'
         deal_hidden: 'No puedes cambiar su oportunidad.'
         line_item_refused: 'Su oportunidad la rechazó (otra moneda, total demasiado grande o demasiadas líneas).'
-        # 0.17.0 (T061): goals and teams.
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
         forecast:
-            label: "Objetivos y equipos"
-            help: "Los equipos de los propietarios (asignados a vuestros equipos) y los objetivos. Requiere el permiso de lectura crm.objects.goals.read para los objetivos; settings.users.teams.read lista todos los miembros de cada equipo."
+            label: "Equipos"
+            help: "Los equipos de los propietarios, asignados a vuestros equipos. Con el permiso de lectura settings.users.teams.read se listan todos los miembros de cada equipo."
             teams: "Equipos"
-            goals: "Objetivos"
             teams_caption: "Equipos"
             team_head: "Equipo de HubSpot"
             team_label: "Equipo «%name%» (%count% miembros)"
@@ -447,11 +446,6 @@ import:
             team_provision_denied: "Vuestro servicio de equipos rechazó este cambio."
             team_membership_not_applied: "Miembros no añadidos: no hay servicio de equipos configurado (solo asignación)."
             owner_unmatched: "Algunos miembros de HubSpot no coinciden con ningún usuario del CRM y no se añadieron."
-            unsupported_goal_type: "Tipo de objetivo no admitido: omitido."
-            unsupported_period: "Las fechas del objetivo no son exactamente un mes, un trimestre o un año fiscal: omitido."
-            assignee_unmatched: "El usuario o equipo del objetivo no coincide con ningún usuario del CRM ni equipo asignado."
-            goal_target_invalid: "No se puede leer la meta del objetivo."
-            period_closed: "El periodo del objetivo está cerrado: se deja como está."
     steps: 'Pasos de la importación'
     step:
         file: 'Archivo'
@@ -670,7 +664,7 @@ error:
     line_items_limit: 'Una oportunidad admite como máximo 200 líneas.'
     amount_from_items: 'El importe de esta oportunidad se toma de sus líneas: cambia las líneas en su lugar.'
     hubspot_catalog_off: 'El catálogo está desactivado.'
-    hubspot_goals_off: "La importación de objetivos y equipos no está activada."
+    hubspot_teams_off: "La importación de equipos no está activada."
     hubspot_team_create: "Crear equipos requiere un gestor del CRM y un servicio de equipos configurado por la aplicación."
     hubspot_team_provision_failed: "El servicio de equipos no respondió: la importación se pausó. Continúala más tarde."
     discount_currency_changed: 'La moneda ha cambiado: vuelve a indicar el descuento en la nueva moneda.'

@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Application\HubSpot\Port;
 
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotException;
-use Nowo\CrmKitBundle\Application\HubSpot\HubSpotGoalProperties;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotAssociation;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagementPage;
-use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotGoalPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotIdPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotList;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotOwnerPage;
@@ -155,12 +153,4 @@ interface HubSpotReaderInterface
      * @return list<HubSpotTeam>
      */
     public function teams(HubSpotToken $token): array;
-
-    /**
-     * One page of goal targets (0.17.0, `GET /crm/v3/objects/goal_targets`; scope `crm.objects.goals.read`) with the
-     * properties of {@see HubSpotGoalProperties::ALL}, archived ones left out.
-     *
-     * @throws HubSpotException
-     */
-    public function goals(HubSpotToken $token, ?HubSpotCursor $after, int $limit): HubSpotGoalPage;
 }

@@ -82,24 +82,22 @@ final readonly class GoalService implements GoalServiceInterface
         $context                                                = $this->context($input);
         [, $period, $assignee, $target, $funnel, $name, $label] = $this->validate($context, $input);
 
-        return $this->createAs($context, $period, $assignee, $target, $funnel, $name, GoalSource::Manual, $label);
+        return $this->insert($context, $period, $assignee, $target, $funnel, $name, $label);
     }
 
     /**
-     * Creates a validated goal for `$context` (the HubSpot import too, with source `hubspot`).
-     *
-     * @internal
+     * Creates a validated goal for `$context` (source `manual`).
      */
-    public function createAs(CrmContext $context, ForecastPeriod $period, GoalAssignee $assignee, GoalTarget $target, string $funnel, ?string $name, GoalSource $source, ?string $label = null): GoalView
+    private function insert(CrmContext $context, ForecastPeriod $period, GoalAssignee $assignee, GoalTarget $target, string $funnel, ?string $name, ?string $label): GoalView
     {
         $f    = $this->forecast;
-        $work = function (Effects $effects) use ($f, $context, $period, $assignee, $target, $funnel, $name, $source): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
+        $work = function (Effects $effects) use ($f, $context, $period, $assignee, $target, $funnel, $name): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
             if (!$f->pipeline->support->store->takeCounter($context->tenant, self::COUNTER, $f->maxGoals, static fn (): int => $f->store->countGoals($context->tenant))) {
                 throw new ConflictException(ConflictException::LIMIT);
             }
             $this->openPeriod($context, $period);
             $id = $f->pipeline->support->id();
-            $f->pipeline->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $assignee->kind, $assignee->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, $funnel, $target->currency ?? '', $target->value, $name, $source, $context->now, $this->person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            $f->pipeline->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $assignee->kind, $assignee->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, $funnel, $target->currency ?? '', $target->value, $name, GoalSource::Manual, $context->now, $this->person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             $f->pipeline->support->audit($effects, $context, 'crm.goal.created', null, $id, ['metric' => $target->metric->value, 'assignee' => $assignee->kind->value]);
             $effects->event(new GoalCreated($context->tenant, $context->actor, $context->now, $id, $target->metric, $assignee->kind));
 
@@ -183,10 +181,8 @@ final readonly class GoalService implements GoalServiceInterface
      * @throws InvalidInputException
      *
      * @return array{0: FiscalCalendar, 1: ForecastPeriod, 2: GoalAssignee, 3: GoalTarget, 4: string, 5: string|null, 6: string|null}
-     *
-     * @internal
      */
-    public function validate(CrmContext $context, GoalInput $input, ?array $teams = null): array
+    private function validate(CrmContext $context, GoalInput $input, ?array $teams = null): array
     {
         $f = $this->forecast;
         if (!in_array($input->metric->value, $f->metrics, true) || ($input->metric === GoalMetric::TicketsClosed && !$f->tickets) || ($input->metric === GoalMetric::ActivitiesLogged && !$f->activities)) {

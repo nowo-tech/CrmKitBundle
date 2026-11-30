@@ -31,8 +31,8 @@ use const PHP_URL_QUERY;
 
 /**
  * An in-memory HubSpot account behind a MockHttpClient callback (0.10.0 tests): companies, contacts, owners, lists,
- * associations, properties and scopes, with switches for failures. 0.17.0: the owners' user ids and teams, the
- * account's teams (`/settings/v3/users/teams`) and goal targets. The credential is made at runtime (never a real
+ * associations, properties and scopes, with switches for failures. 0.17.0: the owners' user ids and teams and the
+ * account's teams (`/settings/v3/users/teams`). The credential is made at runtime (never a real
  * token, never shaped like HubSpot's `pat-(na|eu)N-`). Fake data only.
  */
 final class FakeHubSpot
@@ -69,9 +69,6 @@ final class FakeHubSpot
 
     /** @var array<array-key, array{name: string, users?: list<string>, secondary?: list<string>}> 0.17.0: `/settings/v3/users/teams` */
     public array $teams = [];
-
-    /** @var array<array-key, array<string, string|null>> 0.17.0: goal targets by id (their properties) */
-    public array $goals = [];
 
     /**
      * 0.12.0: engagements per kind (`notes`, `calls`, `meetings`, `tasks`): id => properties + associated ids.
@@ -206,7 +203,6 @@ final class FakeHubSpot
             preg_match('#\A/crm/v3/properties/(companies|contacts)\z#', $path, $m) === 1             => $this->scoped('crm.schemas.' . $m[1] . '.read', fn (): MockResponse => $this->json(['results' => $this->properties[$m[1]]])),
             $path === '/crm/v3/owners'                                                               => $this->scoped('crm.objects.owners.read', fn (): MockResponse => $this->owners($query)),
             $path === '/settings/v3/users/teams'                                                     => $this->scoped('settings.users.teams.read', fn (): MockResponse => $this->teamsOf()),
-            $path === '/crm/v3/objects/goal_targets'                                                 => $this->scoped('crm.objects.goals.read', fn (): MockResponse => $this->page($this->goals, $query)),
             $path === '/crm/v4/associations/contacts/companies/batch/read'                           => $this->scoped('crm.objects.contacts.read', fn (): MockResponse => $this->associationsOf($body)),
             $path === '/crm/v3/lists/search'                                                         => $this->scoped('crm.lists.read', fn (): MockResponse => $this->listsOf($body)),
             preg_match('#\A/crm/v3/lists/([0-9]+)/memberships\z#', $path, $m) === 1                  => $this->scoped('crm.lists.read', fn (): MockResponse => $this->members($m[1], $query)),

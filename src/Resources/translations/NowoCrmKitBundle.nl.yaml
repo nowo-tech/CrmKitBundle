@@ -428,12 +428,11 @@ import:
         deal_not_imported: 'De bijbehorende deal is niet geïmporteerd.'
         deal_hidden: 'U mag de bijbehorende deal niet wijzigen.'
         line_item_refused: 'De bijbehorende deal heeft haar geweigerd (andere valuta, te groot totaal of te veel regels).'
-        # 0.17.0 (T061): goals and teams.
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
         forecast:
-            label: "Doelen en teams"
-            help: "De teams van de eigenaren (gekoppeld aan uw teams) en de doelen. Doelen vragen het leesbereik crm.objects.goals.read; settings.users.teams.read toont alle teamleden."
+            label: "Teams"
+            help: "De teams van de eigenaren, gekoppeld aan uw teams. Met het leesbereik settings.users.teams.read worden alle teamleden getoond."
             teams: "Teams"
-            goals: "Doelen"
             teams_caption: "Teams"
             team_head: "HubSpot-team"
             team_label: "Team ‘%name%’ (%count% leden)"
@@ -447,11 +446,6 @@ import:
             team_provision_denied: "Uw teamdienst weigerde deze wijziging."
             team_membership_not_applied: "Leden niet toegevoegd: geen teamdienst ingesteld (alleen koppeling)."
             owner_unmatched: "Sommige HubSpot-leden komen met geen CRM-gebruiker overeen en zijn niet toegevoegd."
-            unsupported_goal_type: "Doeltype niet ondersteund: overgeslagen."
-            unsupported_period: "De data van het doel zijn niet precies een maand, kwartaal of boekjaar: overgeslagen."
-            assignee_unmatched: "De gebruiker of het team van het doel komt met geen CRM-gebruiker of gekoppeld team overeen."
-            goal_target_invalid: "De doelwaarde kan niet worden gelezen."
-            period_closed: "De periode van het doel is afgesloten: ongewijzigd gelaten."
     steps: 'Importstappen'
     step:
         file: 'Bestand'
@@ -670,7 +664,7 @@ error:
     line_items_limit: 'Een deal bevat maximaal 200 regels.'
     amount_from_items: 'Het bedrag van deze deal komt uit de regels: wijzig in plaats daarvan de regels.'
     hubspot_catalog_off: 'De catalogus staat uit.'
-    hubspot_goals_off: "Het importeren van doelen en teams staat niet aan."
+    hubspot_teams_off: "Het importeren van teams staat niet aan."
     hubspot_team_create: "Teams aanmaken vraagt een CRM-beheerder en een door de host ingestelde teamdienst."
     hubspot_team_provision_failed: "De teamdienst antwoordde niet: de import is gepauzeerd. Ga later verder."
     discount_currency_changed: 'De valuta is gewijzigd: geef de korting opnieuw op in de nieuwe valuta.'

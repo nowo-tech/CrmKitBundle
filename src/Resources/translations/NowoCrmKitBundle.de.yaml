@@ -428,12 +428,11 @@ import:
         deal_not_imported: 'Ihre Verkaufschance wurde nicht importiert.'
         deal_hidden: 'Sie dürfen ihre Verkaufschance nicht ändern.'
         line_item_refused: 'Ihre Verkaufschance hat sie abgelehnt (andere Währung, zu große Summe oder zu viele Positionen).'
-        # 0.17.0 (T061): goals and teams.
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
         forecast:
-            label: "Ziele und Teams"
-            help: "Die Teams der Besitzer (Ihren Teams zugeordnet) und die Ziele. Für Ziele ist der Lesebereich crm.objects.goals.read nötig; settings.users.teams.read listet alle Teammitglieder."
+            label: "Teams"
+            help: "Die Teams der Besitzer, Ihren Teams zugeordnet. Mit dem Lesebereich settings.users.teams.read werden alle Teammitglieder gelistet."
             teams: "Teams"
-            goals: "Ziele"
             teams_caption: "Teams"
             team_head: "HubSpot-Team"
             team_label: "Team „%name%“ (%count% Mitglieder)"
@@ -447,11 +446,6 @@ import:
             team_provision_denied: "Ihr Team-Dienst hat diese Änderung abgelehnt."
             team_membership_not_applied: "Mitglieder nicht hinzugefügt: kein Team-Dienst konfiguriert (nur Zuordnung)."
             owner_unmatched: "Einige HubSpot-Mitglieder passen zu keinem CRM-Benutzer und wurden nicht hinzugefügt."
-            unsupported_goal_type: "Zieltyp nicht unterstützt: übersprungen."
-            unsupported_period: "Die Daten des Ziels entsprechen nicht genau einem Monat, Quartal oder Geschäftsjahr: übersprungen."
-            assignee_unmatched: "Benutzer oder Team des Ziels passen zu keinem CRM-Benutzer oder zugeordneten Team."
-            goal_target_invalid: "Der Zielwert kann nicht gelesen werden."
-            period_closed: "Der Zeitraum des Ziels ist abgeschlossen: unverändert gelassen."
     steps: 'Importschritte'
     step:
         file: 'Datei'
@@ -670,7 +664,7 @@ error:
     line_items_limit: 'Eine Verkaufschance kann höchstens 200 Positionen enthalten.'
     amount_from_items: 'Der Betrag dieser Verkaufschance stammt aus ihren Positionen: Ändern Sie stattdessen die Positionen.'
     hubspot_catalog_off: 'Der Katalog ist ausgeschaltet.'
-    hubspot_goals_off: "Der Import von Zielen und Teams ist nicht eingeschaltet."
+    hubspot_teams_off: "Der Import von Teams ist nicht eingeschaltet."
     hubspot_team_create: "Zum Anlegen von Teams sind ein CRM-Manager und ein vom Host konfigurierter Team-Dienst nötig."
     hubspot_team_provision_failed: "Der Team-Dienst hat nicht geantwortet: der Import pausiert. Setzen Sie ihn später fort."
     discount_currency_changed: 'Die Währung hat sich geändert: Geben Sie den Rabatt in der neuen Währung erneut an.'

@@ -428,12 +428,11 @@ import:
         deal_not_imported: 'Son affaire n''a pas été importée.'
         deal_hidden: 'Vous ne pouvez pas modifier son affaire.'
         line_item_refused: 'Son affaire l''a refusée (autre devise, total trop élevé ou trop de lignes).'
-        # 0.17.0 (T061): goals and teams.
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
         forecast:
-            label: "Objectifs et équipes"
-            help: "Les équipes des propriétaires (associées à vos équipes) et les objectifs. Les objectifs demandent la portée de lecture crm.objects.goals.read ; settings.users.teams.read liste tous les membres des équipes."
+            label: "Équipes"
+            help: "Les équipes des propriétaires, associées à vos équipes. Avec la portée de lecture settings.users.teams.read, tous les membres des équipes sont listés."
             teams: "Équipes"
-            goals: "Objectifs"
             teams_caption: "Équipes"
             team_head: "Équipe HubSpot"
             team_label: "Équipe « %name% » (%count% membres)"
@@ -447,11 +446,6 @@ import:
             team_provision_denied: "Votre service d'équipes a refusé ce changement."
             team_membership_not_applied: "Membres non ajoutés : aucun service d'équipes n'est configuré (association seulement)."
             owner_unmatched: "Certains membres HubSpot ne correspondent à aucun utilisateur du CRM et n'ont pas été ajoutés."
-            unsupported_goal_type: "Type d'objectif non pris en charge : ignoré."
-            unsupported_period: "Les dates de l'objectif ne correspondent pas exactement à un mois, un trimestre ou un exercice : ignoré."
-            assignee_unmatched: "L'utilisateur ou l'équipe de l'objectif ne correspond à aucun utilisateur du CRM ni à une équipe associée."
-            goal_target_invalid: "La cible de l'objectif est illisible."
-            period_closed: "La période de l'objectif est close : laissé tel quel."
     steps: 'Étapes de l''import'
     step:
         file: 'Fichier'
@@ -670,7 +664,7 @@ error:
     line_items_limit: 'Une affaire contient au maximum 200 lignes.'
     amount_from_items: 'Le montant de cette affaire provient de ses lignes : modifiez plutôt les lignes.'
     hubspot_catalog_off: 'Le catalogue est désactivé.'
-    hubspot_goals_off: "L'import des objectifs et des équipes n'est pas activé."
+    hubspot_teams_off: "L'import des équipes n'est pas activé."
     hubspot_team_create: "Créer des équipes demande un gestionnaire CRM et un service d'équipes configuré par l'hôte."
     hubspot_team_provision_failed: "Le service d'équipes n'a pas répondu : l'import est en pause. Reprenez-le plus tard."
     discount_currency_changed: 'La devise a changé : indiquez à nouveau la remise dans la nouvelle devise.'

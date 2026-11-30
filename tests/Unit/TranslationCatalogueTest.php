@@ -48,7 +48,8 @@ final class TranslationCatalogueTest extends TestCase
             'goal.form.name',
             'goal.form.actor',
             'goal.form.team',
-            // 0.17.0: report types and HubSpot goals and teams.
+            // 0.17.0: report types and HubSpot teams.
+            'import.hubspot.forecast.label',
             'import.hubspot.forecast.teams',
             'import.hubspot.forecast.teams_caption',
             'report_kit.param.assignee_team',
@@ -122,7 +123,7 @@ final class TranslationCatalogueTest extends TestCase
             'forecast.category.pipeline',
             'forecast.total',
             'goal.final',
-            // 0.17.0: report types and HubSpot goals and teams.
+            // 0.17.0: report types and HubSpot teams.
             'report_kit.col.total',
             'report_kit.scope.tenant',
             'report_kit.line.total',
@@ -146,7 +147,7 @@ final class TranslationCatalogueTest extends TestCase
             'forecast.category.pipeline',
             'forecast.total',
             'forecast.pager',
-            // 0.17.0: report types and HubSpot goals and teams.
+            // 0.17.0: report types and HubSpot teams.
             'report_kit.col.total',
             'report_kit.category.pipeline',
             'report_kit.scope.tenant',
@@ -206,7 +207,7 @@ final class TranslationCatalogueTest extends TestCase
             // 0.17.0: forecast and goal pages (the same word in this language).
             'forecast.category.pipeline',
             'goal.form.team',
-            // 0.17.0: report types and HubSpot goals and teams.
+            // 0.17.0: report types and HubSpot teams.
             'report_kit.category.pipeline',
             'report_kit.scope.team',
             'stats.csv.mrr',
@@ -235,7 +236,8 @@ final class TranslationCatalogueTest extends TestCase
             // 0.17.0: forecast and goal pages (the same word in this language).
             'forecast.category.pipeline',
             'goal.form.team',
-            // 0.17.0: report types and HubSpot goals and teams.
+            // 0.17.0: report types and HubSpot teams.
+            'import.hubspot.forecast.label',
             'import.hubspot.forecast.teams',
             'import.hubspot.forecast.teams_caption',
             'report_kit.param.assignee_team',
@@ -304,7 +306,7 @@ final class TranslationCatalogueTest extends TestCase
             'forecast.category.pipeline',
             'forecast.total',
             'goal.final',
-            // 0.17.0: report types and HubSpot goals and teams.
+            // 0.17.0: report types and HubSpot teams.
             'report_kit.col.total',
             'report_kit.scope.tenant',
             'report_kit.line.total',

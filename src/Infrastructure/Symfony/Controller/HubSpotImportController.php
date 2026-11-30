@@ -59,8 +59,8 @@ final readonly class HubSpotImportController
      * @param list<string> $activities 0.12.0: the engagement kinds the start step offers (empty: none)
      * @param list<string> $catalog 0.14.0: the catalogue objects the start step offers (`catalog.enabled`: products and
      *                              line items; empty: none)
-     * @param list<string> $forecast 0.17.0: `teams` and `goals` when the start step offers them (`forecast.enabled` and
-     *                               `import.hubspot.goals`; empty: none)
+     * @param list<string> $forecast 0.17.0: `teams` when the start step offers them (`forecast.enabled` and
+     *                               `import.hubspot.teams`; empty: none)
      */
     public function __construct(
         private UiSupport $ui,
@@ -372,12 +372,11 @@ final readonly class HubSpotImportController
 
         $forecast = is_array($data['forecast'] ?? null) ? $data['forecast'] : [];
         $teams    = in_array('teams', $forecast, true);
-        $goals    = in_array('goals', $forecast, true);
-        if ($objects === [] && $activities === [] && $catalog === [] && !$teams && !$goals) {
+        if ($objects === [] && $activities === [] && $catalog === [] && !$teams) {
             throw InvalidInputException::field('objects', 'error.required');
         }
 
-        return new HubSpotImportScope($objects, $lists, $activities, $catalog, $teams, $goals);
+        return new HubSpotImportScope($objects, $lists, $activities, $catalog, $teams);
     }
 
     /**

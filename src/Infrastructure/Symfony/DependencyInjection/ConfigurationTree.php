@@ -237,7 +237,7 @@ final class ConfigurationTree
         $secrets->end()->end();
         $hubspot = $import->arrayNode('hubspot')->addDefaultsIfNotSet()->info('0.10.0: import companies, contacts, owners and lists from HubSpot (a private app token per tenant, read-only scopes).')->children();
         $hubspot->booleanNode('enabled')->defaultFalse()->info('Needs a secret box (secrets.box, or secrets.keys + current_key) and symfony/http-client; maps the HubSpot tables and routes.')->end();
-        $hubspot->booleanNode('goals')->defaultTrue()->info('0.17.0 (T061): offer goals and teams on the HubSpot start step (needs forecast.enabled; scopes crm.objects.goals.read and settings.users.teams.read, both optional).')->end();
+        $hubspot->booleanNode('teams')->defaultTrue()->info('0.17.0 (T061): offer the teams on the HubSpot start step (needs forecast.enabled; settings.users.teams.read optional, else the owners\' teams). The goal targets import is G-2 (later).')->end();
         $hubspot->integerNode('page_size')->defaultValue(100)->min(10)->max(100)->info('Objects per HubSpot page (HubSpot\'s maximum is 100).')->end();
         $hubspot->integerNode('pages_per_request')->defaultValue(2)->min(1)->max(20)->info('Pages a web request settles before "Continue", the resume command or the background run.')->end();
         $hubspot->integerNode('max_records')->defaultValue(50000)->min(1)->max(500000)->info('Most objects per kind per run; beyond, the import fails with hubspot_too_many.')->end();

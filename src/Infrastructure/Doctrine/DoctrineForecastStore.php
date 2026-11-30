@@ -69,7 +69,7 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
     private const SOURCE_SQL = "CASE WHEN d.status = 'won' THEN 'outcome' WHEN f.category IS NOT NULL THEN 'override' ELSE 'stage' END";
 
     /**
-     * @param bool $hubspot `import.hubspot.enabled` (the team map and the external refs are mapped)
+     * @param bool $hubspot `import.hubspot.enabled` (the team map is mapped)
      * @param bool $activities `activities.enabled` (the logged activities are mapped)
      */
     public function __construct(private DoctrineTransactionRunner $runner, private bool $hubspot = false, private bool $activities = false)
@@ -715,13 +715,6 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
             $ids = array_values(array_filter($c->fetchFirstColumn('SELECT ' . $key . ' FROM ' . $table . ' WHERE tenant_id = ? ORDER BY ' . $key . ' LIMIT ' . self::BATCH, [$tenant->value]), 'is_string'));
             if ($ids !== []) {
                 return $this->deleteLocked($table, $key, $tenant, $ids);
-            }
-        }
-        if ($this->hubspot) {
-            $refs = $this->table(ExternalRef::class);
-            $ids  = array_values(array_filter($c->fetchFirstColumn('SELECT id FROM ' . $refs . " WHERE tenant_id = ? AND object_type = 'goal_targets' AND target_type = 'goal' ORDER BY id LIMIT " . self::BATCH, [$tenant->value]), 'is_string'));
-            if ($ids !== []) {
-                return $this->deleteLocked($refs, 'id', $tenant, $ids);
             }
         }
 

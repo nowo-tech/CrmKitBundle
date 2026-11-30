@@ -201,17 +201,6 @@ class Goal
     }
 
     /**
-     * Changes only the target and the name (a HubSpot re-run).
-     */
-    public function retarget(int $target, ?string $name, ?string $actorId, DateTimeImmutable $now): void
-    {
-        $this->targetValue = $target;
-        $this->name        = $name;
-        $this->updatedById = $actorId;
-        $this->updatedAt   = $now;
-    }
-
-    /**
      * Freezes the attained value at a close.
      */
     public function freeze(int $attained, int $closeSeq): void

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
-use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\ORM\Mapping\ClassMetadata;
@@ -119,10 +118,9 @@ final class ForecastLifecycleTest extends ForecastTestCase
             $this->forecasts()->mapStage($f['open'], ForecastCategory::BestCase, 0);
             $this->forecasts()->override($deal, ForecastCategory::Commit, 'Purge me', 0);
             $this->forecasts()->updateSettings(new ForecastSettingsInput(1, null, false, 5), 0);
-            $goal = $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'actor', 'leo', PeriodKind::Month, '2026-10', 5));
+            $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'actor', 'leo', PeriodKind::Month, '2026-10', 5));
             $this->forecasts()->closePeriod(PeriodKind::Month, '2026-10');
             $this->teamMap($tenant, 'map-' . $tenant, '101', 'north');
-            $this->externalRef($tenant, 'ref-' . $tenant, $goal->id);
         }
         // More than one batch of history rows.
         $this->ctx()->tenant = 'acme';
@@ -136,23 +134,21 @@ final class ForecastLifecycleTest extends ForecastTestCase
         self::assertGreaterThan(230, $acme);
         $this->recorder()->audit = [];
         $purge                   = $this->service(CrmForecastTenantPurgeInterface::class);
-        self::assertSame($acme + 1 + 1, $purge->purgeTenant(new TenantRef('acme')), 'every row, the goal_targets reference and the goals counter');
+        self::assertSame($acme + 1, $purge->purgeTenant(new TenantRef('acme')), 'every row and the goals counter');
         self::assertSame(0, $this->rows('acme'));
-        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE tenant_id = 'acme' AND object_type = 'goal_targets'"));
         self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_counter WHERE tenant_id = 'acme' AND resource = 'goals'"));
         self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_forecast_snapshot WHERE label LIKE 'Ana%'"), 'the team names in snapshot labels are gone');
         self::assertSame($globex, $this->rows('globex'), 'another tenant untouched');
-        self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE tenant_id = 'globex'"));
         self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_deal WHERE tenant_id = 'acme'"), 'the other CRM tables stay the host\'s');
         self::assertSame(['crm.forecast.tenant_purged'], $this->recorder()->actions());
-        self::assertSame(['rows' => $acme + 2], $this->recorder()->audit[0]->details);
+        self::assertSame(['rows' => $acme + 1], $this->recorder()->audit[0]->details);
         self::assertSame(0, $purge->purgeTenant(new TenantRef('acme')), 'a second call');
         self::assertSame(['crm.forecast.tenant_purged'], $this->recorder()->actions());
         // The command.
         $console = new Application($this->kernel);
         $tester  = new CommandTester($console->find('nowo:crm-kit:forecast:purge-tenant'));
         self::assertSame(Command::SUCCESS, $tester->execute(['tenant' => 'globex']));
-        self::assertSame(sprintf('forecast rows deleted: %d', $globex + 2), trim($tester->getDisplay()));
+        self::assertSame(sprintf('forecast rows deleted: %d', $globex + 1), trim($tester->getDisplay()));
         self::assertSame(0, $this->rows('globex'));
         self::assertSame(Command::INVALID, $tester->execute(['tenant' => "globex\n"]));
         self::assertStringContainsString('Invalid tenant.', $tester->getDisplay());
@@ -209,8 +205,6 @@ final class ForecastLifecycleTest extends ForecastTestCase
         self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_forecast_snapshot WHERE scope_kind = 'rep' AND scope_id IN ('ana', 'anonymised')"));
         self::assertGreaterThan(0, $this->int("SELECT COUNT(*) FROM nowo_crm_forecast_snapshot WHERE scope_kind = 'team'"));
         self::assertSame($counter - 1, $this->counter('acme'));
-        self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND erased"), 'the HubSpot reference of the deleted goal is a tombstone');
-        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND NOT erased"));
         self::assertSame(0, $data->anonymiseActor('ana'), 'a second run changes nothing');
         self::assertSame($leoBefore['tenants'], $data->exportActor('leo')['tenants'], 'other people untouched');
     }
@@ -406,7 +400,7 @@ final class ForecastLifecycleTest extends ForecastTestCase
             $this->salesManager('ana');
             $this->forecasts()->override($leo, ForecastCategory::Commit, 'Ana decided', 2);
             $this->forecasts()->override($ana, ForecastCategory::Commit, 'Own', 0);
-            $goal = $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'actor', 'ana', PeriodKind::Month, '2026-10', 5));
+            $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'actor', 'ana', PeriodKind::Month, '2026-10', 5));
             $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'actor', 'leo', PeriodKind::Month, '2026-10', 5));
             if ($tenant === 'acme') {
                 $this->goalService()->create(new GoalInput(GoalMetric::DealsCreated, 'team', 'north', PeriodKind::Month, '2026-11', 5));
@@ -415,9 +409,6 @@ final class ForecastLifecycleTest extends ForecastTestCase
             $closed = $this->forecasts()->closePeriod(PeriodKind::Month, '2026-10');
             $this->forecasts()->reopenPeriod(PeriodKind::Month, '2026-10', $closed->version);
             $this->forecasts()->closePeriod(PeriodKind::Month, '2026-10');
-            if ($tenant === 'acme') {
-                $this->externalRef($tenant, 'ref-' . $tenant, $goal->id);
-            }
         }
         $this->ctx()->tenant = 'acme';
     }
@@ -447,10 +438,5 @@ final class ForecastLifecycleTest extends ForecastTestCase
     private function teamMap(string $tenant, string $id, string $external, ?string $team): void
     {
         $this->connection()->executeStatement("INSERT INTO nowo_crm_team_map (id, tenant_id, source, account_id, external_id, team_id, name, created_at, updated_at) VALUES (?, ?, 'hubspot', '77', ?, ?, 'HubSpot team', '2026-11-18 10:00:00', '2026-11-18 10:00:00.000000')", [$id, $tenant, $external, $team]);
-    }
-
-    private function externalRef(string $tenant, string $id, string $goal): void
-    {
-        $this->connection()->executeStatement("INSERT INTO nowo_crm_external_ref (id, tenant_id, source, account_id, object_type, external_id, target_type, target_id, erased, created_at, updated_at) VALUES (?, ?, 'hubspot', '77', 'goal_targets', '900', 'goal', ?, ?, '2026-11-18 10:00:00', '2026-11-18 10:00:00')", [$id, $tenant, $goal, false], [ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::BOOLEAN]);
     }
 }

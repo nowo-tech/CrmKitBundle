@@ -31,9 +31,6 @@ final class HubSpotTeams
     /** The scope of the teams endpoint. */
     public const SCOPE = 'settings.users.teams.read';
 
-    /** The scope of goal targets. */
-    public const GOALS_SCOPE = 'crm.objects.goals.read';
-
     /** Most owner pages read for the teams. */
     private const OWNER_PAGES = 50;
 

@@ -12,6 +12,7 @@
 - [HubSpot import (0.10.0)](#hubspot-import-0100)
 - [HubSpot activities import (0.12.0)](#hubspot-activities-import-0120)
 - [Write e-mail (0.13.0)](#write-e-mail-0130)
+- [Forecast and goals (0.17.0)](#forecast-and-goals-0170)
 - [Quotes (0.16.0)](#quotes-0160)
 - [Catalogue (0.14.0)](#catalogue-0140)
 - [Job writes (0.15.0, 0.16.1)](#job-writes-0150-0161)
@@ -266,6 +267,42 @@ committed between step 1 and step 2 is not seen by that send (it was granted whe
 Template classification: written after MailKit stored the row, in a CRM unit (`classify` upserts by template id; a
 concurrent first classification of the same id ends as a stale-row conflict, 409). The delete listener runs one
 `DELETE` statement inside MailKit's delete transaction when the connection is shared.
+
+## Forecast and goals (0.17.0)
+
+Write units of transaction-doctrine as everywhere: one unit per action, replayed on deadlock, lock wait timeout or
+serialization failure; side effects (events, audit) after the commit; a final lock conflict answers 409
+`CONFLICT_001` + `Retry-After` (`CONFLICT_002` after a commit), domain conflicts their own codes. **Lock order:** the
+deal before its forecast rows before the period rows; periods by key; goals by id.
+
+| Write path | Unit | Control | Conflict answer |
+| --- | --- | --- | --- |
+| Override / clear | 1 | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` by PK (insert with PK catch, then one more run; version compared); the period rows covering the deal's date inserted if missing, then read with a **shared** lock (closed ⇒ refusal); history insert | stale ⇒ 409 `crm_forecast_stale` (API `CRM_001`); closed ⇒ 409 `crm_forecast_period_closed` (`CRM_015`); not open ⇒ `crm_forecast_not_open` (`CRM_014`); lock ⇒ `CONFLICT_001` |
+| Deal won / lost (phase B unit) | the existing one | under the deal lock it already holds, `DealOutcomeHook` deletes the override row by PK and inserts a `system` history row | unchanged |
+| Stage mapping | 1 | stage row `FOR UPDATE` (still open, same tenant), then the `crm_stage_forecast` upsert with version | stale ⇒ 409 |
+| Period close | 1 | period row inserted if missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock; snapshot inserts (unique key); the period's goals frozen by id in id order | already closed ⇒ the same answer (idempotent); lock ⇒ `CONFLICT_001` |
+| Period reopen | 1 | period row `FOR UPDATE`, version compared; goals unfrozen in id order | stale ⇒ 409 |
+| Goal create | 1 | `goals` counter row (`UPDATE … WHERE value < limit`); period row shared lock (closed ⇒ refusal); insert; unique-key catch ⇒ re-read in a fresh read ⇒ form error | limit ⇒ 409 `crm_limit_reached`; closed ⇒ `crm_goal_period_closed` (`CRM_015`); refused twice ⇒ `crm_write_conflict` |
+| Goal update / delete | 1 | goal `FOR UPDATE`, version compared, period shared lock; unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ `crm_goal_period_closed` (`CRM_015`) |
+| Forecast settings | 1 | upsert with PK catch, then version | stale ⇒ 409 `crm_settings_stale` |
+| HubSpot teams / goals pages | 1 per page | import row `FOR UPDATE`, cursor check; goals by id order after their refs; team map upsert; provisioner calls **between** units | as the other HubSpot stages |
+| `teamRemoved()` (host, after its commit) | 1 | the team's open-period goals `FOR UPDATE` in id order, deleted (counter released); team map rows of the team un-mapped; closed periods untouched | lock ⇒ `CONFLICT_001`: **the host retries durably** |
+| `purgeTenant()` (host, after its commit) | 1 per batch of 200 | the tenant's rows read without a lock, re-selected `FOR UPDATE` by primary key (tenant re-checked), deleted by key; table after table, then the `goals` counter row | a batch replays; lock ⇒ `CONFLICT_001`: **the host retries durably** |
+| Auto-close (`nowo:crm-kit:forecast:close-due`) | 1 per period | each due period closed as *Period close* (as the system); a period that fails (a lock, an unreachable directory) is logged and skipped, the others go on | a concurrent run finds the period closed (idempotent) |
+| Retention (`nowo:crm-kit:purge`) | 1 per batch of 200 | rows re-selected `FOR UPDATE` by key after an unlocked page read | a batch replays |
+
+- **Shared versus exclusive.** The shared lock of overrides and goal writes against the `FOR UPDATE` of the close gives
+  "no override or goal change commits into a closed period" without serialising overrides among themselves: an
+  override holding the shared lock commits first and is in the snapshot; one that comes later waits and then sees
+  `closed`. MySQL 8.4 and PostgreSQL 16 use `FOR SHARE`, MariaDB 11.4 `LOCK IN SHARE MODE`; SQLite (one writer) has no
+  clause.
+- **Durable retry (R-5).** `teamRemoved()` and `purgeTenant()` are host-called system APIs that run their own units
+  and refuse to start inside an open transaction. Call them after the host's commit from a Messenger message with
+  retries or an outbox row processed until it succeeds; both are idempotent, so a retry is safe and a second call
+  returns 0.
+- **Ports outside units.** The team directory and the calendar are asked before the unit (their answers live in
+  local variables of the call); the provisioner runs between the HubSpot import's units, never inside one.
+- The host's entity manager is never cleared, reset or closed.
 
 ## Quotes (0.16.0)
 

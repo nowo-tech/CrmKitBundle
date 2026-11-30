@@ -43,6 +43,15 @@
   - [Host activity source](#host-activity-source)
 - [E-mail templates and Write e-mail (0.13.0)](#e-mail-templates-and-write-e-mail-0130)
   - [Meetings: TaskBoard's calendar and .ics](#meetings-taskboards-calendar-and-ics)
+- [Forecast and goals (0.17.0)](#forecast-and-goals-0170)
+  - [Forecast categories and overrides](#forecast-categories-and-overrides)
+  - [The forecast page and period close](#the-forecast-page-and-period-close)
+  - [Goals](#goals)
+  - [Permissions](#permissions)
+  - [Teams: the directory and its rules](#teams-the-directory-and-its-rules)
+  - [Team removal and tenant deletion (system APIs)](#team-removal-and-tenant-deletion-system-apis)
+  - [Reports (ReportKit)](#reports-reportkit)
+  - [HubSpot goals and teams](#hubspot-goals-and-teams)
 - [SearchKit](#searchkit)
 - [UiKit context menus and focus mode](#uikit-context-menus-and-focus-mode)
 
@@ -663,7 +672,14 @@ pass the ids it holds to `CrmBatchLookupInterface::existing()` and drop those th
 replaces each with `anonymised` in batches of 200 rows, one transaction each, and returns how many it replaced (0
 when run again). **(0.15.0)** With `pipeline.enabled` the kinds include `deal.owner`, `deal.created_by`,
 `deal.updated_by`, `stage_change.actor` and `next_action.created_by`; with `import.hubspot.enabled`
-`hubspot_connection.created_by` / `updated_by`. System actor ids (`system:<key>`) are not persons: both calls refuse
+`hubspot_connection.created_by` / `updated_by`. **(0.17.0)** With `forecast.enabled`:
+`forecast_override.overridden_by`, `forecast_change.actor`, `forecast_period.closed_by` / `reopened_by`,
+`forecast_settings.updated_by`, `stage_forecast.updated_by`, `goal.assignee`, `goal.created_by` / `updated_by` and
+`forecast_snapshot.rep`; the export then adds `details` (tenant ⇒ kind ⇒ row key ⇒ the goal's metric, period, target
+and attained value, the override's deal, categories, reason and time, the rep snapshot line). Anonymisation deletes
+the person's own goals (`goal.assignee`; an imported goal's HubSpot reference becomes a tombstone) and rep snapshot
+lines, and blanks the reasons the person wrote on overrides and history unless `gdpr.keep_member_reasons: true`; team
+and tenant lines and team goals stay. System actor ids (`system:<key>`) are not persons: both calls refuse
 them, and rows a system actor wrote are never exported or replaced. Records, notes and everyone else's data stay. After the commits it dispatches `ActorAnonymised`
 (`CrmKitEvents::ACTOR_ANONYMISED`: tenant and count, never the id) and audits `crm.actor.anonymised` per tenant.
 
@@ -1557,6 +1573,312 @@ final class OrganisationBrand implements CrmBrandProviderInterface
     }
 }
 ```
+
+## Forecast and goals (0.17.0)
+
+With `forecast.enabled` (needs `pipeline.enabled`; see CONFIGURATION "Forecast, goals and teams") the CRM gains the
+*Forecast* and *Goals* tabs. Contract: [design/PHASE_G_FORECAST_GOALS.md](design/PHASE_G_FORECAST_GOALS.md).
+
+### Forecast categories and overrides
+
+Every open deal has an **effective category**: `pipeline`, `best_case`, `commit` or `omitted`; won deals are `closed`;
+lost and trashed deals are not in the forecast.
+
+| Deal | Effective category | Source |
+| --- | --- | --- |
+| won | `closed` | outcome (never overridable) |
+| open, with an override | the override | override |
+| open, its stage mapped | the stage's category | stage |
+| open, stage not mapped | `pipeline` | stage |
+
+- **Stage mapping** (`manage`): *Funnels → Forecast categories* (`/admin/funnels/{id}/forecast`) sets one category per
+  open stage (never `closed`; won and lost stages have none). Audited `crm.forecast.stage_mapped`; not written to any
+  deal's history.
+- **Override** (`edit` on the deal and one of: the deal's owner; a manager of the owner's teams with
+  `forecast_view_team`; `manage`): the deal page's *Forecast* row offers *Change* (dialog: category, reason) and
+  *History*. Clearing the override goes back to the stage's category. A reason is optional unless the tenant setting
+  *Reason required* is on. Every set or clear writes one history row (from / to, effective before / after, author,
+  reason, `via` web / api / mcp / import / system, the API token id, the deal's month); setting the same category with
+  the same reason again writes nothing.
+- **Refused**: a won, lost or trashed deal (`crm_forecast_not_open`, API `CRM_014`); `closed` as a target; a deal whose
+  period of any kind is closed (`crm_forecast_period_closed`, API `CRM_015`); a stale version (`crm_forecast_stale`).
+- **Won or lost**: the stage move drops the override and writes a `system` history row in the same write unit; a
+  reopened deal starts from its stage's category.
+- **Who reads a deal's category, history and reasons (R-1)**: the deal's owner, a manager of the owner's teams with
+  `forecast_view_team`, and people with `forecast_view`. Anyone else who may view the deal sees "from stage" only;
+  `ForecastReaderInterface::dealForecast()` answers a restricted view and `history()` refuses (403).
+
+### The forecast page and period close
+
+`/forecast` shows one period (month, quarter or fiscal year of the tenant's calendar, with previous / next), a scope
+(*Me*, *My teams*, *Everyone* with `forecast_view`), a funnel and a currency, and per rep and team: closed, commit,
+best case, pipeline, weighted value, the goal, attainment and gap. Figures are per currency (never converted or summed
+across currencies); weighted values use `amount × (deal probability, else stage probability, else 0) / 100`. Open
+deals belong to the period of their expected close date, won deals to the period of their close instant in the
+tenant's time zone; the page counts open deals without a close date and open deals with a past close date. The header
+names the time zone and the fiscal start in use. A cell links to its drill-down list (`/forecast/deals`), which lists
+only the deals the viewer may view (hidden ones are counted).
+
+**Period close** (`goals_manage` **and** `forecast_view`; only a period that has ended in the tenant's zone): freezes
+every rep, team (the directory's membership at that moment, with the team's name as `label` and its `member_count`)
+and tenant line per currency in `crm_forecast_snapshot`, and freezes every goal of the period (`final_attained`).
+While closed, the page shows the snapshot ("Closed on … by …"), overrides of its deals and edits of its goals are
+refused. **Reopen** (same permissions, version checked) unfreezes the goals; the next close replaces the snapshot.
+`nowo:crm-kit:forecast:close-due` (daily, with `forecast.auto_close_after_days`) closes ended periods as the system.
+
+### Goals
+
+A goal is a metric, an assignee (a rep or a team), a period, a target, an optional funnel (deal metrics) and an
+optional name; one per metric, assignee, period, funnel and currency. Goals are created, edited and deleted with
+`goals_manage` (`/goals`, dialogs on demand).
+
+| Metric | Counts in the period (tenant's zone) | Attributed to |
+| --- | --- | --- |
+| `won_amount` | sum of won deals' amounts in the goal's currency (other currencies counted apart as "not counted") | the deal's owner |
+| `deals_created` | deals created, not trashed | the deal's owner |
+| `activities_logged` | calls, meetings not cancelled and e-mails logged by hand (no `source_key`); needs `activities.enabled` | the activity's author |
+| `tickets_closed` | reserved until the tickets of block D-1 | — |
+
+A team goal counts the deals of the team's **current** members (a rep in two teams counts for both; the tenant total
+once). Progress shows attainment and, while the period runs, the pace (ahead / on track / behind, ±5 %). A team goal
+whose team the directory no longer returns reads "team no longer exists", is never counted and can only be deleted.
+Reading goals follows the forecast lines: own goals with `view`, the managed teams' with `forecast_view_team` and the
+manager role, everyone's with `forecast_view`. `goals_manage` alone sets targets but shows no progress outside the
+person's own line.
+
+### In code
+
+```php
+use Nowo\CrmKitBundle\Domain\Enum\ForecastCategory;
+use Nowo\CrmKitBundle\Domain\Enum\ForecastScopeFilter;
+use Nowo\CrmKitBundle\Domain\Enum\GoalMetric;
+use Nowo\CrmKitBundle\Domain\Enum\PeriodKind;
+use Nowo\CrmKitBundle\Domain\Service\ForecastQuery;
+use Nowo\CrmKitBundle\Domain\Service\GoalInput;
+
+$view = $forecastReader->forecast(new ForecastQuery(PeriodKind::Quarter, scope: ForecastScopeFilter::MyTeams));
+$deal = $forecastService->override($dealId, ForecastCategory::Commit, 'Signed PO expected', $expectedVersion);
+$goal = $goalService->create(new GoalInput(GoalMetric::WonAmount, 'actor', 'ana', PeriodKind::Quarter, '2027-Q1', 5_000_000, 'EUR'));
+```
+
+`ForecastReaderInterface` (`forecast()`, `deals()`, `dealForecast()`, `history()`), `ForecastServiceInterface`
+(`override()`, `mapStage()`, `closePeriod()`, `reopenPeriod()`, `settings()`, `updateSettings()`),
+`GoalReaderInterface` (`goals()`, `goal()`), `GoalServiceInterface` (`create()`, `update()`, `delete()`) and
+`CrmTeamReaderInterface` (`teams()`, `myTeams()`) act for the session's actor; each resolves tenant, feature gate,
+actor and permission first (a deal, goal or period of another tenant is a 404). Money targets are in minor units.
+Events after commit: `ForecastCategoryChanged`, `ForecastPeriodClosed`, `ForecastPeriodReopened`, `GoalCreated`,
+`GoalUpdated`, `GoalDeleted`; audit keys `crm.forecast.*` and `crm.goal.*` (ids, kinds and counts only).
+
+### Permissions
+
+Checks run in the order tenant → feature gate and `forecast.enabled` → actor → `view` → the action's permission (403);
+a hidden, trashed or foreign deal, goal or period is a 404. "Manager of X" means `TeamRole::Manager` in a team of the
+directory that X belongs to.
+
+| Action | Permission |
+| --- | --- |
+| Forecast page, own line (deals the person owns), own goals | `view` |
+| Lines, totals and goals of the members of teams one manages | `forecast_view_team` **and** `TeamRole::Manager` in that team |
+| Every line, team, the tenant total, unassigned deals | `forecast_view` |
+| Own teams' team goals and totals as an aggregate (no teammates' lines) | `view`, only for teams of at least `teams.member_aggregates_min_size` members (default 3; 0 = never); no drill-down |
+| Amounts (sums, weighted values, money targets, attained values, gaps) | additionally `amounts_view` (else counts and percentages) |
+| Drill-down list of a cell | the line's rule **and** `view` on each deal |
+| Override or clear a deal's category | `edit` on the deal **and** one of: owner; manager of the owner with `forecast_view_team`; `manage` |
+| A deal's category, history and reasons (R-1) | `view` on the deal **and** one of: owner; manager of the owner with `forecast_view_team`; `forecast_view` |
+| Stage → category mapping, forecast settings | `manage` |
+| Create, edit, delete goals | `goals_manage` |
+| Close, reopen a period | `goals_manage` **and** `forecast_view` |
+| HubSpot goals and teams import | `import`; creating teams through the provisioner also `manage` |
+| Report types (built for the subscription's owner) | the explicit-actor port with `View`, `ForecastView`, `ForecastViewTeam`, `AmountsView` |
+
+- **R-1.** The deal forecast read rule above also applies to the API (`deal.forecast.get` answers `category: null,
+  restricted: true`; `deal.forecast.history` 403) and MCP.
+- **R-2.** Team aggregates shown to plain members are never drill-down links; `forecast.deals` and `/forecast/deals`
+  with a team scope refuse them (403).
+- **R-3.** The minimum size also applies to the team lines of a closed period's snapshot (the member count frozen at
+  close). It cannot stop differencing across overlapping teams or across periods (SECURITY "Forecast and goals").
+- **Team managers.** The directory role alone grants nothing: a manager without `forecast_view_team` sees and
+  overrides like a plain member.
+- **Sales manager grant (R-6).** Grant `goals_manage`, `forecast_view` and usually `amounts_view` together (Beacon's
+  *Sales manager*); inside it `forecast_view_team` is redundant (`forecast_view` covers every line), so it matters only
+  for team managers who are not sales managers.
+- **Fail closed (B-1).** The three permissions come from `CrmKitForecastAccessCheckerInterface` on the area checker
+  (`canViewForecast()`, `canViewTeamForecast()`, `canManageGoals()`, always with the tenant key; answer `false` for a
+  null one, R-4). A checker without it answers `false`, unless `security.forecast_fallback: manage`.
+
+```php
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitAccessCheckerInterface;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitForecastAccessCheckerInterface;
+
+final class CrmAreaAccess implements CrmKitAccessCheckerInterface, CrmKitForecastAccessCheckerInterface
+{
+    // … the CrmKitAccessCheckerInterface methods …
+
+    public function canViewForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null && $this->grants($user, $tenantKey, 'crm.forecast.view');
+    }
+
+    public function canViewTeamForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null && $this->grants($user, $tenantKey, 'crm.forecast.view_team');
+    }
+
+    public function canManageGoals(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null && $this->grants($user, $tenantKey, 'crm.goals.manage');
+    }
+}
+```
+
+### Teams: the directory and its rules
+
+`teams.directory` names your `Nowo\CrmKitBundle\Domain\Port\CrmTeamDirectoryInterface`:
+
+```php
+public function teams(TenantRef $tenant): array;                         // list<CrmTeam>, sorted by name, ≤ 500
+public function teamsOf(TenantRef $tenant, ActorRef $actor): array;      // list<TeamMembership> (team + role)
+public function membersOf(TenantRef $tenant, array $teams): array;       // ≤ 100 refs ⇒ array<string, list<TeamMember>>
+public function teamsByRefs(TenantRef $tenant, array $teams): array;     // ≤ 100 refs ⇒ array<string, CrmTeam>
+```
+
+Rules (the kit checks what it can):
+
+- **Tenant-scoped.** Never return another tenant's team or member. Keys of `membersOf()` / `teamsByRefs()` are the
+  requested team ids **byte for byte**; a foreign or unknown ref is left out (never an exception). The kit re-checks
+  every returned ref with `===` against the requested ones and drops the rest.
+- **Fresh per call.** The kit asks at most once per page or report build (in chunks of 100 refs) and keeps the answer
+  in a local variable, never in a service property. Cache on your side if you need to (with invalidation); the kit
+  never assumes it.
+- **Limits.** More than 500 teams: the first 500 are used and a warning is logged; more than 1 000 members per team:
+  the first 1 000 and a warning.
+- **Members.** Leave inactive members out (a removed member stops counting for the team). Roles are
+  `TeamRole::Manager` or `TeamRole::Member`. Only ids, names and roles cross the port: no e-mail addresses (display
+  names come from `CrmActorProfilesInterface`).
+- **Never reuse a `TeamRef`** for another team; announce a removed team through `teamRemoved()` (below).
+- **Names.** `TeamName` is 1–120 characters without control characters. A team name may contain a person's name
+  ("Ana's team"): pages always show the directory's current name; the name frozen in a snapshot is shown only for a
+  team the directory no longer returns.
+
+Defaults: `NullCrmTeamDirectory` (no teams: reps and the tenant total only; team goals cannot be created) and, for
+**single-tenant hosts only**, `nowo_crm_kit.bridge.task_board.team_directory` (TaskBoard's teams and roles, actor ids
+through `CrmTaskBoardUserResolverInterface`; any other tenant resolver fails the build because TaskBoard's teams have
+no tenant).
+
+**Provisioner (HubSpot teams, optional).** `teams.provisioner` names a `CrmTeamProvisionerInterface`:
+`ensureTeam(TenantRef, TeamProvisionRequest, ActorRef $confirmedBy): TeamRef` returns the team for the external key
+`hubspot:<account id>:<team id>`, creating it with that name when none exists (idempotent);
+`addMembers(TenantRef, TeamRef, list<ActorRef> $actors, ActorRef $confirmedBy)` adds members (role member) and never
+removes or demotes. Both are called by the HubSpot import only, between its write units (never inside a kit
+transaction), after the person confirmed the mapping step; `$confirmedBy` is that person, so decide with your own
+rules. The kit passes only actors that `CrmActorDirectoryInterface` knows in the tenant; re-check each is an active
+member. Own your transaction and idempotency. Throw `Domain\Exception\TeamProvisionDenied` (a code only) to refuse: the
+row outcome is `team_provision_denied` and the import continues; any other exception pauses the import with
+`hubspot_team_provision_failed`.
+
+**Calendar (optional).** `forecast.calendar` names a `CrmTenantCalendarInterface`: `timeZoneOf(TenantRef): ?TimeZoneId`
+and `fiscalStartMonth(TenantRef): ?int` (1..12). Per value, your non-null answer wins, else the tenant's settings,
+else `forecast.default_time_zone` / January; the settings page shows the field read-only ("set by the host") while you
+answer it. A month outside 1..12 is a `LogicException` at first use. Quarters and years follow the fiscal start
+(`fiscal_start_month = 4`: `2026-Q1` is April – June 2026, `FY2026` April 2026 – March 2027). Periods and goals store
+their start and end dates, so a later change does not move them; a closed period keeps its zone.
+
+### Team removal and tenant deletion (system APIs)
+
+```php
+use Nowo\CrmKitBundle\Domain\Port\CrmForecastTenantPurgeInterface;   // service nowo_crm_kit.forecast_tenant_purge
+use Nowo\CrmKitBundle\Domain\Port\CrmTeamLifecycleInterface;         // service nowo_crm_kit.team_lifecycle
+
+$deleted = $teamLifecycle->teamRemoved($tenant, $teamRef);   // open goals deleted
+$rows    = $tenantPurge->purgeTenant($tenant);                // every forecast and goal row of the tenant
+```
+
+- `teamRemoved()` (after the commit that removed the team): in one write unit deletes the team's goals of **open**
+  periods (audited `crm.goal.deleted`, `via = system`; the `goals` counter released), keeps closed periods, their
+  snapshots and frozen goals, and un-maps the HubSpot team map rows pointing at the team. Idempotent (a second call
+  returns 0). Until it runs, such goals read "team no longer exists" and are never counted.
+- `purgeTenant()` (after the commit that deleted the tenant; also `nowo:crm-kit:forecast:purge-tenant <tenant>`):
+  deletes the tenant's override history, overrides, stage mappings, snapshots (with their team labels), goals,
+  periods, settings, HubSpot team map, the `goals` counter and the goals' HubSpot references, in batches of 200 rows
+  per write unit; audited `crm.forecast.tenant_purged` with the count; a second call returns 0. The tenant's other
+  CRM tables stay yours to purge.
+- **Durable retry (R-5).** Both may answer a lock conflict (`CONFLICT_001`). Call them **through a durable retry** —
+  a Messenger message with retries, or an outbox row processed until it succeeds — never only inline in the request
+  that removed the team or the tenant: a lost call leaves goals uncleaned (never wrong figures) or rows behind.
+  Retries are safe.
+- **System APIs.** No actor and no permission check: call them only from trusted server-side code, never from a page,
+  an API endpoint or an agent tool. Both refuse to start inside an open transaction.
+
+### Reports (ReportKit)
+
+With ReportKit ^0.3 and `forecast.report_kit: true`, three report types register: `crm_forecast` (period kind and
+offset, scope `me` / `teams` / `all`, currency), `crm_goals` (period kind and offset, metric, assignee kind) and
+`crm_activity` (activities logged per person and kind in a 7 / 30 / 90-day window; with `activities.enabled`). The
+funnel and team filters are not parameters yet (ReportKit ^0.3 has no free-text parameter): the reports cover every
+funnel and team. Period boundaries use the tenant's zone whatever the recipient's.
+
+Every build, interactive or scheduled, maps the ReportKit request to a tenant and an actor through
+`Nowo\CrmKitBundle\Bridge\ReportKit\CrmReportSubjectResolverInterface::subject(ReportRequest): ?CrmReportSubject`
+and then applies the permissions above through the **explicit-actor port** (`security.actor_access_checker`,
+`isGrantedTo()` for `View`, `ForecastView`, `ForecastViewTeam`, `AmountsView`):
+
+- **B-13.** Without an explicit-actor port every type builds only "not available: actor access checker not
+  configured". A recipient who lost access gets the "not available" report, never old figures.
+- **B-14.** The default resolver takes the request's single context as the tenant and the owner's id as the actor,
+  **only with the default single-tenant resolver**; with any other it refuses every request (the build logs a warning).
+  A multi-tenant host registers its own service under the interface's id and maps its owner and organisation refs, so
+  a project or other context is never read as a tenant.
+
+```php
+use Nowo\CrmKitBundle\Bridge\ReportKit\CrmReportSubject;
+use Nowo\CrmKitBundle\Bridge\ReportKit\CrmReportSubjectResolverInterface;
+use Nowo\ReportKitBundle\Contract\ReportRequest;
+
+final class OrganisationReportSubjects implements CrmReportSubjectResolverInterface
+{
+    public function subject(ReportRequest $request): ?CrmReportSubject
+    {
+        $organisation = $this->organisationOf($request->parameters->context); // null for a project context
+        $actor        = $this->actorOf($request->owner);
+
+        return $organisation === null || $actor === null ? null : new CrmReportSubject($organisation, $actor);
+    }
+}
+```
+
+### HubSpot goals and teams
+
+With `import.hubspot.enabled`, `import.hubspot.goals` (default `true`) and `forecast.enabled`, the start step offers
+**teams** and **goals** (stages after the existing ones: teams, then goals). Both scopes are optional
+(`settings.users.teams.read`, `crm.objects.goals.read`); an account without them is not offered the choice.
+
+- **Teams.** HubSpot's teams (from the owners' `teams`, or `/settings/v3/users/teams` with its scope) are matched to
+  your teams by name (case-insensitive), or offered as "create" (with a provisioner and `manage`) or "skip"; the
+  choice is kept in `crm_team_map`. With a provisioner the run creates the team and adds the members whose HubSpot
+  user maps to a known actor (`owner_unmatched` otherwise); without one, memberships are reported only
+  (`team_membership_not_applied`).
+- **Goals.** Each goal target maps its assignee (user → actor through the owners, team → mapped team; else
+  `assignee_unmatched`), its start and end to exactly one month, quarter or fiscal year of the tenant (else
+  `unsupported_period`), its type to a metric (else `unsupported_goal_type`, never guessed) and its amount to the
+  account's company currency; then it is created or updated by HubSpot id (`crm_external_ref`, `goal_targets`). A goal
+  of a closed period is left (`period_closed`); a manual goal with the same key follows the duplicate policy. A second
+  run creates nothing new.
+- **Unverified property names.** `src/Application/HubSpot/HubSpotGoalProperties.php` is the one place naming the
+  goal properties: `hs_goal_name`, `hs_target_amount`, `hs_start_datetime`, `hs_end_datetime` are documented by
+  HubSpot; **`hs_assignee_user_id`, `hs_assignee_team_id`, `hs_kpi_type` and the type values (`revenue`, `deals_won`,
+  `deals_created`, `tickets_closed`) are UNVERIFIED** until checked against a sandbox account. Until then a goal whose
+  type is not recognised is skipped.
+- **Manual edits.** A re-run updates target and name whenever HubSpot's value differs from the goal's: the external
+  ref keeps no hash of the last import, so a manual edit made after an import is overwritten when HubSpot holds
+  another value (ROADMAP).
+
+### Through the API and MCP
+
+Thirteen operations under `{api.http.prefix}/crm/v1` (with `api.enabled`; the routes with `api.http.enabled`) and
+eleven MCP tools: `forecast.get`, `forecast.deals`, `deal.forecast.get`, `deal.forecast.history`, `deal.forecast.set`
+(`If-Match`), `goals.list`, `goal.get`, `goal.create`, `goal.update`, `goal.delete`, `teams.list` and, not offered to
+agents and outside every default token capability, `forecast.period.close` / `.reopen`. Capabilities, codes
+(`CRM_014`, `CRM_015`) and payloads: [API.md](API.md).
 
 ## Knowledge-base suggestions (port, 0.16.0)
 

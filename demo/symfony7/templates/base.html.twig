@@ -6,6 +6,8 @@
     {% set _nav = _nav|merge([
         {label: 'Companies', route: 'nowo_crm_kit_list', params: {type: 'companies'}, section: 'CRM', testid: 'demo-nav-companies'},
         {label: 'Contacts', route: 'nowo_crm_kit_list', params: {type: 'contacts'}, section: 'CRM', testid: 'demo-nav-contacts'},
+        {label: 'Forecast', route: 'nowo_crm_kit_forecast', active: ['nowo_crm_kit_forecast', 'nowo_crm_kit_forecast_deals'], section: 'CRM', testid: 'demo-nav-forecast'},
+        {label: 'Goals', route: 'nowo_crm_kit_goals', active: ['nowo_crm_kit_goal*'], section: 'CRM', testid: 'demo-nav-goals'},
     ]) %}
     {% if is_granted('ROLE_SALES') %}
         {% set _nav = _nav|merge([

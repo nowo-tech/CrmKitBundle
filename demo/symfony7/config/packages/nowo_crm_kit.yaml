@@ -12,9 +12,26 @@ nowo_crm_kit:
         settings_roles: [ROLE_ADMIN]
         export_roles: [ROLE_ADMIN]
         erase_roles: [ROLE_ADMIN]
+        # 0.17.0 (forecast and goals, fail closed): Ada sees every line and closes periods, sales people see the lines
+        # of the teams they manage (with the manager role in App\Crm\DemoTeams), every CRM user sees their own line.
+        forecast_view_roles: [ROLE_ADMIN]
+        forecast_view_team_roles: [ROLE_SALES]
+        goals_manage_roles: [ROLE_ADMIN]
     ui:
         enabled: true
         path: /crm
+    # 0.3.0: deal funnels, lifecycle funnels, next actions (the built-in task list).
+    pipeline:
+        enabled: true
+    # 0.17.0: forecast categories with override history, period close and goals per rep / team and period over the
+    # demo's two teams (App\Crm\DemoTeams; Sales North has three members, Sales South two: below the default minimum
+    # size of team figures for plain members). Time zone and fiscal start come from the Settings page (no host calendar).
+    teams:
+        directory: App\Crm\DemoTeams
+    forecast:
+        enabled: true
+        default_time_zone: Europe/Madrid
+        default_currency: EUR
     roles:
         catalogue: [customer, supplier, partner, distributor]
     affiliations:

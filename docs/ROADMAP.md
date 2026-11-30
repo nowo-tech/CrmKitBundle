@@ -15,12 +15,12 @@ contract revision (tables, services, concurrency) before it is built.
   - [Reuse matrix](#reuse-matrix)
   - [Old phases and spec 254](#old-phases-and-spec-254)
   - [Block A — activities and templates (A-1 0.11.0, A-2 0.13.0)](#block-a--activities-and-templates-a-1-0110-a-2-0130)
-  - [Block B — mailbox sync and tracking (CrmKit 0.17.0)](#block-b--mailbox-sync-and-tracking-crmkit-0170)
+  - [Block B — mailbox sync and tracking (CrmKit 0.18.0)](#block-b--mailbox-sync-and-tracking-crmkit-0180)
   - [Block C — products, line items and quotes (C-1 0.14.0, C-2 0.16.0)](#block-c--products-line-items-and-quotes-c-1-0140-c-2-0160)
   - [Block D — tickets, SLA and support inbox (D-1 0.19.0, D-2 0.20.0, D-3 later)](#block-d--tickets-sla-and-support-inbox-d-1-0190-d-2-0200-d-3-later)
   - [Block E — segments and forms (E-1 0.21.0, E-2 0.22.0)](#block-e--segments-and-forms-e-1-0210-e-2-0220)
   - [Block F — automation, sequences and lead scoring (F-1 0.23.0, F-2 0.24.0, F-3 0.25.0)](#block-f--automation-sequences-and-lead-scoring-f-1-0230-f-2-0240-f-3-0250)
-  - [Block G — forecast, goals and teams (CrmKit 0.26.0)](#block-g--forecast-goals-and-teams-crmkit-0260)
+  - [Block G — forecast, goals and teams (CrmKit 0.17.0)](#block-g--forecast-goals-and-teams-crmkit-0170)
   - [Block H — knowledge base (WikiBundle `published_spaces`; CrmKit bridge in 0.20.0)](#block-h--knowledge-base-wikibundle-published_spaces-crmkit-bridge-in-0200)
   - [Block I — meeting scheduling links (CrmKit 0.27.0)](#block-i--meeting-scheduling-links-crmkit-0270)
   - [HubSpot scopes (verification)](#hubspot-scopes-verification)
@@ -115,7 +115,7 @@ when they are scheduled (numbers move up when another release lands first; the o
 | **A-1** activities | 0.11.0 | Kinds `call`, `meeting`, `email`; log dialogs; timeline filter by kind and person; fan-out contact → companies / deals; pinned notes; @mentions; host activity source; meetings on TaskBoard's calendar + ICS download (MailKit invite part a follow-up); HubSpot notes / calls / meetings / tasks built as 0.12.0 (T004, `specs/004-hubspot-activities/`) | `activities.enabled` | TaskBoard (event source, as is), NotifyKit 0.3 (as is), MilkdownEditor mentions (as is), **MailKit: ICS invites** (follow-up), SearchKit | v1.176 |
 | H1 / H2 / Z1 / H3 | 0.10.0 / next free minors after A-2 | HubSpot import (spec 253), Zoho import Z1 (spec 253 block Z) | `import.hubspot.*`, `import.zoho.*` | — | v1.174 (H1) |
 | **A-2** templates | 0.13.0 | Personal and shared e-mail templates, snippets, closed merge-field resolver, consent purpose per template; *Write e-mail* insert; sent mail logged as `email` | `templates.enabled` | **MailKit: stored templates + placeholder registry** (CrmKit adds the CRM placeholders) | v1.176 or v1.177 |
-| **B** mailbox sync + tracking | 0.17.0 (job-written and private `email` activities already in 0.15.0) | Auto-link by exact contact e-mail, `email` activities from linked messages, open / click signal, reply detection; HubSpot e-mails (metadata; bodies on opt-in) | `mail_link.enabled` | **MailKit B1: Graph delegated personal mailboxes** (spec 236 kit side); **MailKit B2: Gmail provider** (off until Google's review); **TimeTrack: OAuth helpers with extra scopes** (Q-254-15); MailKit tracking + ShortLink clicks (as is) | v1.177 (Outlook); Gmail by configuration later |
+| **B** mailbox sync + tracking | 0.18.0 (job-written and private `email` activities already in 0.15.0) | Auto-link by exact contact e-mail, `email` activities from linked messages, open / click signal, reply detection; HubSpot e-mails (metadata; bodies on opt-in) | `mail_link.enabled` | **MailKit B1: Graph delegated personal mailboxes** (spec 236 kit side); **MailKit B2: Gmail provider** (off until Google's review); **TimeTrack: OAuth helpers with extra scopes** (Q-254-15); MailKit tracking + ShortLink clicks (as is) | v1.177 (Outlook); Gmail by configuration later |
 | **C-1** catalogue + line items | 0.14.0 (built 2026-11-29, Beacon v1.185) | Product catalogue, line items on deals, deal amount from items (per funnel), MRR / ARR; HubSpot products and line items | `catalog.enabled` | — (new in CrmKit; CurrencyKit only for an optional reference display) | v1.178 |
 | **C-2** quotes | 0.16.0 | Quotes with series numbering, versions, branded PDF, signed accept / reject link, immutable acceptance, won / lost on answer; HubSpot quotes (later minor, T022) | `quotes.enabled` | ReportKit PDF runner + brand-contracts (as is); PdfSignable later as a provider (as is) | v1.178 or v1.179 |
 | **D-1** tickets + SLA | 0.19.0 | `FunnelKind::Ticket`, priority, owner, team, links, board and list, SLA policies on business hours, pause, breach events; teams port; HubSpot tickets and ticket pipelines | `tickets.enabled` | **WorkingTime: business-time calculator**; TaskBoard teams (as is); NotifyKit (as is) | v1.179 |
@@ -127,7 +127,7 @@ when they are scheduled (numbers move up when another release lands first; the o
 | **F-1** scoring (phase S) | 0.23.0 | Explainable rule scoring, hot / warm / cold bands, breakdown, worker-safe recompute | `scoring.enabled` | — | v1.182 |
 | **F-2** circulars (phase E2) | 0.24.0 | Informative and marketing circulars through MailKit's queue, only from a verified domain | `campaigns.enabled` | MailKit (`sending_domains`, tracking) | v1.183 |
 | **F-3** automation + sequences | 0.25.0 | CRM triggers and actions for AutomationKit, the mailbox e-mail action and the sequence stop signals (reply, booking, unsubscribe); the sequences engine itself is AutomationKit's (Q-AK-1) | `automation.enabled` | **new `nowo-tech/automation-kit-bundle`** 0.1.0 (Q-254-7: repo created, contract first; Workflow evaluated first); WorkflowBundle through an AutomationKit action (as is); UiKit rule builder; OutboundUrlGuard (as is) | v1.184 |
-| **G** forecast, goals, teams | 0.26.0 | Forecast categories with override history, goals per rep / team and period; HubSpot goals and owners' teams | `forecast.enabled` | ReportKit (as is; CrmKit ships the report types in `Bridge/ReportKit`); TaskBoard teams (as is) | v1.185 (may swap with C or E) |
+| **G** forecast, goals, teams | 0.17.0 (built 2026-11-30, before B and F at Beacon's request) | Forecast categories with override history, period close, goals per rep / team and period, the team directory port; HubSpot goals and owners' teams | `forecast.enabled` | ReportKit ^0.3 (as is; CrmKit ships the report types in `Bridge/ReportKit`); TaskBoard teams for single-tenant hosts only (F-1) | after the tag (Beacon T062 – T064) |
 | **H** knowledge base | — (bridge in 0.20.0) | Published spaces; suggestions in ticket replies | — | **WikiBundle `published_spaces`** (next Wiki minor) | with D-2 or alone |
 | **I** booking links | 0.27.0 | Booking pages, availability (free / busy only), signed cancel / reschedule, meeting + ICS, sequence stop | `booking.enabled` | TaskBoard (event source, as is); **TimeTrack: busy-window reader** (Google / Microsoft) | v1.186 |
 
@@ -279,7 +279,7 @@ created, README only).
 - **HubSpot import (A-1).** Notes, calls, meetings, tasks (→ next actions) with their associations to companies,
   contacts and deals; owners → actors as in H1. Scopes: see [HubSpot scopes](#hubspot-scopes-verification).
 
-### Block B — mailbox sync and tracking (CrmKit 0.17.0)
+### Block B — mailbox sync and tracking (CrmKit 0.18.0)
 
 - **Shipped early in 0.15.0.** The write side a mailbox job needs: `EngagementJobLoggerInterface` logs `email`
   activities as the mailbox owner (or a system actor) without a session, idempotent per source key and record, with
@@ -493,7 +493,7 @@ created, README only).
   beyond ids.
 - **HubSpot import.** None (FR-101: workflows, sequences and scores are rebuilt, not imported).
 
-### Block G — forecast, goals and teams (CrmKit 0.26.0)
+### Block G — forecast, goals and teams (CrmKit 0.17.0)
 
 - **Reuse (owner rule).**
   - Forecast categories, overrides and goals: **new in CrmKit**, because no bundle models them.
@@ -510,6 +510,25 @@ created, README only).
 - **HubSpot import.** Goals and owners' teams.
 - **Contract (2026-11-30).** [design/PHASE_G_FORECAST_GOALS.md](design/PHASE_G_FORECAST_GOALS.md): G is built before F
   (Beacon); ports, tables, permissions, concurrency, HubSpot scopes and owner questions Q-G-1..19.
+- **Built in 0.17.0 (G before F, and before B's mail linking).** The team directory port (`CrmTeamDirectoryInterface`,
+  null and single-tenant TaskBoard adapters), the provisioner and calendar ports, forecast categories with stage
+  mapping, overrides and their history, the period close with snapshots and reopen, goals for four metrics
+  (`tickets_closed` reserved for D-1) with attainment and pace, the lifecycle and tenant-purge system APIs, the
+  permissions `forecast_view`, `forecast_view_team`, `goals_manage` (fail closed), the pages, the `/crm/v1`
+  operations and MCP tools, the ReportKit types `crm_forecast`, `crm_goals`, `crm_activity`, the HubSpot goals and
+  teams import (optional scopes) and the GDPR kinds. The ROADMAP's reuse verdict "TaskBoard teams as is" is narrowed to
+  single-tenant hosts (TaskBoard teams have no tenant). Draft PR; pre-tag audit pending.
+- **Later (not in 0.17.0).**
+  - Forecast submissions (a rep's or a manager's submitted number per period), currency conversion (CurrencyKit
+    rates), custom periods for HubSpot goals that match no month, quarter or fiscal year (Q-G-18).
+  - HubSpot manual-edit protection by hash: the import overwrites a manual edit of a goal's target or name whenever
+    HubSpot's value differs, because `crm_external_ref` keeps no hash of the last imported values.
+  - The HubSpot goal property names to confirm on a sandbox account (`hs_assignee_user_id`, `hs_assignee_team_id`,
+    `hs_kpi_type` and the type values in `HubSpotGoalProperties`); until then unknown goal types are skipped.
+  - ReportKit funnel and team filters on `crm_forecast` / `crm_goals` once ReportKit offers free-text parameters.
+  - `teams.record_visibility` (team managers see their members' records with resource scoping): the key exists, the
+    listener does not yet.
+  - The `crm_sla` report type ships with D-1.
 
 ### Block H — knowledge base (WikiBundle `published_spaces`; CrmKit bridge in 0.20.0)
 

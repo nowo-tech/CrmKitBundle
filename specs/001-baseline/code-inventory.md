@@ -2,10 +2,10 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/crm-kit-bundle`  
-**Last audited**: 2026-11-29 (0.16.0: 755/755 files, the 81 quote files mapped; 0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
+**Last audited**: 2026-11-30 (0.17.0: 892/892 files, the 136 phase G files mapped, the 63 changed files tagged with their FR-G ids and 10 earlier 0.15.0-0.16.1 files that were missing added; 0.16.0: 755/755 files, the 81 quote files mapped; 0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
 
-Scope: every file under `src/`. Audit command: `find src -type f | wc -l` → **755** (0.16.0, 81 new quote files; **665** with 0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (428 PHP files, 26 Doctrine XML
-mappings, 36 Twig views, 7 translation files, assets and CSS). Sections headed `0.3.0-0.6.0` were added by the
+Scope: every file under `src/`. Audit command: `find src -type f | wc -l` (= `git ls-files src | wc -l`) → **892** (0.17.0, 136 new phase G files; **755** with 0.16.0, 81 new quote files; **665** with 0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (767 PHP files, 48 Doctrine XML
+mappings, 60 Twig views, 7 translation files, assets and CSS). Sections headed `0.3.0-0.6.0` were added by the
 2026-11-22 refresh, sections headed `0.7.0-0.10.x` by the 2026-11-24 refresh.
 
 Requirement ids are those of [`spec.md`](spec.md#requirements).
@@ -14,7 +14,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/NowoCrmKitBundle.php` | FR-CONFIG-001, FR-EM-001 |
+| `src/NowoCrmKitBundle.php` | FR-CONFIG-001, FR-EM-001, FR-G1, FR-G11 |
 
 ### Domain: models (17)
 
@@ -44,7 +44,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | --- | --- |
 | `src/Domain/Enum/ActivityKind.php` | FR-TL-001 |
 | `src/Domain/Enum/ConsentSource.php` | FR-GDPR-001 |
-| `src/Domain/Enum/CrmPermission.php` | FR-GATE-001 |
+| `src/Domain/Enum/CrmPermission.php` | FR-GATE-001, FR-G6 |
 | `src/Domain/Enum/CrmResource.php` | FR-LIMIT-001 |
 | `src/Domain/Enum/DuplicatePolicy.php` | FR-IMP-001 |
 | `src/Domain/Enum/FieldType.php` | FR-FIELD-001 |
@@ -152,7 +152,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | Source file | Requirement IDs |
 | --- | --- |
 | `src/Domain/Exception/AccessDeniedException.php` | FR-GATE-001 |
-| `src/Domain/Exception/ConflictException.php` | FR-GATE-001, FR-CONC-001 |
+| `src/Domain/Exception/ConflictException.php` | FR-GATE-001, FR-CONC-001, FR-G8, FR-G10 |
 | `src/Domain/Exception/CrmException.php` | FR-GATE-001 |
 | `src/Domain/Exception/InvalidInputException.php` | FR-GATE-001 |
 | `src/Domain/Exception/NotAvailableException.php` | FR-GATE-001 |
@@ -207,7 +207,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | Source file | Requirement IDs |
 | --- | --- |
 | `src/Infrastructure/Doctrine/BinaryCollation.php` | FR-SEC-006 |
-| `src/Infrastructure/Doctrine/CrmMetadataListener.php` | FR-SEC-006, FR-EM-001 |
+| `src/Infrastructure/Doctrine/CrmMetadataListener.php` | FR-SEC-006, FR-EM-001, FR-G11 |
 | `src/Infrastructure/Doctrine/DoctrineCrmStore.php` | FR-ARCH-001, FR-SEC-006, FR-LIMIT-001, FR-IMP-001 |
 | `src/Infrastructure/Doctrine/DoctrineTransactionRunner.php` | FR-CONC-001, FR-EM-001, FR-WORKER-001 |
 | `src/Infrastructure/Doctrine/Type/UtcDateTimeImmutableType.php` | FR-EM-001 |
@@ -216,11 +216,11 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Infrastructure/Symfony/DependencyInjection/Compiler/CrmPortsPass.php` | FR-PORT-001, FR-CONC-001, FR-SEARCH-001 |
+| `src/Infrastructure/Symfony/DependencyInjection/Compiler/CrmPortsPass.php` | FR-PORT-001, FR-CONC-001, FR-SEARCH-001, FR-G2, FR-G14 |
 | `src/Infrastructure/Symfony/DependencyInjection/Compiler/PrivateEntityManagerPass.php` | FR-EM-001 |
-| `src/Infrastructure/Symfony/DependencyInjection/ConfigurationTree.php` | FR-CONFIG-001 |
+| `src/Infrastructure/Symfony/DependencyInjection/ConfigurationTree.php` | FR-CONFIG-001, FR-G1 |
 | `src/Infrastructure/Symfony/DependencyInjection/ParameterFlattener.php` | FR-CONFIG-001 |
-| `src/Infrastructure/Symfony/DependencyInjection/ServiceDefinitions.php` | FR-CONFIG-001 |
+| `src/Infrastructure/Symfony/DependencyInjection/ServiceDefinitions.php` | FR-CONFIG-001, FR-G1 |
 
 ### Infrastructure: port defaults (6)
 
@@ -250,19 +250,19 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | --- | --- |
 | `src/Infrastructure/Symfony/Command/CountersRebuildCommand.php` | FR-LIMIT-001 |
 | `src/Infrastructure/Symfony/Command/ImportResumeCommand.php` | FR-IMP-001 |
-| `src/Infrastructure/Symfony/Command/PurgeCommand.php` | FR-GDPR-003 |
+| `src/Infrastructure/Symfony/Command/PurgeCommand.php` | FR-GDPR-003, FR-G16 |
 
 ### Infrastructure: UI (routing, controllers, forms) (23)
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Infrastructure/Symfony/Controller/AdminController.php` | FR-UI-001 |
+| `src/Infrastructure/Symfony/Controller/AdminController.php` | FR-UI-001, FR-G12 |
 | `src/Infrastructure/Symfony/Controller/ImportController.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Controller/RecordController.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Controller/RecordForms.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Controller/RecordPage.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Controller/RecordPartsController.php` | FR-UI-001 |
-| `src/Infrastructure/Symfony/Controller/UiSupport.php` | FR-UI-001 |
+| `src/Infrastructure/Symfony/Controller/UiSupport.php` | FR-UI-001, FR-G12 |
 | `src/Infrastructure/Symfony/Form/ActionType.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Form/AffiliationType.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Form/ConsentType.php` | FR-UI-001 |
@@ -278,7 +278,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Infrastructure/Symfony/Form/SettingsType.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Form/TagType.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Form/TagsAssignType.php` | FR-UI-001 |
-| `src/Infrastructure/Symfony/Routing/UiRouteLoader.php` | FR-UI-001 |
+| `src/Infrastructure/Symfony/Routing/UiRouteLoader.php` | FR-UI-001, FR-G12 |
 
 ### Resources: Doctrine XML mapping (16)
 
@@ -308,7 +308,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Resources/views/_form.html.twig` | FR-UI-001 |
 | `src/Resources/views/admin/field.html.twig` | FR-UI-001 |
 | `src/Resources/views/admin/fields.html.twig` | FR-UI-001 |
-| `src/Resources/views/admin/settings.html.twig` | FR-UI-001 |
+| `src/Resources/views/admin/settings.html.twig` | FR-UI-001, FR-G12 |
 | `src/Resources/views/admin/tag.html.twig` | FR-UI-001 |
 | `src/Resources/views/admin/tags.html.twig` | FR-UI-001 |
 | `src/Resources/views/import/_dialog_fields.html.twig` (0.4.0) | FR-UI-002 |
@@ -340,23 +340,23 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Resources/translations/NowoCrmKitBundle.de.yaml` | FR-I18N-001 |
-| `src/Resources/translations/NowoCrmKitBundle.en.yaml` | FR-I18N-001 |
-| `src/Resources/translations/NowoCrmKitBundle.es.yaml` | FR-I18N-001 |
-| `src/Resources/translations/NowoCrmKitBundle.fr.yaml` | FR-I18N-001 |
-| `src/Resources/translations/NowoCrmKitBundle.it.yaml` | FR-I18N-001 |
-| `src/Resources/translations/NowoCrmKitBundle.nl.yaml` | FR-I18N-001 |
-| `src/Resources/translations/NowoCrmKitBundle.pt.yaml` | FR-I18N-001 |
+| `src/Resources/translations/NowoCrmKitBundle.de.yaml` | FR-I18N-001, FR-G12 |
+| `src/Resources/translations/NowoCrmKitBundle.en.yaml` | FR-I18N-001, FR-G12 |
+| `src/Resources/translations/NowoCrmKitBundle.es.yaml` | FR-I18N-001, FR-G12 |
+| `src/Resources/translations/NowoCrmKitBundle.fr.yaml` | FR-I18N-001, FR-G12 |
+| `src/Resources/translations/NowoCrmKitBundle.it.yaml` | FR-I18N-001, FR-G12 |
+| `src/Resources/translations/NowoCrmKitBundle.nl.yaml` | FR-I18N-001, FR-G12 |
+| `src/Resources/translations/NowoCrmKitBundle.pt.yaml` | FR-I18N-001, FR-G12 |
 
 ### 0.3.0-0.6.0: API operations and inputs (52)
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Api/CrmApiCapability.php` | FR-API-001 |
-| `src/Api/CrmApiCode.php` | FR-API-001 |
-| `src/Api/CrmApiGrant.php` | FR-API-001 |
+| `src/Api/CrmApiCapability.php` | FR-API-001, FR-G13 |
+| `src/Api/CrmApiCode.php` | FR-API-001, FR-G13 |
+| `src/Api/CrmApiGrant.php` | FR-API-001, FR-G13 |
 | `src/Api/CrmApiLevel.php` | FR-API-001 |
-| `src/Api/CrmApiOperation.php` | FR-API-001 |
+| `src/Api/CrmApiOperation.php` | FR-API-001, FR-G13 |
 | `src/Api/CrmApiPrincipal.php` | FR-API-001 |
 | `src/Api/CrmApiReach.php` | FR-API-001 |
 | `src/Api/CrmApiRefusal.php` | FR-API-001 |
@@ -387,12 +387,12 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Api/Operation/CrmApiCursorCodec.php` | FR-API-001 |
 | `src/Api/Operation/CrmApiDealOperations.php` | FR-API-001 |
 | `src/Api/Operation/CrmApiDuplicate.php` | FR-API-001 |
-| `src/Api/Operation/CrmApiErrors.php` | FR-API-001 |
+| `src/Api/Operation/CrmApiErrors.php` | FR-API-001, FR-G13 |
 | `src/Api/Operation/CrmApiGuard.php` | FR-API-001 |
 | `src/Api/Operation/CrmApiNextActionOperations.php` | FR-API-001 |
-| `src/Api/Operation/CrmApiOperations.php` | FR-API-001 |
+| `src/Api/Operation/CrmApiOperations.php` | FR-API-001, FR-G13 |
 | `src/Api/Operation/CrmApiPipeline.php` | FR-API-001 |
-| `src/Api/Operation/CrmApiReadOperations.php` | FR-API-001 |
+| `src/Api/Operation/CrmApiReadOperations.php` | FR-API-001, FR-G13 |
 | `src/Api/Operation/CrmApiRecordOperations.php` | FR-API-001 |
 | `src/Api/Operation/CrmApiRecords.php` | FR-API-001 |
 | `src/Api/Operation/CrmApiRelationOperations.php` | FR-API-001 |
@@ -432,12 +432,12 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Domain/Model/RoleAssignment.php` | FR-ACCESS-001 |
 | `src/Domain/Port/CrmBatchAccessCheckerInterface.php` | FR-ACCESS-001 |
 | `src/Domain/Port/CrmRecordVisibilityInterface.php` | FR-ACCESS-001 |
-| `src/Infrastructure/Symfony/DependencyInjection/Compiler/CrmKitWebUiSecurityPass.php` | FR-ACCESS-001 |
+| `src/Infrastructure/Symfony/DependencyInjection/Compiler/CrmKitWebUiSecurityPass.php` | FR-ACCESS-001, FR-G6 |
 | `src/Infrastructure/Symfony/Event/CrmKitEvents.php` | FR-ACCESS-001 |
 | `src/Infrastructure/Symfony/Event/RecordAccessCheckEvent.php` | FR-ACCESS-001 |
 | `src/Infrastructure/Symfony/Event/RecordVisibilityEvent.php` | FR-ACCESS-001 |
-| `src/Infrastructure/Symfony/Security/AllowAllCrmKitAccessChecker.php` | FR-ACCESS-001 |
-| `src/Infrastructure/Symfony/Security/ConfigurableCrmKitAccessChecker.php` | FR-ACCESS-001 |
+| `src/Infrastructure/Symfony/Security/AllowAllCrmKitAccessChecker.php` | FR-ACCESS-001, FR-G6 |
+| `src/Infrastructure/Symfony/Security/ConfigurableCrmKitAccessChecker.php` | FR-ACCESS-001, FR-G6 |
 | `src/Infrastructure/Symfony/Security/CrmActorResolverInterface.php` | FR-ACCESS-001 |
 | `src/Infrastructure/Symfony/Security/CrmKitAccessCheckerInterface.php` | FR-ACCESS-001 |
 | `src/Infrastructure/Symfony/Security/CrmKitAccessListener.php` | FR-ACCESS-001 |
@@ -445,7 +445,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Infrastructure/Symfony/Security/CrmResourceAccessChecker.php` | FR-ACCESS-001 |
 | `src/Infrastructure/Symfony/Security/IdentifierActorResolver.php` | FR-ACCESS-001 |
 | `src/Infrastructure/Symfony/Security/ScopedRecordVisibility.php` | FR-ACCESS-001 |
-| `src/Infrastructure/Symfony/Security/SecurityCrmAccessChecker.php` | FR-ACCESS-001 |
+| `src/Infrastructure/Symfony/Security/SecurityCrmAccessChecker.php` | FR-ACCESS-001, FR-G6 |
 | `src/Infrastructure/Symfony/Security/TenantAwareCrmKitAccessCheckerInterface.php` | FR-ACCESS-001 |
 | `src/Resources/config/doctrine/RoleAssignment.orm.xml` | FR-ACCESS-001 |
 
@@ -453,15 +453,15 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Application/ActorPersonalData.php` | FR-GDPR-004 |
-| `src/Application/Port/CrmActorDataStoreInterface.php` | FR-GDPR-004 |
+| `src/Application/ActorPersonalData.php` | FR-GDPR-004, FR-G16 |
+| `src/Application/Port/CrmActorDataStoreInterface.php` | FR-GDPR-004, FR-G16 |
 | `src/Application/PurgeClaim.php` | FR-GDPR-004 |
 | `src/Application/PurgeClaimLostException.php` | FR-GDPR-004 |
 | `src/Domain/Event/ActorAnonymised.php` | FR-GDPR-004 |
 | `src/Domain/Event/RecordsPurged.php` | FR-GDPR-004 |
 | `src/Domain/Port/CrmActorProfilesInterface.php` | FR-GDPR-004 |
-| `src/Domain/Service/CrmActorPersonalDataInterface.php` | FR-GDPR-004 |
-| `src/Infrastructure/Doctrine/DoctrineCrmActorDataStore.php` | FR-GDPR-004 |
+| `src/Domain/Service/CrmActorPersonalDataInterface.php` | FR-GDPR-004, FR-G16 |
+| `src/Infrastructure/Doctrine/DoctrineCrmActorDataStore.php` | FR-GDPR-004, FR-G16 |
 
 ### 0.3.0-0.6.0: Batch lookup and catalogue reads (7)
 
@@ -495,7 +495,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Application/Pipeline/DealInput.php` | FR-PIPE-001 |
 | `src/Application/Pipeline/DealQuery.php` | FR-PIPE-001 |
 | `src/Application/Pipeline/DealReader.php` | FR-PIPE-001 |
-| `src/Application/Pipeline/DealService.php` | FR-PIPE-001 |
+| `src/Application/Pipeline/DealService.php` | FR-PIPE-001, FR-G8 |
 | `src/Application/Pipeline/Decimal.php` | FR-PIPE-001 |
 | `src/Application/Pipeline/FunnelReader.php` | FR-PIPE-001 |
 | `src/Application/Pipeline/FunnelService.php` | FR-PIPE-001 |
@@ -503,8 +503,8 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Application/Pipeline/NextActionService.php` | FR-PIPE-001 |
 | `src/Application/Pipeline/NextActionViews.php` | FR-PIPE-001 |
 | `src/Application/Pipeline/PartyStageService.php` | FR-PIPE-001 |
-| `src/Application/Pipeline/PipelineHousekeeping.php` | FR-PIPE-001 |
-| `src/Application/Pipeline/PipelineSupport.php` | FR-PIPE-001 |
+| `src/Application/Pipeline/PipelineHousekeeping.php` | FR-PIPE-001, FR-G16 |
+| `src/Application/Pipeline/PipelineSupport.php` | FR-PIPE-001, FR-G8 |
 | `src/Application/Pipeline/Port/PipelineStoreInterface.php` | FR-PIPE-001 |
 | `src/Domain/Enum/DealStatus.php` | FR-PIPE-001 |
 | `src/Domain/Enum/FunnelKind.php` | FR-PIPE-001 |
@@ -560,24 +560,24 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | Source file | Requirement IDs |
 | --- | --- |
 | `src/Infrastructure/Symfony/Api/ConfiguredCrmApiTenantResolver.php` | FR-API-003 |
-| `src/Infrastructure/Symfony/Api/Controller/CrmApiController.php` | FR-API-003 |
+| `src/Infrastructure/Symfony/Api/Controller/CrmApiController.php` | FR-API-003, FR-G13 |
 | `src/Infrastructure/Symfony/Api/CrmApiAuthenticatorInterface.php` | FR-API-003 |
 | `src/Infrastructure/Symfony/Api/CrmApiExceptionListener.php` | FR-API-003 |
-| `src/Infrastructure/Symfony/Api/CrmApiRouteLoader.php` | FR-API-003 |
+| `src/Infrastructure/Symfony/Api/CrmApiRouteLoader.php` | FR-API-003, FR-G13 |
 | `src/Infrastructure/Symfony/Api/CrmApiTenantResolverInterface.php` | FR-API-003 |
-| `src/Infrastructure/Symfony/Api/PrincipalCaller.php` | FR-API-003 |
-| `src/Infrastructure/Symfony/Api/PrincipalCallerFactory.php` | FR-API-003 |
-| `src/Infrastructure/Symfony/Api/SecurityUserCrmApiAuthenticator.php` | FR-API-003 |
+| `src/Infrastructure/Symfony/Api/PrincipalCaller.php` | FR-API-003, FR-G6 |
+| `src/Infrastructure/Symfony/Api/PrincipalCallerFactory.php` | FR-API-003, FR-G6 |
+| `src/Infrastructure/Symfony/Api/SecurityUserCrmApiAuthenticator.php` | FR-API-003, FR-G13 |
 
 ### 0.3.0-0.6.0: Pipeline UI (23)
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Infrastructure/Symfony/Controller/PipelineAdminController.php` | FR-UI-003 |
-| `src/Infrastructure/Symfony/Controller/PipelineController.php` | FR-UI-003 |
+| `src/Infrastructure/Symfony/Controller/PipelineAdminController.php` | FR-UI-003, FR-G12 |
+| `src/Infrastructure/Symfony/Controller/PipelineController.php` | FR-UI-003, FR-G12 |
 | `src/Infrastructure/Symfony/Controller/PipelineForms.php` | FR-UI-003 |
 | `src/Infrastructure/Symfony/Controller/PipelineRecordBlock.php` | FR-UI-003 |
-| `src/Infrastructure/Symfony/Controller/UiOptions.php` | FR-UI-003 |
+| `src/Infrastructure/Symfony/Controller/UiOptions.php` | FR-UI-003, FR-G12 |
 | `src/Infrastructure/Symfony/Form/DealFilterType.php` | FR-UI-003 |
 | `src/Infrastructure/Symfony/Form/DealType.php` | FR-UI-003 |
 | `src/Infrastructure/Symfony/Form/FunnelType.php` | FR-UI-003 |
@@ -591,9 +591,9 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Resources/views/pipeline/_next_actions.html.twig` | FR-UI-003 |
 | `src/Resources/views/pipeline/_record.html.twig` | FR-UI-003 |
 | `src/Resources/views/pipeline/board.html.twig` | FR-UI-003 |
-| `src/Resources/views/pipeline/deal.html.twig` | FR-UI-003 |
+| `src/Resources/views/pipeline/deal.html.twig` | FR-UI-003, FR-G12 |
 | `src/Resources/views/pipeline/deals.html.twig` | FR-UI-003 |
-| `src/Resources/views/pipeline/funnel.html.twig` | FR-UI-003 |
+| `src/Resources/views/pipeline/funnel.html.twig` | FR-UI-003, FR-G12 |
 | `src/Resources/views/pipeline/funnels.html.twig` | FR-UI-003 |
 | `src/Resources/views/pipeline/stats.html.twig` | FR-UI-003 |
 
@@ -601,7 +601,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Application/HubSpot/HubSpotConnectionService.php` | FR-HUB-001 |
+| `src/Application/HubSpot/HubSpotConnectionService.php` | FR-HUB-001, FR-G15 |
 | `src/Application/HubSpot/HubSpotTokenOpener.php` | FR-HUB-001, FR-SECRET-001 |
 | `src/Bridge/DoctrineEncrypt/DoctrineEncryptCrmSecretBox.php` | FR-SECRET-001 |
 | `src/Bridge/OutboundUrlGuard/GuardedHubSpotRequestOptions.php` | FR-HUB-001, FR-HUB-002 |
@@ -629,14 +629,14 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | Source file | Requirement IDs |
 | --- | --- |
 | `src/Application/HubSpot/HubSpotErrors.php` | FR-HUB-002 |
-| `src/Application/HubSpot/HubSpotException.php` | FR-HUB-002 |
-| `src/Application/HubSpot/HubSpotImportService.php` | FR-HUB-002, FR-IMP-001 |
+| `src/Application/HubSpot/HubSpotException.php` | FR-HUB-002, FR-G15 |
+| `src/Application/HubSpot/HubSpotImportService.php` | FR-HUB-002, FR-IMP-001, FR-G15 |
 | `src/Application/HubSpot/HubSpotMapper.php` | FR-HUB-002 |
 | `src/Application/HubSpot/HubSpotRecordWriter.php` | FR-HUB-002, FR-GATE-001 |
-| `src/Application/HubSpot/HubSpotRunState.php` | FR-HUB-002 |
-| `src/Application/HubSpot/HubSpotRunner.php` | FR-HUB-002, FR-CONC-001 |
+| `src/Application/HubSpot/HubSpotRunState.php` | FR-HUB-002, FR-G15 |
+| `src/Application/HubSpot/HubSpotRunner.php` | FR-HUB-002, FR-CONC-001, FR-G15 |
 | `src/Application/HubSpot/NeedsPersonException.php` | FR-HUB-002, FR-GATE-001 |
-| `src/Application/HubSpot/Port/HubSpotReaderInterface.php` | FR-HUB-002 |
+| `src/Application/HubSpot/Port/HubSpotReaderInterface.php` | FR-HUB-002, FR-G15 |
 | `src/Application/HubSpot/Port/HubSpotStoreInterface.php` | FR-HUB-001, FR-HUB-002 |
 | `src/Application/Port/ExternalRefHooksInterface.php` | FR-HUB-002, FR-GDPR-002, FR-MERGE-001 |
 | `src/Domain/Enum/HubSpotObject.php` | FR-HUB-002 |
@@ -645,30 +645,30 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Domain/Read/HubSpot/HubSpotAssociation.php` | FR-HUB-002 |
 | `src/Domain/Read/HubSpot/HubSpotIdPage.php` | FR-HUB-002 |
 | `src/Domain/Read/HubSpot/HubSpotList.php` | FR-HUB-002 |
-| `src/Domain/Read/HubSpot/HubSpotOwner.php` | FR-HUB-002 |
+| `src/Domain/Read/HubSpot/HubSpotOwner.php` | FR-HUB-002, FR-G15 |
 | `src/Domain/Read/HubSpot/HubSpotOwnerPage.php` | FR-HUB-002 |
 | `src/Domain/Read/HubSpot/HubSpotPage.php` | FR-HUB-002 |
 | `src/Domain/Read/HubSpot/HubSpotProperty.php` | FR-HUB-002 |
 | `src/Domain/Read/HubSpot/HubSpotPropertyView.php` | FR-HUB-002 |
 | `src/Domain/Read/HubSpot/HubSpotRecord.php` | FR-HUB-002 |
-| `src/Domain/Read/HubSpot/HubSpotSchemaView.php` | FR-HUB-002 |
+| `src/Domain/Read/HubSpot/HubSpotSchemaView.php` | FR-HUB-002, FR-G15 |
 | `src/Domain/Service/HubSpotImportServiceInterface.php` | FR-HUB-002 |
 | `src/Domain/Value/HubSpotCursor.php` | FR-HUB-002, FR-SEC-006 |
-| `src/Domain/Value/HubSpotImportScope.php` | FR-HUB-002 |
+| `src/Domain/Value/HubSpotImportScope.php` | FR-HUB-002, FR-G15 |
 | `src/Domain/Value/HubSpotKey.php` | FR-HUB-002, FR-SEC-006 |
-| `src/Domain/Value/HubSpotMapping.php` | FR-HUB-002 |
+| `src/Domain/Value/HubSpotMapping.php` | FR-HUB-002, FR-G15 |
 | `src/Domain/Value/HubSpotNumericIdTrait.php` | FR-HUB-002, FR-SEC-006 |
 | `src/Domain/Value/HubSpotObjectId.php` | FR-HUB-002, FR-SEC-006 |
 | `src/Infrastructure/Doctrine/DoctrineHubSpotStore.php` | FR-HUB-001, FR-HUB-002, FR-CONC-001 |
-| `src/Infrastructure/HubSpot/HttpHubSpotReader.php` | FR-HUB-002 |
+| `src/Infrastructure/HubSpot/HttpHubSpotReader.php` | FR-HUB-002, FR-G15 |
 | `src/Infrastructure/HubSpot/HubSpotHttpClientFactory.php` | FR-HUB-002 |
 | `src/Infrastructure/HubSpot/HubSpotRequestOptionsInterface.php` | FR-HUB-002 |
-| `src/Infrastructure/Symfony/Controller/HubSpotImportController.php` | FR-HUB-001, FR-HUB-002, FR-UI-002 |
+| `src/Infrastructure/Symfony/Controller/HubSpotImportController.php` | FR-HUB-001, FR-HUB-002, FR-UI-002, FR-G15 |
 | `src/Infrastructure/Symfony/Form/HubSpotMappingType.php` | FR-HUB-002, FR-UI-002 |
-| `src/Infrastructure/Symfony/Form/HubSpotStartType.php` | FR-HUB-002, FR-UI-002 |
+| `src/Infrastructure/Symfony/Form/HubSpotStartType.php` | FR-HUB-002, FR-UI-002, FR-G15 |
 | `src/Resources/config/doctrine-hubspot/ExternalRef.orm.xml` | FR-HUB-002, FR-SEC-006 |
 | `src/Resources/views/import/_hubspot_state.html.twig` | FR-HUB-002, FR-UI-002 |
-| `src/Resources/views/import/hubspot/_body.html.twig` | FR-HUB-001, FR-HUB-002, FR-UI-002 |
+| `src/Resources/views/import/hubspot/_body.html.twig` | FR-HUB-001, FR-HUB-002, FR-UI-002, FR-G15 |
 | `src/Resources/views/import/hubspot/_mapping_table.html.twig` (0.10.3) | FR-HUB-002, FR-UI-002 |
 | `src/Resources/views/import/_primary.html.twig` (0.10.3) | FR-UI-002 |
 | `src/Resources/views/import/hubspot/dialog.html.twig` | FR-HUB-001, FR-HUB-002, FR-UI-002 |
@@ -701,7 +701,7 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 | `src/Domain/Read/Pipeline/DealListResult.php` | FR-UI-003 |
 | `src/Domain/TranslationDomain.php` | FR-I18N-001, FR-ARCH-001 |
 | `src/Infrastructure/Symfony/Controller/ListFilters.php` | FR-UI-001, FR-UI-003 |
-| `src/Infrastructure/Symfony/Controller/PipelineDialogs.php` | FR-UI-003 |
+| `src/Infrastructure/Symfony/Controller/PipelineDialogs.php` | FR-UI-003, FR-G12 |
 | `src/Infrastructure/Symfony/Controller/UiIcons.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Form/AdminFilterType.php` | FR-UI-001 |
 | `src/Infrastructure/Symfony/Form/FormProfile.php` | FR-UI-001, FR-ARCH-001 |
@@ -915,7 +915,7 @@ Requirement ids of [`specs/006-quotes/spec.md`](../006-quotes/spec.md#requiremen
 | `src/Application/Quote/Port/QuoteLinkThrottleInterface.php` | FR-Q7, FR-Q8 |
 | `src/Application/Quote/Port/QuoteMailTextsInterface.php` | FR-Q2, FR-Q5 |
 | `src/Application/Quote/Port/QuoteStoreInterface.php` | FR-Q2, FR-Q5 |
-| `src/Application/Quote/QuoteAnswers.php` | FR-Q7, FR-Q8 |
+| `src/Application/Quote/QuoteAnswers.php` | FR-Q7, FR-Q8, FR-G8 |
 | `src/Application/Quote/QuoteHousekeeping.php` | FR-Q3, FR-Q13 |
 | `src/Application/Quote/QuoteInput.php` | FR-Q2, FR-Q5 |
 | `src/Application/Quote/QuoteReader.php` | FR-Q2, FR-Q5 |
@@ -990,3 +990,166 @@ Requirement ids of [`specs/006-quotes/spec.md`](../006-quotes/spec.md#requiremen
 | `src/Domain/Read/Quote/QuoteSeriesTotals.php` | FR-Q16 |
 | `src/Domain/Service/CrmQuoteTotalsBySeriesInterface.php` | FR-Q16 |
 | `src/Domain/Service/QuoteTotalsQuery.php` | FR-Q16 |
+
+### 0.17.0: forecast categories, goals and teams (phase G, [spec 007](../007-forecast-goals/spec.md)) (136)
+
+Requirement ids of [`specs/007-forecast-goals/spec.md`](../007-forecast-goals/spec.md#requirements).
+
+| Source file | Requirement IDs |
+| --- | --- |
+| `src/Api/Input/CrmApiForecastDealQuery.php` | FR-G13 |
+| `src/Api/Input/CrmApiForecastFields.php` | FR-G13 |
+| `src/Api/Input/CrmApiForecastOverride.php` | FR-G13 |
+| `src/Api/Input/CrmApiForecastQuery.php` | FR-G13 |
+| `src/Api/Input/CrmApiForecastVersion.php` | FR-G13 |
+| `src/Api/Input/CrmApiGoalDraft.php` | FR-G13 |
+| `src/Api/Input/CrmApiGoalQuery.php` | FR-G13 |
+| `src/Api/Input/CrmApiPeriodRef.php` | FR-G13 |
+| `src/Api/Operation/CrmApiForecastOperations.php` | FR-G13 |
+| `src/Api/Read/CrmApiCellPage.php` | FR-G13 |
+| `src/Api/Read/CrmApiForecastPresenter.php` | FR-G13 |
+| `src/Application/Forecast/DealOutcomeHook.php` | FR-G8 |
+| `src/Application/Forecast/ForecastFigures.php` | FR-G7 |
+| `src/Application/Forecast/ForecastHousekeeping.php` | FR-G16 |
+| `src/Application/Forecast/ForecastReader.php` | FR-G7, FR-G6 |
+| `src/Application/Forecast/ForecastService.php` | FR-G7, FR-G8, FR-G9 |
+| `src/Application/Forecast/ForecastSupport.php` | FR-G7, FR-G4, FR-G17 |
+| `src/Application/Forecast/GoalAttainment.php` | FR-G10 |
+| `src/Application/Forecast/GoalReader.php` | FR-G10 |
+| `src/Application/Forecast/GoalService.php` | FR-G10 |
+| `src/Application/Forecast/Port/ForecastStoreInterface.php` | FR-G7 |
+| `src/Application/Forecast/TeamLifecycle.php` | FR-G5 |
+| `src/Application/Forecast/TeamReader.php` | FR-G2 |
+| `src/Application/HubSpot/HubSpotForecastWriter.php` | FR-G15 |
+| `src/Application/HubSpot/HubSpotGoalProperties.php` | FR-G15 |
+| `src/Application/HubSpot/HubSpotTeams.php` | FR-G15 |
+| `src/Application/Pipeline/Port/DealOutcomeHookInterface.php` | FR-G8 |
+| `src/Bridge/ReportKit/CrmActivityReportType.php` | FR-G14 |
+| `src/Bridge/ReportKit/CrmForecastReportType.php` | FR-G14 |
+| `src/Bridge/ReportKit/CrmGoalsReportType.php` | FR-G14 |
+| `src/Bridge/ReportKit/CrmReportSubject.php` | FR-G14 |
+| `src/Bridge/ReportKit/CrmReportSubjectResolverInterface.php` | FR-G14 |
+| `src/Bridge/ReportKit/CrmReportType.php` | FR-G14 |
+| `src/Bridge/ReportKit/DefaultCrmReportSubjectResolver.php` | FR-G14 |
+| `src/Bridge/TaskBoard/TaskBoardCrmTeamDirectory.php` | FR-G2 |
+| `src/Domain/Enum/CategorySource.php` | FR-G7 |
+| `src/Domain/Enum/ForecastCategory.php` | FR-G7 |
+| `src/Domain/Enum/ForecastScopeFilter.php` | FR-G7 |
+| `src/Domain/Enum/ForecastScopeKind.php` | FR-G7 |
+| `src/Domain/Enum/GoalAssigneeKind.php` | FR-G10 |
+| `src/Domain/Enum/GoalMetric.php` | FR-G10 |
+| `src/Domain/Enum/GoalSource.php` | FR-G10 |
+| `src/Domain/Enum/PeriodKind.php` | FR-G4 |
+| `src/Domain/Enum/PeriodStatus.php` | FR-G9 |
+| `src/Domain/Enum/TeamRole.php` | FR-G2 |
+| `src/Domain/Event/ForecastCategoryChanged.php` | FR-G8 |
+| `src/Domain/Event/ForecastPeriodClosed.php` | FR-G9 |
+| `src/Domain/Event/ForecastPeriodReopened.php` | FR-G9 |
+| `src/Domain/Event/GoalCreated.php` | FR-G10 |
+| `src/Domain/Event/GoalDeleted.php` | FR-G10 |
+| `src/Domain/Event/GoalUpdated.php` | FR-G10 |
+| `src/Domain/Exception/TeamProvisionDenied.php` | FR-G3 |
+| `src/Domain/Model/Forecast/DealForecast.php` | FR-G8, FR-G11 |
+| `src/Domain/Model/Forecast/ForecastChange.php` | FR-G8, FR-G11 |
+| `src/Domain/Model/Forecast/ForecastPeriodState.php` | FR-G9, FR-G11 |
+| `src/Domain/Model/Forecast/ForecastSettings.php` | FR-G1, FR-G11 |
+| `src/Domain/Model/Forecast/ForecastSnapshot.php` | FR-G9, FR-G11 |
+| `src/Domain/Model/Forecast/Goal.php` | FR-G10, FR-G11 |
+| `src/Domain/Model/Forecast/HubSpot/TeamMap.php` | FR-G15, FR-G11 |
+| `src/Domain/Model/Forecast/StageForecast.php` | FR-G7, FR-G11 |
+| `src/Domain/Port/CrmForecastTenantPurgeInterface.php` | FR-G5 |
+| `src/Domain/Port/CrmTeamDirectoryInterface.php` | FR-G2 |
+| `src/Domain/Port/CrmTeamLifecycleInterface.php` | FR-G5 |
+| `src/Domain/Port/CrmTeamProvisionerInterface.php` | FR-G3 |
+| `src/Domain/Port/CrmTenantCalendarInterface.php` | FR-G4 |
+| `src/Domain/Read/Forecast/CategoryFigures.php` | FR-G7 |
+| `src/Domain/Read/Forecast/DealForecastView.php` | FR-G8 |
+| `src/Domain/Read/Forecast/ForecastChangePage.php` | FR-G8 |
+| `src/Domain/Read/Forecast/ForecastChangeView.php` | FR-G8 |
+| `src/Domain/Read/Forecast/ForecastDealPage.php` | FR-G7 |
+| `src/Domain/Read/Forecast/ForecastDealRow.php` | FR-G7 |
+| `src/Domain/Read/Forecast/ForecastLine.php` | FR-G7 |
+| `src/Domain/Read/Forecast/ForecastSettingsView.php` | FR-G1 |
+| `src/Domain/Read/Forecast/ForecastView.php` | FR-G7 |
+| `src/Domain/Read/Forecast/GoalPage.php` | FR-G10 |
+| `src/Domain/Read/Forecast/GoalProgress.php` | FR-G10 |
+| `src/Domain/Read/Forecast/GoalView.php` | FR-G10 |
+| `src/Domain/Read/Forecast/PeriodCloseView.php` | FR-G9 |
+| `src/Domain/Read/Forecast/TeamView.php` | FR-G2 |
+| `src/Domain/Read/HubSpot/HubSpotGoal.php` | FR-G15 |
+| `src/Domain/Read/HubSpot/HubSpotGoalPage.php` | FR-G15 |
+| `src/Domain/Read/HubSpot/HubSpotTeam.php` | FR-G15 |
+| `src/Domain/Service/CrmTeamReaderInterface.php` | FR-G2 |
+| `src/Domain/Service/ForecastDealQuery.php` | FR-G7 |
+| `src/Domain/Service/ForecastMath.php` | FR-G7 |
+| `src/Domain/Service/ForecastQuery.php` | FR-G7 |
+| `src/Domain/Service/ForecastReaderInterface.php` | FR-G7 |
+| `src/Domain/Service/ForecastServiceInterface.php` | FR-G7 |
+| `src/Domain/Service/ForecastSettingsInput.php` | FR-G1 |
+| `src/Domain/Service/GoalInput.php` | FR-G10 |
+| `src/Domain/Service/GoalQuery.php` | FR-G10 |
+| `src/Domain/Service/GoalReaderInterface.php` | FR-G10 |
+| `src/Domain/Service/GoalServiceInterface.php` | FR-G10 |
+| `src/Domain/Value/CrmTeam.php` | FR-G2 |
+| `src/Domain/Value/FiscalCalendar.php` | FR-G4 |
+| `src/Domain/Value/ForecastPeriod.php` | FR-G4 |
+| `src/Domain/Value/ForecastScope.php` | FR-G7 |
+| `src/Domain/Value/GoalAssignee.php` | FR-G10 |
+| `src/Domain/Value/GoalTarget.php` | FR-G10 |
+| `src/Domain/Value/OverrideReason.php` | FR-G8 |
+| `src/Domain/Value/TeamMember.php` | FR-G2 |
+| `src/Domain/Value/TeamMembership.php` | FR-G2 |
+| `src/Domain/Value/TeamName.php` | FR-G2 |
+| `src/Domain/Value/TeamProvisionRequest.php` | FR-G3 |
+| `src/Domain/Value/TeamRef.php` | FR-G2 |
+| `src/Domain/Value/TimeZoneId.php` | FR-G4 |
+| `src/Infrastructure/Doctrine/DoctrineForecastStore.php` | FR-G11, FR-G17 |
+| `src/Infrastructure/Symfony/Command/ForecastCloseDueCommand.php` | FR-G9 |
+| `src/Infrastructure/Symfony/Command/ForecastPurgeTenantCommand.php` | FR-G5 |
+| `src/Infrastructure/Symfony/Controller/ForecastController.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Controller/ForecastDealBlock.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Controller/ForecastUi.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Controller/GoalController.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Form/ForecastFilterType.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Form/ForecastMappingType.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Form/ForecastOverrideType.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Form/ForecastSettingsType.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Form/GoalFilterType.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Form/GoalType.php` | FR-G12 |
+| `src/Infrastructure/Symfony/Port/NullCrmTeamDirectory.php` | FR-G2 |
+| `src/Infrastructure/Symfony/Security/CrmKitForecastAccessCheckerInterface.php` | FR-G6 |
+| `src/Infrastructure/Symfony/Security/ForecastAreas.php` | FR-G6 |
+| `src/Resources/config/doctrine-forecast-hubspot/TeamMap.orm.xml` | FR-G15 |
+| `src/Resources/config/doctrine-forecast/DealForecast.orm.xml` | FR-G11 |
+| `src/Resources/config/doctrine-forecast/ForecastChange.orm.xml` | FR-G11 |
+| `src/Resources/config/doctrine-forecast/ForecastPeriodState.orm.xml` | FR-G11 |
+| `src/Resources/config/doctrine-forecast/ForecastSettings.orm.xml` | FR-G11 |
+| `src/Resources/config/doctrine-forecast/ForecastSnapshot.orm.xml` | FR-G11 |
+| `src/Resources/config/doctrine-forecast/Goal.orm.xml` | FR-G11 |
+| `src/Resources/config/doctrine-forecast/StageForecast.orm.xml` | FR-G11 |
+| `src/Resources/views/forecast/_deal.html.twig` | FR-G12 |
+| `src/Resources/views/forecast/_history.html.twig` | FR-G12 |
+| `src/Resources/views/forecast/deals.html.twig` | FR-G12 |
+| `src/Resources/views/forecast/forecast.html.twig` | FR-G12 |
+| `src/Resources/views/forecast/goals.html.twig` | FR-G12 |
+| `src/Resources/views/forecast/history.html.twig` | FR-G12 |
+
+### 0.15.0-0.16.1: job actors, private activities, product paging, explicit-actor port (10)
+
+Files of 0.15.0 (job actors, private activities, deal anonymisation, product paging) and 0.16.1 (explicit-actor
+checker) that the 0.16.0 audit did not list; mapped by the 0.17.0 audit. Requirement ids of
+[`specs/002-activities/spec.md`](../002-activities/spec.md#requirements), [`specs/005-catalog/spec.md`](../005-catalog/spec.md#requirements)
+and [`spec.md`](spec.md#requirements).
+
+| Source file | Requirement IDs |
+| --- | --- |
+| `src/Application/Access/JobCaller.php` | FR-ACCESS-001 |
+| `src/Application/Engagement/CompanySourceTwins.php` | FR-ACT-003 |
+| `src/Domain/Enum/ActivityVisibility.php` | FR-ACT-004 |
+| `src/Domain/Port/CrmActorAccessCheckerInterface.php` | FR-ACCESS-001 |
+| `src/Domain/Read/Catalog/ProductListPage.php` | FR-C2 |
+| `src/Domain/Service/EngagementJobLoggerInterface.php` | FR-ACT-002, FR-ACCESS-001 |
+| `src/Domain/Value/ActivityActor.php` | FR-ACT-002 |
+| `src/Domain/Value/ActivitySourceKey.php` | FR-ACT-002 |
+| `src/Domain/Value/ActivitySourceMatch.php` | FR-ACT-002 |
+| `src/Domain/Value/SystemActor.php` | FR-ACCESS-001 |

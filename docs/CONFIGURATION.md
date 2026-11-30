@@ -21,6 +21,7 @@
 - [Activities (0.11.0)](#activities-0110)
 - [E-mail templates (0.13.0)](#e-mail-templates-0130)
 - [Quotes (0.16.0)](#quotes-0160)
+- [Forecast, goals and teams (0.17.0)](#forecast-goals-and-teams-0170)
 - [Later phases](#later-phases)
 - [Per-tenant settings](#per-tenant-settings)
 - [Container parameters](#container-parameters)
@@ -52,6 +53,10 @@ nowo_crm_kit:
         erase_roles: [ROLE_ADMIN]      # GDPR erasure
         amounts_roles: [ROLE_ADMIN]    # amounts and totals (phase B on)
         campaigns_roles: [ROLE_ADMIN]  # sending circulars (phase E2 on)
+        forecast_view_roles: [ROLE_ADMIN]       # (0.17.0) every forecast line, team and the tenant total
+        forecast_view_team_roles: [ROLE_ADMIN]  # (0.17.0) the lines of the teams one manages (with TeamRole::Manager)
+        goals_manage_roles: [ROLE_ADMIN]        # (0.17.0) goals; with forecast_view also period close / reopen
+        forecast_fallback: deny        # (0.17.0) deny | manage: a host checker without CrmKitForecastAccessCheckerInterface
         resource_scoping: false        # true: records open to their owner (or ownerless) and settings_roles by default
     feature:
         default_enabled: true      # ConfiguredFeatureGate: the CRM is on for every tenant
@@ -81,6 +86,7 @@ nowo_crm_kit:
             rate_limit: { max_attempts: 5, max_retry_after: 60 }
             connect_rate_limit: { limit: 5, interval: 600 }   # credential checks per tenant per window (seconds)
             browse_rate_limit: { limit: 60, interval: 600 }   # 0.10.1: HubSpot reads of the start / mapping pages per tenant
+            goals: true            # 0.17.0: offer goals and teams on the start step (needs forecast.enabled)
         messenger:                 # 0.10.0, any format
             enabled: false         # true: confirm / "Continue" dispatch RunCrmImport (symfony/messenger)
             units: 20              # 1..1000 chunks or pages per message
@@ -95,6 +101,7 @@ nowo_crm_kit:
     actor_email_lookup: null       # 0.10.0: service id of CrmActorEmailLookupInterface (HubSpot owners by e-mail)
     gdpr:
         purposes: [marketing_email, newsletter, tracking]   # distinct keys ^[a-z][a-z0-9_.]{0,63}$
+        keep_member_reasons: false # 0.17.0: keep a member's forecast override reasons when the member is anonymised
     roles:
         catalogue: [customer, supplier, partner]   # party roles; ≤ 32 distinct keys ^[a-z][a-z0-9_]{0,31}$
     affiliations:
@@ -142,6 +149,20 @@ nowo_crm_kit:
             interval: 300          # seconds (60-86400, rounded up to minutes)
     catalog:                       # 0.14.0: products, line items, deal amount from line items, MRR / ARR (see "Product catalogue")
         enabled: false             # needs pipeline.enabled
+    teams:                         # 0.17.0: the host's teams (see "Forecast, goals and teams")
+        directory: null            # CrmTeamDirectoryInterface service id; null = NullCrmTeamDirectory (no teams)
+        provisioner: null          # CrmTeamProvisionerInterface service id (HubSpot teams import); null = map only
+        record_visibility: false   # reserved (0.17.0 registers no listener for it yet)
+        member_aggregates_min_size: 3   # 0..1000: team figures for plain members only from this size; 0 = never
+    forecast:                      # 0.17.0 (phase G): forecast categories, period close, goals
+        enabled: false             # needs pipeline.enabled; tables, services, routes, menu entries, report types
+        calendar: null             # CrmTenantCalendarInterface service id; null = the kit settings only
+        default_time_zone: UTC     # IANA identifier
+        periods: [month, quarter, year]
+        default_currency: null     # ISO 4217; null = the most frequent deal currency of the tenant
+        auto_close_after_days: null   # 1..90: nowo:crm-kit:forecast:close-due; null = manual close only
+        goals: { metrics: [won_amount, deals_created, activities_logged], max_per_tenant: 5000 }
+        report_kit: true           # the ReportKit types when ReportKit ^0.3 is installed
     api:                           # 0.3.0: see API.md
         enabled: false             # the Api\Operation layer and the idempotency table (an MCP host needs only this)
         page_size: 25              # 10..100: default page of the keyset lists
@@ -198,6 +219,10 @@ the bundle's checkers.
 | `security.erase_roles` | `[ROLE_ADMIN]` | GDPR erasure (`canErase`) |
 | `security.amounts_roles` | `[ROLE_ADMIN]` | Deal amounts, quote and invoice totals, revenue figures, from phase B on (`canViewAmounts`) |
 | `security.campaigns_roles` | `[ROLE_ADMIN]` | Sending informative circulars, from phase E2 on (`canSendCampaigns`) |
+| `security.forecast_view_roles` | `[ROLE_ADMIN]` | **(0.17.0)** `forecast_view`: every forecast line, team and the tenant total, unassigned deals, everyone's goal progress (`canViewForecast`; Beacon `crm.forecast.view`); at least one role |
+| `security.forecast_view_team_roles` | `[ROLE_ADMIN]` | **(0.17.0)** `forecast_view_team`: with `TeamRole::Manager` in a team of the directory, the lines, totals and goals of that team's members and overriding their deals (`canViewTeamForecast`; Beacon `crm.forecast.view_team`); at least one role |
+| `security.goals_manage_roles` | `[ROLE_ADMIN]` | **(0.17.0)** `goals_manage`: create, edit, delete goals; with `forecast_view` also close and reopen periods (`canManageGoals`; Beacon `crm.goals.manage`); at least one role |
+| `security.forecast_fallback` | `deny` | **(0.17.0, B-1)** What a host `security.access_checker` that does not implement `CrmKitForecastAccessCheckerInterface` answers for the three forecast permissions: `deny` (fail closed) or `manage` (they follow `canManageSettings`; the build logs a warning naming the checker class) |
 | `security.access_checker` | `null` | Service id of your `CrmKitAccessCheckerInterface` (or `TenantAwareCrmKitAccessCheckerInterface`); null = `ConfigurableCrmKitAccessChecker` on the lists above |
 | `security.actor_access_checker` | `null` | **(0.16.1)** Service id of your `CrmActorAccessCheckerInterface`: the explicit-actor check (`isGrantedTo()`) of job writes as a person (`EngagementJobLoggerInterface::logAs()` with `ActivityActor::person()`); the container build fails when the service does not implement it. null = the `security.access_checker` service when it implements `CrmActorAccessCheckerInterface`, else the application access checker; when none implements it, every job write as a person is refused (deny by default). See [USAGE.md](USAGE.md#activities-written-by-jobs-0150) |
 | `security.allow_unauthenticated` | `false` | **DEV/DEMO only, refused in `prod`**: the pages without SecurityBundle or without signing in; the actor is then the shared id `anonymous` (a real user with that identifier would be the same actor), resource scoping is off and, without SecurityBundle, every area is open |
@@ -781,11 +806,83 @@ Without a document renderer or a mail sender, quotes can be made and edited but 
 `quote.send` answers `CRM_012`). Permissions: writes need `edit` on the deal and `amounts_view`; sending also
 `quotes_send` (a Beacon host maps `crm.quotes.send`).
 
+## Forecast, goals and teams (0.17.0)
+
+`forecast.enabled: true` (Beacon spec 254 block G; needs `pipeline.enabled: true`, the build fails otherwise) maps
+seven tables (mapping group `NowoCrmKitBundleForecast`), `crm_team_map` too while `import.hubspot.enabled` is on
+(`NowoCrmKitBundleForecastHubSpot`), adds two indexes to `crm_deal` (UPGRADING "To 0.17.0"), and registers the
+forecast and goal services, the system APIs `nowo_crm_kit.team_lifecycle` / `nowo_crm_kit.forecast_tenant_purge`,
+the commands `nowo:crm-kit:forecast:close-due` and `nowo:crm-kit:forecast:purge-tenant`, with `ui.enabled` the
+*Forecast* and *Goals* tabs and pages, with `api.enabled` the operations, and the ReportKit types. With it off nothing
+of it exists. The `teams` node is read in every case: `CrmTeamDirectoryInterface` is always registered.
+
+```yaml
+nowo_crm_kit:
+    pipeline:
+        enabled: true
+    teams:
+        directory: App\Crm\CrmTeamDirectory
+        provisioner: null
+        record_visibility: false
+        member_aggregates_min_size: 3
+    forecast:
+        enabled: true
+        calendar: null
+        default_time_zone: UTC
+        periods: [month, quarter, year]
+        default_currency: null
+        auto_close_after_days: null
+        goals:
+            metrics: [won_amount, deals_created, activities_logged]
+            max_per_tenant: 5000
+        report_kit: true
+    security:
+        forecast_view_roles: [ROLE_ADMIN]
+        forecast_view_team_roles: [ROLE_ADMIN]
+        goals_manage_roles: [ROLE_ADMIN]
+        forecast_fallback: deny
+    gdpr:
+        keep_member_reasons: false
+    import:
+        hubspot:
+            goals: true
+    api:
+        http:
+            default_grant: { level: view, operations: [] }
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `teams.directory` | `null` | Service id of your `CrmTeamDirectoryInterface` (rules: USAGE "Teams"); null = `NullCrmTeamDirectory` (no teams: reps and the tenant total only, team goals cannot be created). `nowo_crm_kit.bridge.task_board.team_directory` (TaskBoard teams, defined when TaskBoard's teams and a `CrmTaskBoardUserResolverInterface` service exist) only with the default single-tenant resolver: any other resolver fails the build |
+| `teams.provisioner` | `null` | Service id of your `CrmTeamProvisionerInterface`: the HubSpot teams import may create teams and add members (never removes); null = HubSpot teams are mapped to existing teams only |
+| `teams.record_visibility` | `false` | Reserved for "team managers also see their members' records" with `security.resource_scoping`; **0.17.0 registers no listener for it** (a host adds the members of the teams a person manages through its own `nowo_crm_kit.record_visibility` listener) |
+| `teams.member_aggregates_min_size` | `3` | 0..1000. Team totals and team goals are shown to plain members (no `forecast_view`, not the team's manager) only for teams with at least this many members; closed periods count the members frozen at the close; `0` = never. Residual risk: SECURITY "Forecast and goals" |
+| `forecast.enabled` | `false` | The forecast, goals and period close |
+| `forecast.calendar` | `null` | Service id of your `CrmTenantCalendarInterface` (time zone, fiscal start month per tenant); its non-null answers win over the settings page, whose fields then read "set by the host"; null = the kit settings only |
+| `forecast.default_time_zone` | `UTC` | IANA identifier (validated at the build; offsets and abbreviations refused) used when neither the calendar nor the tenant settings give one |
+| `forecast.periods` | `[month, quarter, year]` | Period kinds offered (quarters and years follow the tenant's fiscal start month); at least one |
+| `forecast.default_currency` | `null` | ISO 4217 code preselected on the forecast page and in goal forms; null = the tenant's most frequent deal currency |
+| `forecast.auto_close_after_days` | `null` | 1..90: `nowo:crm-kit:forecast:close-due` closes, as the system, periods that ended this many days ago; null = manual close only |
+| `forecast.goals.metrics` | `[won_amount, deals_created, activities_logged]` | Goal metrics offered (`activities_logged` only with `activities.enabled`); `tickets_closed` is refused until the tickets of block D-1 ship |
+| `forecast.goals.max_per_tenant` | `5000` | Goals per tenant (1..1 000 000; a `goals` counter row; beyond: 409 `crm_limit_reached`) |
+| `forecast.report_kit` | `true` | Register the ReportKit types `crm_forecast`, `crm_goals` and `crm_activity` (with `activities.enabled`) when ReportKit ^0.3 is installed |
+| `security.forecast_view_roles`, `security.forecast_view_team_roles`, `security.goals_manage_roles`, `security.forecast_fallback` | see [Security](#security-req-ui-002) | The three forecast permissions, fail closed (B-1) |
+| `gdpr.keep_member_reasons` | `false` | `true` keeps the override reasons a member wrote when the member is anonymised (default: blanked with the anonymisation, B-12) |
+| `import.hubspot.goals` | `true` | Offer goals and teams on the HubSpot start step (with `forecast.enabled`; the scopes `crm.objects.goals.read` and `settings.users.teams.read` are optional and probed) |
+| `api.http.default_grant.operations` | `[]` | Operations outside the default token capabilities that the firewall user gets only when listed: `forecast.period.close`, `forecast.period.reopen` (they also need `level: manage`; any other value fails the build) |
+
+The per-tenant forecast settings (`crm_forecast_settings`, the settings page, `manage`) are not container
+configuration: `fiscal_start_month` (1..12, default 1; read-only while the calendar answers it), `time_zone` (IANA id,
+default null = `forecast.default_time_zone`; read-only while the calendar answers it), `reason_required` (default
+false) and `snapshot_years` (1..10, default 5: snapshots and goals of periods ended longer ago are purged).
+Permissions and their rules: [USAGE.md](USAGE.md#forecast-and-goals-0170).
+
 ## Later phases
 
 `invoices`, `campaigns`, `portal` and `reports` exist so a configuration can be written now. `enabled: true` fails the
 container build with a message naming the release that brings the phase (invoices: phase D after 0.16.0; the others as
-listed in the roadmap). `quotes` holds the quote settings since 0.16.0. See [ROADMAP.md](ROADMAP.md).
+listed in the roadmap). `quotes` holds the quote settings since 0.16.0. `reports` stays reserved: the phase G
+report types of 0.17.0 come with `forecast.report_kit`. See [ROADMAP.md](ROADMAP.md).
 
 ## Per-tenant settings
 
@@ -798,6 +895,9 @@ Retention values live per tenant in `crm_settings` and are edited on the setting
 | `timeline_years` | 1..10 | 5 |
 | `import_keep_days` | 1..90 | 30 |
 | `merge_keep_days` | 1..365 | 90 |
+
+**(0.17.0)** With `forecast.enabled`, `crm_forecast_settings` holds `fiscal_start_month`, `time_zone`, `reason_required`
+and `snapshot_years` per tenant ([Forecast, goals and teams](#forecast-goals-and-teams-0170)).
 
 No phase-A value changes at runtime like an `.env` secret, so no runtime setting is registered in 0.1.0.
 

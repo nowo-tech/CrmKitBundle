@@ -1215,6 +1215,351 @@
                 "CRM_011"
             ],
             "since": "0.16.0"
+        },
+        {
+            "operation": "forecast.get",
+            "tool": "crm_forecast",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "forecast.deals",
+            "tool": "crm_forecast_deals",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": true,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_003"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "deal.forecast.get",
+            "tool": "crm_deal_forecast",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "deal.forecast.history",
+            "tool": "crm_deal_forecast_history",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [],
+            "pipeline": true,
+            "paged": true,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_003"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "deal.forecast.set",
+            "tool": "crm_deal_forecast_set",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "required",
+            "ticks": [],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "VERSION_001",
+                "CRM_014",
+                "CRM_015"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "goals.list",
+            "tool": "crm_goals",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": true,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_003"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "goal.get",
+            "tool": "crm_goal",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "goal.create",
+            "tool": "crm_goal_create",
+            "capability": "manage_goals",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_004",
+                "CRM_015"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "goal.update",
+            "tool": "crm_goal_update",
+            "capability": "manage_goals",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "required",
+            "ticks": [
+                "amounts"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "VERSION_001",
+                "CRM_015"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "goal.delete",
+            "tool": "crm_goal_delete",
+            "capability": "manage_goals",
+            "kind": "destructive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "required",
+            "ticks": [
+                "destructive"
+            ],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "VERSION_001",
+                "CRM_015"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "teams.list",
+            "tool": "crm_teams",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "forecast.period.close",
+            "tool": null,
+            "capability": "manage_goals",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002"
+            ],
+            "since": "0.17.0"
+        },
+        {
+            "operation": "forecast.period.reopen",
+            "tool": null,
+            "capability": "manage_goals",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "required",
+            "ticks": [],
+            "pipeline": true,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_001",
+                "VERSION_001"
+            ],
+            "since": "0.17.0"
         }
     ]
 }

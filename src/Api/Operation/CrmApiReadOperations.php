@@ -38,9 +38,11 @@ use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 use Nowo\CrmKitBundle\Domain\Value\SystemActor;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
+use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_slice;
+use function array_values;
 use function count;
 use function in_array;
 use function is_bool;
@@ -351,12 +353,13 @@ final readonly class CrmApiReadOperations
         $call->require(CrmApiCapability::Read);
         $grant = $principal->grant;
 
+        // 0.17.0: an operation outside the default token capabilities only when the grant lists it.
         return new CrmApiItem('identity', [
             'actor_id'   => $principal->actor->value,
             'tenant'     => $call->context->tenant->value,
             'channel'    => $principal->channel,
             'grant'      => ['level' => $grant->level->value, 'amounts' => $grant->amounts, 'consents' => $grant->consents, 'destructive' => $grant->destructive],
-            'operations' => array_map(static fn (CrmApiOperation $o): string => $o->value, $this->operations->all()),
+            'operations' => array_values(array_map(static fn (CrmApiOperation $o): string => $o->value, array_filter($this->operations->all(), static fn (CrmApiOperation $o): bool => !$o->explicitOnly() || $grant->lists($o)))),
         ], ['token' => $call->context->origin?->tokenName]);
     }
 

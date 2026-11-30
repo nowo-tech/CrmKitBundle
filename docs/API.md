@@ -31,6 +31,8 @@ Every call takes a `CrmApiPrincipal`. The host builds it on each request, and th
 - **`user`**: the host's security user. It is handed to the area checker and to the record events.
 - **`actor`**: the CRM actor, used for owner ids, `created_by` and the audit.
 - **`grant`**: a `CrmApiLevel` (`view`, `edit` or `manage`) and three ticks: `amounts`, `consents` and `destructive`.
+  **(0.17.0)** It also lists the operations outside the default token capabilities that the host grants explicitly
+  (`operations`: only `forecast.period.close` and `forecast.period.reopen`; anything else listed grants nothing).
 - **`reach`**: `CrmApiReach::everything($except)` or `limitedTo($tenants)`. An empty or unreadable scope must be
   `limitedTo([])`.
 - **`tokenId`, `tokenName`, `channel`** (`api`, `mcp`, …) and an opaque **`hostContext`**.
@@ -49,6 +51,10 @@ What each capability asks of the grant and of the person:
 | `write_amounts` | edit or more, and `amounts` | `edit` and `amounts_view` |
 | `trash` | edit or more, and `destructive` | `delete` on the record |
 | `manage_reach` | manage | `manage` |
+| `manage_goals` (0.17.0) | edit or more | `goals_manage` |
+
+**(0.17.0)** The person's `forecast_view` and `forecast_view_team` need a grant with `read`; their decision stays the
+area checker's (`CrmKitForecastAccessCheckerInterface`, fail closed).
 
 **`manage` (QA-1)** has one effect in 0.3.0. With `security.resource_scoping: true`, a person who may manage the
 settings sees every record only through a manage-level token. Below that level they see what a non-manager sees.
@@ -104,6 +110,15 @@ Reads answer a tombstone instead. The services check again inside the write unit
 | `quote.create` / `quote.update` / `quote.revise` (0.16.0) | `crm_quote_create` / `crm_quote_update` / `crm_quote_revise` | edit + write_amounts | additive | — / required / — |
 | `quote.send` (0.16.0) | `crm_quote_send` | edit + write_amounts + the person's `quotes_send` | additive | — |
 | `quote.delete` (0.16.0) | `crm_quote_delete` | trash + write_amounts (destructive tick) | destructive | optional |
+| `forecast.get` (0.17.0) | `crm_forecast` | read (+ amounts for sums) | read | — |
+| `forecast.deals` (0.17.0) | `crm_forecast_deals` | read (+ amounts) | read | — |
+| `deal.forecast.get` / `deal.forecast.history` (0.17.0) | `crm_deal_forecast` / `crm_deal_forecast_history` | read | read | — |
+| `deal.forecast.set` (0.17.0) | `crm_deal_forecast_set` | edit (+ the person rules of the forecast contract §8) | additive | required (the override row's version, 0 without one) |
+| `goals.list` / `goal.get` (0.17.0) | `crm_goals` / `crm_goal` | read (+ amounts for money targets) | read | — |
+| `goal.create` / `goal.update` (0.17.0) | `crm_goal_create` / `crm_goal_update` | manage_goals (+ write_amounts for money targets) | additive | — / required |
+| `goal.delete` (0.17.0) | `crm_goal_delete` | manage_goals + destructive tick | destructive | required |
+| `teams.list` (0.17.0) | `crm_teams` | read | read | — |
+| `forecast.period.close` / `forecast.period.reopen` (0.17.0) | — (never offered to agents) | manage_goals + level manage + listed in the grant's `operations`; person `goals_manage` and `forecast_view` | additive | — / required |
 
 `CrmApiOperations::available($operation)` tells whether an operation can work on this install. The deal operations
 need `pipeline.enabled`; the catalogue operations (0.14.0, `catalog: true` in the contract) need `catalog.enabled`.
@@ -122,6 +137,35 @@ and sums (`line_items`) and moves the deal's version; the line's own `version` i
 `document_hash` and `mailed`; `CRM_012` when sending is unavailable). Totals, prices and discounts show only with the
 amounts tick; the recipient and the answer evidence only to a person who may edit the deal. Untrusted text (title,
 terms, line names, the name typed, the reason, the user agent) is under `text`.
+
+**Forecast, goals and teams** (0.17.0, `forecast.enabled`; contract `docs/design/PHASE_G_FORECAST_GOALS.md` §8,
+§13.2):
+
+- **Routes.** `GET /forecast?kind=&period=&scope=me|teams|all&funnel=&currency=`, `GET /forecast/deals?period=&kind=&scope=rep|team|tenant&scope_id=&category=&funnel=&currency=&limit=&cursor=`,
+  `GET|PUT /deals/{id}/forecast`, `GET /deals/{id}/forecast/history?limit=&cursor=`, `GET|POST /goals`,
+  `GET|PATCH|DELETE /goals/{id}`, `GET /teams`, `POST /forecast/periods/{key}/close` and
+  `POST /forecast/periods/{key}/reopen`. A period key's form gives its kind (`2026-11`, `2026-Q1`, `FY2026`); a
+  `kind` sent with it must agree.
+- **Who.** The services decide the person's rules: the own line for every CRM user, managed teams with
+  `forecast_view_team` and the manager role, everything with `forecast_view`; a plain member's team aggregate has no
+  drill-down (403). Sums, weighted values and money targets are null without the amounts tick and `amounts_view`,
+  as on the pages. Another tenant's deal, goal or period, or a hidden deal, is 404.
+- **A deal's forecast (R-1).** A person who may view the deal but does not read its owner's line gets
+  `category: null, restricted: true` (no override, no reason) from `deal.forecast.get`, and 403 `ACCESS_002` from
+  `deal.forecast.history` (also through MCP).
+- **Overrides.** `PUT /deals/{id}/forecast` with `{"category": "commit" | "best_case" | "pipeline" | "omitted" | null,
+  "reason": …}` and `If-Match` the override row's version (`"0"` without one; the `ETag` of `GET`). The deal's owner,
+  a manager of the owner with `forecast_view_team`, or `manage` (for an API principal: a manage-level grant), with
+  `edit` on the deal. `CRM_014` for a won, lost or trashed deal, `CRM_015` when a period of the deal is closed.
+- **Goals.** `target` is a decimal string in `currency` for `won_amount` and an integer for the counts; a `PATCH`
+  keeps the fields it does not send. A goal of a closed period is `CRM_015` (`crm_goal_period_closed` reuses the
+  "period closed" code); a duplicate goal is `INPUT_004` (`_`: `error.goal_exists`); the goal limit `CRM_004`.
+- **Teams (R-6).** `teams.list` shows every team name of the tenant to any grant with `read`.
+- **Period close and reopen** are never MCP tools and are **not in the default token capabilities**: they need a
+  manage-level grant whose `operations` list them (the default authenticator: `api.http.default_grant.operations`),
+  `manage_goals`, and the person's `goals_manage` and `forecast_view`. Closing a closed period answers it unchanged;
+  reopen takes `If-Match` (the period's version).
+- **Stale versions** of an override, a goal or a period are `CRM_001` with `current_version`.
 
 **Creates check for duplicates first (design §6.5).** The check runs inside the write unit, after the plan counter row
 is locked, and its read is a locking one. The first rule that matches decides:
@@ -179,7 +223,8 @@ A new record's answer lists up to 5 visible name matches as `possible_duplicates
 
 ## Lists: keyset cursors
 
-These lists have no offset and no total: `search`, `deal.search`, `timeline`, `notes.list` and `affiliations.list`.
+These lists have no offset and no total: `search`, `deal.search`, `timeline`, `notes.list`, `affiliations.list`
+and (0.17.0) `forecast.deals`, `deal.forecast.history` (at most 50 per page) and `goals.list`.
 
 - **`next_cursor`** is a sealed cursor: a `sodium_crypto_secretbox` under a key derived from `kernel.secret`. It is
   null on the last page.
@@ -230,6 +275,8 @@ The body is `{"error": "<static message>", "code": "<CODE>", ...extra}`. Every r
 | 409 | `CRM_008` | the stage cannot be used here | — |
 | 503 | `CRM_009` | the task port is unavailable; nothing written | — |
 | 502 | `CRM_010` | the task port refused for an unclassified reason | — |
+| 409 | `CRM_014` | 0.17.0: the deal is not open; its forecast category cannot change | — |
+| 409 | `CRM_015` | 0.17.0: the period is closed (a deal's override, a goal of the period) | — |
 | 409 | `CONFLICT_001` | lock conflict, nothing committed | — |
 | 409 | `CONFLICT_002` | lock conflict after a part committed | — |
 | 500 | `SERVER_001` | anything else (logged by class name only) | — |
@@ -243,6 +290,7 @@ There is no operation, route or tool for any of these:
 - imports and exports;
 - settings: tags, custom fields, catalogues, funnels and stages, lost reasons;
 - campaigns, quotes and invoices;
+- (0.17.0) the forecast settings and the stage → category mapping;
 - adding or removing host links;
 - editing, deleting or pinning a note (QA-8);
 - `CrmBatchLookupInterface` and `CrmActorPersonalDataInterface`, which are system APIs without permission checks.
@@ -272,7 +320,7 @@ nowo_crm_kit_api:
 - **Firewall.** Protect `^%nowo_crm_kit.api_path%/` with a firewall of your own.
 - **Default authenticator.** `SecurityUserCrmApiAuthenticator` turns the firewall's user into a principal:
   - the reach is the whole reach;
-  - the grant is `api.http.default_grant`;
+  - the grant is `api.http.default_grant` (0.17.0: with its `operations` list);
   - the token id is `session:` followed by the SHA-256 of the user identifier;
   - the token name is `API`.
 - **Headers you send.** Writes need an `Idempotency-Key`. Updates need `If-Match`.

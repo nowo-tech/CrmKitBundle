@@ -20,13 +20,14 @@ use function hash;
 
 /**
  * Default {@see CrmApiAuthenticatorInterface} for a plain Symfony host (0.3.0): the firewall's user is the principal,
- * with the actor from the actor resolver, the whole reach, `api.http.default_grant`, the token id
+ * with the actor from the actor resolver, the whole reach, `api.http.default_grant` (0.17.0: with its listed
+ * `operations`), the token id
  * `session:<sha256 of the user identifier>` and the token name `API`. Stateless: the token is read per request.
  */
 final readonly class SecurityUserCrmApiAuthenticator implements CrmApiAuthenticatorInterface
 {
     /**
-     * @param array{level: string, amounts: bool, consents: bool, destructive: bool} $grant
+     * @param array{level: string, amounts: bool, consents: bool, destructive: bool, operations?: list<string>} $grant
      */
     public function __construct(
         private ?TokenStorageInterface $tokens,
@@ -52,7 +53,7 @@ final readonly class SecurityUserCrmApiAuthenticator implements CrmApiAuthentica
         return new CrmApiPrincipal(
             $user,
             new ActorRef($id),
-            new CrmApiGrant(CrmApiLevel::from($this->grant['level']), $this->grant['amounts'], $this->grant['consents'], $this->grant['destructive']),
+            new CrmApiGrant(CrmApiLevel::from($this->grant['level']), $this->grant['amounts'], $this->grant['consents'], $this->grant['destructive'], $this->grant['operations'] ?? []),
             CrmApiReach::everything(),
             'session:' . hash('sha256', $user->getUserIdentifier()),
             'API',

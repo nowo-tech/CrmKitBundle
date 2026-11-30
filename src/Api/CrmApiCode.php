@@ -66,6 +66,12 @@ final class CrmApiCode
     /** 0.16.0: the series gave a number another scope gave already. */
     public const QUOTE_NUMBER_TAKEN = 'CRM_013';
 
+    /** 0.17.0: the deal is won, lost or trashed: its forecast category cannot be overridden. */
+    public const FORECAST_NOT_OPEN = 'CRM_014';
+
+    /** 0.17.0: the period is closed (a deal's override, a goal of the period). */
+    public const PERIOD_CLOSED = 'CRM_015';
+
     public const CONFLICT_UNCOMMITTED = 'CONFLICT_001';
 
     public const CONFLICT_COMMITTED = 'CONFLICT_002';
@@ -99,6 +105,8 @@ final class CrmApiCode
         self::QUOTE_LOCKED           => 409,
         self::QUOTE_SEND_UNAVAILABLE => 503,
         self::QUOTE_NUMBER_TAKEN     => 409,
+        self::FORECAST_NOT_OPEN      => 409,
+        self::PERIOD_CLOSED          => 409,
         self::CONFLICT_UNCOMMITTED   => 409,
         self::CONFLICT_COMMITTED     => 409,
         self::SERVER                 => 500,
@@ -131,6 +139,8 @@ final class CrmApiCode
         self::QUOTE_LOCKED           => 'The quote was sent and cannot change: revise it.',
         self::QUOTE_SEND_UNAVAILABLE => 'Quotes cannot be sent now. Nothing was sent.',
         self::QUOTE_NUMBER_TAKEN     => 'The series gave a number that is already used. Change the series format.',
+        self::FORECAST_NOT_OPEN      => 'The deal is not open: its forecast category cannot change.',
+        self::PERIOD_CLOSED          => 'The period is closed. Reopen it first.',
         self::CONFLICT_UNCOMMITTED   => 'Another request holds the record. Retry.',
         self::CONFLICT_COMMITTED     => 'A conflict happened after part of the request was saved.',
         self::SERVER                 => 'Internal error.',

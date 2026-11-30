@@ -77,6 +77,7 @@ final class ApiModelTest extends TestCase
             'write_amounts' => [0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0],
             'trash'         => [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1],
             'manage_reach'  => [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+            'manage_goals'  => [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
         ];
         foreach (CrmApiCapability::cases() as $capability) {
             $row = [];
@@ -267,10 +268,13 @@ final class ApiModelTest extends TestCase
     {
         self::assertFalse((new CrmApiOperations(false))->available(CrmApiOperation::DealCreate));
         self::assertTrue((new CrmApiOperations(true))->available(CrmApiOperation::DealCreate));
-        self::assertCount(count(CrmApiOperation::cases()) - 23, (new CrmApiOperations())->all());
-        self::assertCount(count(CrmApiOperation::cases()) - 15, (new CrmApiOperations(true))->all());
-        self::assertCount(count(CrmApiOperation::cases()) - 7, (new CrmApiOperations(true, true))->all());
-        self::assertCount(count(CrmApiOperation::cases()), (new CrmApiOperations(true, true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 36, (new CrmApiOperations())->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 28, (new CrmApiOperations(true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 20, (new CrmApiOperations(true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 13, (new CrmApiOperations(true, true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()), (new CrmApiOperations(true, true, true, true))->all());
+        self::assertCount(count(CrmApiOperation::cases()) - 15, (new CrmApiOperations(true, false, false, true))->all());
+        self::assertFalse((new CrmApiOperations(false, false, false, true))->available(CrmApiOperation::ForecastGet), 'the forecast needs the funnels');
         self::assertFalse((new CrmApiOperations(true, false, true))->available(CrmApiOperation::QuoteGet), 'the quotes need the catalogue');
         self::assertFalse((new CrmApiOperations(false, true))->available(CrmApiOperation::ProductGet), 'the catalogue needs the funnels');
         self::assertTrue(CrmApiOperation::LineItemAdd->catalog());

@@ -15,7 +15,8 @@ use function str_starts_with;
 /**
  * Route type `nowo_crm_kit_api` (0.3.0): the `/crm/v1` JSON API under `api.http.prefix` (the loader adds the full
  * base, `nowo_crm_kit.api_path`; the host passes no prefix). Empty while `api.http.enabled` is false; the deal and
- * funnel routes only with `pipeline.enabled`. Stateless.
+ * funnel routes only with `pipeline.enabled`; **(0.17.0)** the forecast, goal and team routes only with `forecast.enabled`.
+ * Stateless.
  */
 final class CrmApiRouteLoader extends Loader
 {
@@ -101,6 +102,27 @@ final class CrmApiRouteLoader extends Loader
         'quote_delete' => ['DELETE', '/quotes/{id}', 'quoteDelete', CrmApiOperation::QuoteDelete],
     ];
 
+    /**
+     * The forecast, goal and team routes (0.17.0, `forecast.enabled`), apart from the other tables.
+     *
+     * @var array<string, array{0: string, 1: string, 2: string, 3: CrmApiOperation}>
+     */
+    public const FORECAST_ROUTES = [
+        'forecast'               => ['GET', '/forecast', 'forecast', CrmApiOperation::ForecastGet],
+        'forecast_deals'         => ['GET', '/forecast/deals', 'forecastDeals', CrmApiOperation::ForecastDeals],
+        'forecast_period_close'  => ['POST', '/forecast/periods/{key}/close', 'periodClose', CrmApiOperation::ForecastPeriodClose],
+        'forecast_period_reopen' => ['POST', '/forecast/periods/{key}/reopen', 'periodReopen', CrmApiOperation::ForecastPeriodReopen],
+        'deal_forecast'          => ['GET', '/deals/{id}/forecast', 'dealForecast', CrmApiOperation::DealForecastGet],
+        'deal_forecast_set'      => ['PUT', '/deals/{id}/forecast', 'dealForecastSet', CrmApiOperation::DealForecastSet],
+        'deal_forecast_history'  => ['GET', '/deals/{id}/forecast/history', 'dealForecastHistory', CrmApiOperation::DealForecastHistory],
+        'goals'                  => ['GET', '/goals', 'goals', CrmApiOperation::GoalsList],
+        'goal_create'            => ['POST', '/goals', 'goalCreate', CrmApiOperation::GoalCreate],
+        'goal_get'               => ['GET', '/goals/{id}', 'goal', CrmApiOperation::GoalGet],
+        'goal_update'            => ['PATCH', '/goals/{id}', 'goalUpdate', CrmApiOperation::GoalUpdate],
+        'goal_delete'            => ['DELETE', '/goals/{id}', 'goalDelete', CrmApiOperation::GoalDelete],
+        'teams'                  => ['GET', '/teams', 'teams', CrmApiOperation::TeamsList],
+    ];
+
     /** Route name prefix. */
     public const NAME_PREFIX = 'nowo_crm_kit_api_';
 
@@ -108,8 +130,9 @@ final class CrmApiRouteLoader extends Loader
      * @param string $path `nowo_crm_kit.api_path`, e.g. `/api/crm/v1`
      * @param bool $catalog `catalog.enabled` (0.14.0: the catalogue routes)
      * @param bool $quotes `quotes.enabled` (0.16.0: the quote routes)
+     * @param bool $forecast `forecast.enabled` (0.17.0: the forecast, goal and team routes)
      */
-    public function __construct(private readonly bool $enabled, private readonly string $path, private readonly bool $pipeline = false, private readonly bool $catalog = false, private readonly bool $quotes = false)
+    public function __construct(private readonly bool $enabled, private readonly string $path, private readonly bool $pipeline = false, private readonly bool $catalog = false, private readonly bool $quotes = false, private readonly bool $forecast = false)
     {
         parent::__construct();
     }
@@ -123,6 +146,9 @@ final class CrmApiRouteLoader extends Loader
     {
         $routes = self::ROUTES;
         foreach (self::QUOTE_ROUTES as $name => $route) {
+            $routes[$name] = $route;
+        }
+        foreach (self::FORECAST_ROUTES as $name => $route) {
             $routes[$name] = $route;
         }
 
@@ -148,7 +174,7 @@ final class CrmApiRouteLoader extends Loader
         }
         foreach (self::routes() as $name => $route) {
             [$method, $path, $action, $operation] = $route;
-            if ((!$this->pipeline && self::needsPipeline($path, $operation)) || (!$this->catalog && $operation->catalog()) || (!$this->quotes && $operation->quotes())) {
+            if ((!$this->pipeline && self::needsPipeline($path, $operation)) || (!$this->catalog && $operation->catalog()) || (!$this->quotes && $operation->quotes()) || (!$this->forecast && $operation->forecast())) {
                 continue;
             }
             $defaults = ['_controller' => CrmApiController::class . '::' . $action, '_format' => 'json', self::ROUTE_ATTRIBUTE => true, self::OPERATION_ATTRIBUTE => $operation->value] + ($route[4] ?? []);

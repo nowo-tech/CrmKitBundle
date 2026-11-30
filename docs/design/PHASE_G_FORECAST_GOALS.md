@@ -12,7 +12,8 @@ report subject resolver, close permissions). **Revision 2026-11-30 (second Beaco
 folded in**: a deal's forecast category, history and reasons follow the line rule (R-1), member aggregates have no
 drill-down (R-2), the small-team residual risk is documented and the minimum size also covers snapshots (R-3), a null
 tenant key is a denial (R-4), `teamRemoved()` needs a durable host retry and a tenant purge entry point is defined
-(R-5), grant and `teams.list` notes (R-6). This page becomes CONTRACT §32 (summary) when the slice is built, as for
+(R-5), grant and `teams.list` notes (R-6). **Contract updates 30/11 (owner and Beacon):** team labels on the *Me* /
+*My teams* pages through `teamsByRefs()` (§13.1), snapshot `label` and `member_count` columns (§7). This page becomes CONTRACT §32 (summary) when the slice is built, as for
 §29 – §31.
 
 ## Table of contents
@@ -313,7 +314,8 @@ defines this entry point for its own tables. The host calls it after the commit 
 durable-retry rule as `teamRemoved()`); the command `nowo:crm-kit:forecast:purge-tenant <tenant>` calls it for
 operators. It deletes, by tenant, in batches of 200 rows per write unit (re-selected by primary key, so a replay is
 safe and a second call returns 0): `crm_forecast_change`, `crm_deal_forecast`, `crm_stage_forecast`,
-`crm_forecast_snapshot`, `crm_goal`, `crm_forecast_period`, `crm_forecast_settings`, `crm_team_map` (when mapped), the
+`crm_forecast_snapshot` (with the team names in `label`), `crm_goal`, `crm_forecast_period`, `crm_forecast_settings`,
+`crm_team_map` (when mapped, with the HubSpot team names), the
 `goals` counter row and the `goal_targets` external refs. A system API: no actor or permission check, never exposed to
 users, HTTP or agents; audited `crm.forecast.tenant_purged` with counts only. It refuses to start inside an open
 transaction (as every kit write). Purging the tenant's other CRM tables stays the host's (unchanged by phase G).
@@ -392,9 +394,16 @@ keeps its schema, SC-006).
 | `crm_deal_forecast` | Current override of a deal (absent ⇒ no override) | PK `(tenant_id, deal_id)` (B-7); index `(tenant_id, category)` | Deal locked first; version |
 | `crm_forecast_change` | Append-only override history | PK `id`; index `(tenant_id, deal_id, occurred_at, id)`, `(tenant_id, occurred_at)` | Insert only, in the override's unit |
 | `crm_forecast_period` | Period state (open / closed), frozen zone and boundaries | PK `(tenant_id, period_key)` | Insert-ignore on first use, then `FOR UPDATE` (close) / `FOR SHARE` (override) |
-| `crm_forecast_snapshot` | Figures frozen at close, per scope and currency | PK `id`; unique `(tenant_id, period_key, close_seq, scope_kind, scope_id, currency)` | Insert only, in the close unit |
+| `crm_forecast_snapshot` | Figures frozen at close, per scope and currency; team lines also keep the team's name (`label`) and member count (`member_count`) at the close (contract update 30/11, R-3) | PK `id`; unique `(tenant_id, period_key, close_seq, scope_kind, scope_id, currency)` | Insert only, in the close unit |
 | `crm_goal` | Goals | PK `id`; unique `(tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key)`; index `(tenant_id, period_key, assignee_kind, assignee_id)` | Unique catch ⇒ form error; version |
 | `crm_team_map` | HubSpot team → host team (or skipped) | PK `id`; unique `(tenant_id, source, account_id, external_id)` | Upsert in the import unit |
+
+**Team names in snapshots (contract update 30/11).** `label` holds the team's name at the close (never a person's
+name field; rep lines store NULL), `member_count` the members counted at the close (the minimum size of member
+aggregates applies to it, R-3). Team names are free text and may contain a person's name ("Ana's team"): the
+directory always returns the **current** name, and every page shows it; the frozen label is history only (shown only
+for a team the directory no longer returns). The tenant purge (§4.6) deletes the snapshot rows and so their labels.
+Rows without amounts (no currency) are stored under currency `''`.
 
 HubSpot goal ids use the existing `crm_external_ref` (`object_type = 'goal_targets'`, `target_type = 'goal'`,
 `target_id` = goal id); no change to that table. `funnel_key` / `currency_key` hold `''` for "any funnel" / "not a
@@ -449,7 +458,7 @@ CREATE TABLE nowo_crm_forecast_snapshot (id VARCHAR(36) CHARACTER SET utf8mb4 NO
    currency VARCHAR(3) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, pipeline_count INT NOT NULL,
    pipeline_minor BIGINT NOT NULL, best_case_count INT NOT NULL, best_case_minor BIGINT NOT NULL, commit_count INT NOT NULL,
    commit_minor BIGINT NOT NULL, closed_count INT NOT NULL, closed_minor BIGINT NOT NULL, omitted_count INT NOT NULL,
-   weighted_minor BIGINT NOT NULL, created_at DATETIME NOT NULL,
+   weighted_minor BIGINT NOT NULL, label VARCHAR(120) DEFAULT NULL, member_count INT DEFAULT NULL, created_at DATETIME NOT NULL,
    UNIQUE INDEX nowo_crm_forecast_snapshot_key (tenant_id, period_key, close_seq, scope_kind, scope_id, currency),
    PRIMARY KEY (id));
 CREATE TABLE nowo_crm_goal (id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
@@ -527,6 +536,7 @@ CREATE TABLE nowo_crm_forecast_snapshot (id VARCHAR(36) NOT NULL, tenant_id VARC
    currency VARCHAR(3) NOT NULL, pipeline_count INT NOT NULL, pipeline_minor BIGINT NOT NULL, best_case_count INT NOT NULL,
    best_case_minor BIGINT NOT NULL, commit_count INT NOT NULL, commit_minor BIGINT NOT NULL, closed_count INT NOT NULL,
    closed_minor BIGINT NOT NULL, omitted_count INT NOT NULL, weighted_minor BIGINT NOT NULL,
+   label VARCHAR(120) DEFAULT NULL, member_count INT DEFAULT NULL,
    created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (id));
 CREATE UNIQUE INDEX nowo_crm_forecast_snapshot_key ON nowo_crm_forecast_snapshot
    (tenant_id, period_key, close_seq, scope_kind, scope_id, currency);
@@ -581,7 +591,8 @@ CREATE TABLE nowo_crm_forecast_snapshot (id VARCHAR(36) NOT NULL, tenant_id VARC
    scope_id VARCHAR(128) NOT NULL, currency VARCHAR(3) NOT NULL, pipeline_count INTEGER NOT NULL,
    pipeline_minor BIGINT NOT NULL, best_case_count INTEGER NOT NULL, best_case_minor BIGINT NOT NULL,
    commit_count INTEGER NOT NULL, commit_minor BIGINT NOT NULL, closed_count INTEGER NOT NULL, closed_minor BIGINT NOT NULL,
-   omitted_count INTEGER NOT NULL, weighted_minor BIGINT NOT NULL, created_at DATETIME NOT NULL, PRIMARY KEY (id));
+   omitted_count INTEGER NOT NULL, weighted_minor BIGINT NOT NULL, label VARCHAR(120) DEFAULT NULL,
+   member_count INTEGER DEFAULT NULL, created_at DATETIME NOT NULL, PRIMARY KEY (id));
 CREATE UNIQUE INDEX nowo_crm_forecast_snapshot_key ON nowo_crm_forecast_snapshot
    (tenant_id, period_key, close_seq, scope_kind, scope_id, currency);
 CREATE TABLE nowo_crm_goal (id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, metric VARCHAR(24) NOT NULL,
@@ -886,8 +897,8 @@ directory and calendar:
 
 | Request | Calendar | `teams()` | `teamsOf()` | `membersOf()` | `teamsByRefs()` |
 | --- | --- | --- | --- | --- | --- |
-| Forecast page, scope *Me* | 1 | 0 | 1 (member aggregates) | ≤ 1 (own teams, for the min-size rule) | 0 |
-| Forecast page, scope *My teams* | 1 | 0 | 1 | ⌈managed teams / 100⌉ | 0 |
+| Forecast page, scope *Me* | 1 | 0 | 1 (member aggregates) | ≤ 1 (own teams, for the min-size rule) | ≤ ⌈shown teams / 100⌉ (labels only; contract update 30/11) |
+| Forecast page, scope *My teams* | 1 | 0 | 1 | ⌈managed teams / 100⌉ | ≤ ⌈shown teams / 100⌉ (labels only; contract update 30/11) |
 | Forecast page, scope *Everyone* | 1 | 1 | 1 | ⌈teams / 100⌉ | 0 |
 | Drill-down (team cell) | 1 | 0 | 1 | 1 | 1 |
 | Goals page | 1 | 0 | 1 | ⌈shown teams / 100⌉ | ⌈team goals' teams / 100⌉ |
@@ -1068,8 +1079,8 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
   `forecast.deals` team scope; closed-period team snapshot lines hidden below the minimum size.
 - **Null tenant key (R-4).** The default checker answers false for the three forecast methods with a null tenant key;
   the kit's calls always pass the tenant (asserted with a recording checker).
-- **Tenant purge (R-5).** `purgeTenant()` removes every forecast and goal row of the tenant, leaves another tenant's
-  rows, and a second call returns 0; the command calls it.
+- **Tenant purge (R-5).** `purgeTenant()` removes every forecast and goal row of the tenant (snapshot team labels
+  included), leaves another tenant's rows, and a second call returns 0; the command calls it.
 - **Tenant isolation of keys (B-7).** A deal or stage id of another tenant (and a look-alike id) on `override`,
   `mapStage`, `dealForecast` and `history`, through pages and API: 404, and a table dump shows nothing written.
 - **Team lifecycle (B-6).** A goal whose team the directory stops returning reads "team no longer exists", is not

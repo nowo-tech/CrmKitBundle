@@ -43,10 +43,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   0.16.1 the removal paths (`delete()`, and the purge or erasure of a record) read the subject rows
   with a locking read; for the newest activity that read held the gap at the end of `crm_engagement_subject_unique`
   (no tenant prefix, time-ordered ids), so the subject rows of any new activity, in every tenant, waited until the
-  deleting unit ended. The locking read is now taken only for activities with a source key (the only ones a hand-off
-  can give a company row); the others are read plainly again. Removing the newest keyed activity still holds that gap
-  briefly, as CONCURRENCY.md now says; a `(tenant_id, engagement_id)` index that bounds it to the tenant is a schema
-  change and stays planned for a minor. No schema, configuration or public API change.
+  deleting unit ended. The locking read is now taken only for the activities another unit may add a row to: those
+  with a source key (a hand-off may give them a company row) and, while the HubSpot import is on, those with a HubSpot
+  reference (a re-import adds rows to them; audit ZEZ-L1, see below). The others are read plainly again. Removing the
+  newest such activity still holds that gap briefly, as CONCURRENCY.md now says; a `(tenant_id, engagement_id)` index
+  that bounds it to the tenant is a schema change and stays planned for a minor. No schema, configuration or public
+  API change.
+- **Deleting an imported call or meeting during a HubSpot re-import could leave a subject row behind** (MySQL /
+  MariaDB, audit ZEZ-L1). A delete's first read fixes its REPEATABLE READ snapshot before it waits for the record
+  lock, so a company or contact row the re-import added and committed meanwhile was not seen by a plain read and
+  stayed without its activity (never shown; ids only). The rows of activities with a HubSpot reference are read with
+  a locking read, as in 0.16.1.
+- **A HubSpot re-import could add subject rows to a call or meeting deleted while it waited for its locks** (audit
+  ZEZ-I3, since 0.12.0). The re-import now reads the calls and meetings it updates again under its record locks, with
+  a locking read; one deleted meanwhile is made again, as one deleted before the run.
 - **A hand-off could work on a company it had not locked** (audit ZET-v2-I1, microsecond window). The companies a
   keyed activity's hand-off locks come from the unit's snapshot; a company whose row another unit handed to the
   activity after that snapshot (its contact joined the company meanwhile) showed only in the locking read of the

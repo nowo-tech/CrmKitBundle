@@ -29,6 +29,7 @@ use Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastSnapshot;
 use Nowo\CrmKitBundle\Domain\Model\Forecast\Goal;
 use Nowo\CrmKitBundle\Domain\Model\Forecast\StageForecast;
 use Nowo\CrmKitBundle\Domain\Model\HostLink;
+use Nowo\CrmKitBundle\Domain\Model\HubSpot\ExternalRef;
 use Nowo\CrmKitBundle\Domain\Model\HubSpot\HubSpotConnection;
 use Nowo\CrmKitBundle\Domain\Model\Import;
 use Nowo\CrmKitBundle\Domain\Model\MergeRecord;
@@ -124,9 +125,9 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
     ];
 
     /**
-     * Wires the collaborators (`$keepMemberReasons`: `gdpr.keep_member_reasons`, 0.17.0).
+     * Wires the collaborators (`$keepMemberReasons`: `gdpr.keep_member_reasons`, `$hubspot`: `import.hubspot.enabled`, 0.17.0).
      */
-    public function __construct(private DoctrineTransactionRunner $runner, private ?Mentions $mentions = null, private bool $keepMemberReasons = false)
+    public function __construct(private DoctrineTransactionRunner $runner, private ?Mentions $mentions = null, private bool $keepMemberReasons = false, private bool $hubspot = false)
     {
     }
 
@@ -200,6 +201,10 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
             $keys   = array_column($found, 'key');
             if ($keys !== [] && $delete) {
                 $db->executeStatement(sprintf('DELETE FROM %s WHERE %s IN (?) AND %s = ?', $table, $expr, $column), [$keys, $actorId], [ArrayParameterType::STRING, ParameterType::STRING]);
+                if ($class === Goal::class && $this->hubspot) {
+                    // An imported goal's HubSpot reference becomes a tombstone: a re-import never brings the person's goal back.
+                    $db->executeStatement('UPDATE ' . $em->getClassMetadata(ExternalRef::class)->getTableName() . " SET erased = ? WHERE target_type = 'goal' AND object_type = 'goal_targets' AND target_id IN (?)", [true, $keys], [ParameterType::BOOLEAN, ArrayParameterType::STRING]);
+                }
                 if ($class === Goal::class) {
                     // The deleted goals give their `goals` counter units back, per tenant.
                     $counts = [];

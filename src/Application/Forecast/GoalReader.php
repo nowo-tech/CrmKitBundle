@@ -103,7 +103,8 @@ final readonly class GoalReader implements GoalReaderInterface
             $more = count($rows) > $limit;
             $rows = array_slice($rows, 0, $limit);
             if ($all || $manager) {
-                $teams = [];
+                // A goals manager without forecast_view still reads its managed members' goals (`readsOwner()`).
+                $teams = $all ? [] : $managed;
                 foreach ($rows as $goal) {
                     if ($goal->getAssigneeKind() === GoalAssigneeKind::Team) {
                         $teams[] = new TeamRef($goal->getAssigneeId());

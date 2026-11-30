@@ -153,7 +153,7 @@ final readonly class ForecastReader implements ForecastReaderInterface
             $running           = $period->isRunning($context->now, $zone);
             $lines             = [];
             $tooSmall          = [];
-            $build = function (ForecastScope $scope, ?array $owners, ?string $label, bool $drillable, ?int $size) use ($closed, $rows, $snaps, $currency, $amounts, $goals, $query, $period, $context, $zone, $running): ForecastLine {
+            $build             = function (ForecastScope $scope, ?array $owners, ?string $label, bool $drillable, ?int $size) use ($closed, $rows, $snaps, $currency, $amounts, $goals, $query, $period, $context, $zone, $running): ForecastLine {
                 return $this->line($scope, $owners, $label, $drillable, $size, $closed, $rows, $snaps, $currency, $amounts, $goals, $query->funnelId, $period, $context, $zone, $running); // @phpstan-ignore argument.type (the owner sets are built above as array<string, true>)
             };
             $repIds = [];
@@ -406,18 +406,24 @@ final readonly class ForecastReader implements ForecastReaderInterface
 
     /**
      * A deal's forecast view (R-1: restricted unless the actor reads the owner's line); shared with the service.
+     * `$manages`: the manager rule already decided for this deal's owner in this request (null = not yet); the
+     * directory is asked at most once per request for it (§13.1 budget: `teamsOf(actor)` + `teamsOf(owner)`).
      *
      * @internal
      */
-    public function view(CrmContext $context, Deal $deal, ?DealForecast $override, ?StageForecast $mapping): DealForecastView
+    public function view(CrmContext $context, Deal $deal, ?DealForecast $override, ?StageForecast $mapping, ?bool $manages = null): DealForecastView
     {
-        $f = $this->forecast;
-        if (!$this->readsDeal($context, $deal)) {
+        $owner = $deal->getOwnerId();
+        if ($manages === null && $owner !== null && $owner !== $context->actor->value && !$this->forecast->can($context, CrmPermission::ForecastView)) {
+            // The read rule needs the manager rule: decided once, reused for the override flag below.
+            $manages = $this->managesOwner($context, $owner);
+        }
+        if (!$this->readsDeal($context, $deal, $manages)) {
             return new DealForecastView($deal->getId(), true, null, null, null, null, null, null, 0, false, false);
         }
         $version             = $override instanceof DealForecast ? $override->getVersion() : 0;
         [$category, $source] = self::effective($deal, $override, $mapping);
-        $canOverride         = $deal->getStatus() === DealStatus::Open && !$deal->isTrashed() && $this->mayOverride($context, $deal);
+        $canOverride         = $deal->getStatus() === DealStatus::Open && !$deal->isTrashed() && $this->mayOverride($context, $deal, $manages);
 
         return new DealForecastView(
             $deal->getId(),
@@ -452,11 +458,11 @@ final readonly class ForecastReader implements ForecastReaderInterface
 
     /**
      * Whether the actor reads the deal's forecast (R-1): its owner, `forecast_view`, or a manager of the owner with
-     * `forecast_view_team`.
+     * `forecast_view_team` (`$manages`: that rule already decided in this request, null = ask the directory).
      *
      * @internal
      */
-    public function readsDeal(CrmContext $context, Deal $deal): bool
+    public function readsDeal(CrmContext $context, Deal $deal, ?bool $manages = null): bool
     {
         $f     = $this->forecast;
         $owner = $deal->getOwnerId();
@@ -467,16 +473,17 @@ final readonly class ForecastReader implements ForecastReaderInterface
             return true;
         }
 
-        return $owner !== null && $this->managesOwner($context, $owner);
+        return $owner !== null && ($manages ?? $this->managesOwner($context, $owner));
     }
 
     /**
      * Whether the actor may override the deal (Q-G-6, B-2): `edit` on the deal and one of owner, `manage`, manager of
-     * the owner with `forecast_view_team`.
+     * the owner with `forecast_view_team` (`$manages`: that rule already decided in this request, null = ask the
+     * directory).
      *
      * @internal
      */
-    public function mayOverride(CrmContext $context, Deal $deal): bool
+    public function mayOverride(CrmContext $context, Deal $deal, ?bool $manages = null): bool
     {
         $f = $this->forecast;
         if (!$f->pipeline->support->access->caller()->isGranted(CrmPermission::Edit, $context->tenant, SubjectRef::of(SubjectType::Deal, $deal->getId(), $deal->getOwnerId()))) {
@@ -484,7 +491,19 @@ final readonly class ForecastReader implements ForecastReaderInterface
         }
         $owner = $deal->getOwnerId();
 
-        return ($owner !== null && $owner === $context->actor->value) || $f->can($context, CrmPermission::Manage) || ($owner !== null && $this->managesOwner($context, $owner));
+        return ($owner !== null && $owner === $context->actor->value) || $f->can($context, CrmPermission::Manage) || ($owner !== null && ($manages ?? $this->managesOwner($context, $owner)));
+    }
+
+    /**
+     * The manager rule for the deal's owner (Q-G-6, B-2), for a caller that decides it once per request.
+     *
+     * @internal
+     */
+    public function managesDealOwner(CrmContext $context, Deal $deal): bool
+    {
+        $owner = $deal->getOwnerId();
+
+        return $owner !== null && $this->managesOwner($context, $owner);
     }
 
     /**

@@ -196,11 +196,12 @@ final readonly class GoalService implements GoalServiceInterface
         [$calendar]         = $f->calendarOf($context->tenant, $settings);
         $period             = $f->period($calendar, $input->kind, $input->periodKey, $context);
         [$assignee, $label] = $this->assignee($context, $input, $teams);
+        // Checked before the target's try: InvalidInputException is an InvalidArgumentException.
+        if ($input->metric->isMoney() && ($input->currency === null || preg_match('/\A[A-Z]{3}\z/', $input->currency) !== 1)) {
+            throw InvalidInputException::field('currency', 'error.invalid');
+        }
         try {
-            if ($input->metric->isMoney()) {
-                if ($input->currency === null || preg_match('/\A[A-Z]{3}\z/', $input->currency) !== 1) {
-                    throw InvalidInputException::field('currency', 'error.invalid');
-                }
+            if ($input->metric->isMoney() && $input->currency !== null) {
                 $target = GoalTarget::money($input->metric, new MinorMoney($input->target, $input->currency));
             } else {
                 $target = GoalTarget::count($input->metric, $input->target);

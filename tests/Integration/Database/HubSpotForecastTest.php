@@ -159,7 +159,7 @@ final class HubSpotForecastTest extends HubSpotTestCase
             ['deals_created', 'team', 'host-1', '2026-Q4', 12, '', null, 'hubspot'],
             ['deals_created', 'actor', 'leo', 'FY2026', 40, '', 'Leo year', 'hubspot'],
         ], array_map(static fn (array $g): array => [$g['metric'], $g['assignee_kind'], $g['assignee_id'], $g['period_key'], is_numeric($g['target_value']) ? (int) $g['target_value'] : null, $g['currency_key'], $g['name'], $g['source']], self::sortGoals($goals)));
-        self::assertSame(3, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND erased = 0"));
+        self::assertSame(3, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND NOT erased"));
 
         // SC-007: a second run creates no goal and no team; a changed target updates (name and target only).
         $fake->goals['701'][HubSpotGoalProperties::TARGET] = '6000';
@@ -204,7 +204,7 @@ final class HubSpotForecastTest extends HubSpotTestCase
         $done                      = $this->finish($this->confirmed(['501' => HubSpotMapping::CREATE, '502' => HubSpotMapping::SKIP, '503' => HubSpotMapping::SKIP], DuplicatePolicy::Skip));
         self::assertContains('import.hubspot.forecast.team_provision_denied', array_column($this->rowsOf($done), 'message'));
         self::assertSame(10, $this->int('SELECT target_value FROM nowo_crm_goal WHERE id = ?', [$manual->id]), 'skip leaves the manual goal');
-        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND erased = 0"));
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND NOT erased"));
         $this->provisioner()->deny = ['members'];
         $this->teams()->add('acme', 'h-north', 'North');
         $done = $this->finish($this->confirmed(['501' => HubSpotMapping::TEAM . 'h-north', '502' => HubSpotMapping::SKIP, '503' => HubSpotMapping::SKIP], DuplicatePolicy::Update));
@@ -289,7 +289,7 @@ final class HubSpotForecastTest extends HubSpotTestCase
         $done = $this->finish($id);
         self::assertSame([], $this->ctx()->onPersist, 'the deadlock happened');
         self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_goal'), 'two goals of users, once (the limit is 2)');
-        self::assertSame(2, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND erased = 0"));
+        self::assertSame(2, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND NOT erased"));
         self::assertSame(1, $done->counts['limit'], 'the third goal of a user meets the limit');
         $messages = array_count_values(array_map(static fn (ImportRowView $r): string => (string) $r->message, $done->rows));
         self::assertSame(5, $messages['import.hubspot.forecast.unsupported_period'] ?? 0);

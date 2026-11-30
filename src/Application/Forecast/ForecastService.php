@@ -42,6 +42,7 @@ use Nowo\CrmKitBundle\Domain\Service\ForecastServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\ForecastSettingsInput;
 use Nowo\CrmKitBundle\Domain\Value\ActivityActor;
 use Nowo\CrmKitBundle\Domain\Value\CrmTeam;
+use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\FiscalCalendar;
 use Nowo\CrmKitBundle\Domain\Value\ForecastPeriod;
 use Nowo\CrmKitBundle\Domain\Value\OverrideReason;
@@ -110,12 +111,14 @@ final readonly class ForecastService implements ForecastServiceInterface
             throw InvalidInputException::field('reason', 'error.forecast_reason_required');
         }
         // The manager rule may ask the directory: decided before the unit, re-checked on the locked deal's owner.
-        $deal = $f->pipeline->support->read(static fn (): Deal => $f->pipeline->deal($context, $dealId, CrmPermission::View));
-        if (!$this->reader->mayOverride($context, $deal)) {
+        $deal  = $f->pipeline->support->read(static fn (): Deal => $f->pipeline->deal($context, $dealId, CrmPermission::View));
+        $owner = $deal->getOwnerId();
+        // Asked once (§13.1 budget) and only when the owner or `manage` do not decide it; reused for the answer's view.
+        $manages = $owner === null || $owner === $context->actor->value || $f->can($context, CrmPermission::Manage) ? null : $this->reader->managesDealOwner($context, $deal);
+        if (!$this->reader->mayOverride($context, $deal, $manages)) {
             throw new AccessDeniedException();
         }
-        $owner = $deal->getOwnerId();
-        $work  = function (Effects $effects) use ($f, $context, $dealId, $category, $text, $expectedVersion, $calendar, $owner): DealForecastView { // @igor-ignore - the runner calls this closure at once and keeps nothing
+        $work = function (Effects $effects) use ($f, $context, $dealId, $category, $text, $expectedVersion, $calendar, $owner, $manages): DealForecastView { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $deal = $f->pipeline->deal($context, $dealId, CrmPermission::Edit, true);
             if ($deal->getOwnerId() !== $owner) {
                 // The owner changed since the rule was decided: decide again on the next request.
@@ -131,7 +134,7 @@ final readonly class ForecastService implements ForecastServiceInterface
             }
             if (($row?->getCategory() === $category && $row?->getReason() === $text?->value) || ($row === null && $category === null)) {
                 // The same category and reason again: nothing written (idempotent).
-                return $this->reader->view($context, $deal, $row, $mapping);
+                return $this->reader->view($context, $deal, $row, $mapping, $manages);
             }
             $this->refuseClosedPeriods($context, $calendar, $deal);
             [$before] = ForecastReader::effective($deal, $row, $mapping);
@@ -151,7 +154,7 @@ final readonly class ForecastService implements ForecastServiceInterface
             $effects->event(new ForecastCategoryChanged($context->tenant, $context->actor, $context->now, $deal->getId(), $from, $category, CategorySource::Override));
             $f->pipeline->support->store->flush();
 
-            return $this->reader->view($context, $deal, $row, $mapping);
+            return $this->reader->view($context, $deal, $row, $mapping, $manages);
         };
         try {
             return $f->pipeline->support->write($work, ConflictException::FORECAST_STALE);
@@ -332,7 +335,7 @@ final readonly class ForecastService implements ForecastServiceInterface
     {
         $support = $this->forecast->pipeline->support;
         $date    = $deal->getExpectedClose();
-        $month   = $calendar instanceof FiscalCalendar && $date !== null ? $calendar->period(PeriodKind::Month, $date)->key : null;
+        $month   = $calendar instanceof FiscalCalendar && $date !== null ? self::periodOf($calendar, PeriodKind::Month, $date)?->key : null;
         $support->store->add(new ForecastChange($support->id(), $context->tenant->value, $deal->getId(), $from, $to, $before instanceof ForecastCategory ? $before->value : ForecastChange::OUT, $after instanceof ForecastCategory ? $after->value : ForecastChange::OUT, $reason, self::person($context), $context->channel(), $context->origin?->tokenId, $month, $context->now)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
     }
 
@@ -348,8 +351,14 @@ final readonly class ForecastService implements ForecastServiceInterface
         if ($date === null) {
             return;
         }
-        $periods = array_map(static fn (PeriodKind $k): ForecastPeriod => $calendar->period($k, $date), PeriodKind::cases());
-        $store   = $this->forecast->store;
+        $periods = [];
+        foreach (PeriodKind::cases() as $kind) {
+            $period = self::periodOf($calendar, $kind, $date);
+            if ($period instanceof ForecastPeriod) {
+                $periods[] = $period;
+            }
+        }
+        $store = $this->forecast->store;
         $store->ensurePeriods($context->tenant, $periods);
         foreach ($store->periods($context->tenant, array_map(static fn (ForecastPeriod $p): string => $p->key, $periods), 'share') as $state) {
             if ($state->getStatus() === PeriodStatus::Closed) {
@@ -440,17 +449,20 @@ final readonly class ForecastService implements ForecastServiceInterface
         }
         $scopes['tenant:'] = [ForecastScopeKind::Tenant, '', null, null, null];
         foreach ($scopes as [$kind, $id, $owners, $label, $size]) {
+            $stored = false;
             foreach ($currencies as $currency) {
                 $totals = ForecastFigures::totals($currency === '' ? array_values(array_filter($rows, static fn (array $r): bool => $r['currency'] === null)) : array_values(array_filter($rows, static fn (array $r): bool => $r['currency'] !== null)), $currency === '' ? 'XXX' : $currency, $owners);
-                if ($totals === [] && $kind !== ForecastScopeKind::Team) {
+                if ($totals === []) {
                     continue;
                 }
                 [, , $raw, $weighted] = ForecastFigures::figures($totals, $currency === '' ? 'XXX' : $currency, true);
                 $support->store->add(new ForecastSnapshot($support->id(), $context->tenant->value, $period->key, $seq, $kind, $id, $currency, $raw, $currency === '' ? 0 : $weighted, $label, $size, $context->now)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-                if ($totals === []) {
-                    // An empty team keeps one line (its name and size), not one per currency.
-                    break;
-                }
+                $stored = true;
+            }
+            if (!$stored && $kind === ForecastScopeKind::Team) {
+                // A team without figures keeps one line (its name and size, R-3) under currency '', not one per currency.
+                [, , $raw] = ForecastFigures::figures([], 'XXX', true);
+                $support->store->add(new ForecastSnapshot($support->id(), $context->tenant->value, $period->key, $seq, $kind, $id, '', $raw, 0, $label, $size, $context->now)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }
         }
     }
@@ -460,6 +472,19 @@ final readonly class ForecastService implements ForecastServiceInterface
      *
      * @throws AccessDeniedException
      */
+    /**
+     * The period of a kind holding a date, or null at the edges of the calendar (a fiscal year before year 1, a month
+     * after 9999-12): no such period exists, so none of it can be closed.
+     */
+    private static function periodOf(FiscalCalendar $calendar, PeriodKind $kind, DateImmutable $date): ?ForecastPeriod
+    {
+        try {
+            return $calendar->period($kind, $date);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
     private function requireClose(CrmContext $context): void
     {
         $access = $this->forecast->pipeline->support->access;

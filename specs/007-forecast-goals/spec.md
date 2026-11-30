@@ -162,8 +162,10 @@ becoming goals is G-2 (later).
   `gdpr.keep_member_reasons`); deal anonymisation blanks reasons, deal purge deletes forecast rows; retention of history
   (`timeline_years`) and snapshots / goals (`snapshot_years`) in `nowo:crm-kit:purge`.
 - **FR-G17** Concurrency and worker mode (REQ-RUNTIME-003, REQ-RUNTIME-002): lock order deal → forecast row → period
-  rows; overrides read periods `FOR SHARE` (MariaDB `LOCK IN SHARE MODE`), close `FOR UPDATE`; stateless services,
-  directory / calendar answers in locals, `DateTimeZone` built per call.
+  rows → goals by id (goal writes too, audit ZFE-L1); overrides and goal writes take the period rows with a shared
+  lock and decide on that locking read (`LOCK IN SHARE MODE` on MySQL / MariaDB, `FOR SHARE` on PostgreSQL; ZFE-M1),
+  close `FOR UPDATE`; locking reads only on exact primary keys (ZFE-L2); `teamRemoved()` decides on share-locked
+  period rows (ZFE-L5); stateless services, directory / calendar answers in locals, `DateTimeZone` built per call.
 
 ## Success criteria
 

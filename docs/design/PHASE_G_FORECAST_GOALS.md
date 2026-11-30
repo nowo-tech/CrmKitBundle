@@ -398,8 +398,8 @@ keeps its schema, SC-006).
 | `crm_forecast_change` | Append-only override history | PK `id`; index `(tenant_id, deal_id, occurred_at, id)`, `(tenant_id, occurred_at)` | Insert only, in the override's unit |
 | `crm_forecast_period` | Period state (open / closed), frozen zone and boundaries | PK `(tenant_id, period_key)` | Insert-ignore on first use, then `FOR UPDATE` (close) / `FOR SHARE` (override) |
 | `crm_forecast_snapshot` | Figures frozen at close, per scope and currency; team lines also keep the team's name (`label`) and member count (`member_count`) at the close (contract update 30/11, R-3) | PK `id`; unique `(tenant_id, period_key, close_seq, scope_kind, scope_id, currency)` | Insert only, in the close unit |
-| `crm_goal` | Goals | PK `id`; unique `(tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key)`; index `(tenant_id, period_key, assignee_kind, assignee_id)` | Unique catch ⇒ form error; version |
-| `crm_team_map` | HubSpot team → host team (or skipped) | PK `id`; unique `(tenant_id, source, account_id, external_id)` | Upsert in the import unit |
+| `crm_goal` | Goals | PK `id`; unique `(tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key)`; index `(tenant_id, period_key, assignee_kind, assignee_id)`; index `crm_goal_assignee` `(tenant_id, assignee_kind, assignee_id)` (audit ZFE-L2: a team's goals read before they are locked by PK) | Unique catch ⇒ form error; version |
+| `crm_team_map` | HubSpot team → host team (or skipped) | PK `id`; unique `(tenant_id, source, account_id, external_id)`; index `crm_team_map_team` `(tenant_id, team_id)` (audit ZFE-L2: the un-map of a removed team) | Upsert in the import unit |
 
 **Team names in snapshots (contract update 30/11).** `label` holds the team's name at the close (never a person's
 name field; rep lines store NULL), `member_count` the members counted at the close (the minimum size of member
@@ -479,7 +479,8 @@ CREATE TABLE nowo_crm_goal (id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLAT
    created_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, updated_at DATETIME(6) NOT NULL,
    updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`,
    UNIQUE INDEX nowo_crm_goal_key (tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key),
-   INDEX nowo_crm_goal_period (tenant_id, period_key, assignee_kind, assignee_id), PRIMARY KEY (id));
+   INDEX nowo_crm_goal_period (tenant_id, period_key, assignee_kind, assignee_id),
+   INDEX nowo_crm_goal_assignee (tenant_id, assignee_kind, assignee_id), PRIMARY KEY (id));
 CREATE TABLE nowo_crm_team_map (id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    source VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
@@ -487,7 +488,8 @@ CREATE TABLE nowo_crm_team_map (id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL CO
    external_id VARCHAR(32) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
    team_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, name VARCHAR(120) NOT NULL,
    created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT NULL,
-   UNIQUE INDEX nowo_crm_team_map_key (tenant_id, source, account_id, external_id), PRIMARY KEY (id));
+   UNIQUE INDEX nowo_crm_team_map_key (tenant_id, source, account_id, external_id),
+   INDEX nowo_crm_team_map_team (tenant_id, team_id), PRIMARY KEY (id));
 -- only while forecast.enabled (metadata listener on the phase B table)
 CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
 CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
@@ -553,11 +555,13 @@ CREATE TABLE nowo_crm_goal (id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT 
 CREATE UNIQUE INDEX nowo_crm_goal_key ON nowo_crm_goal
    (tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key);
 CREATE INDEX nowo_crm_goal_period ON nowo_crm_goal (tenant_id, period_key, assignee_kind, assignee_id);
+CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);
 CREATE TABLE nowo_crm_team_map (id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, source VARCHAR(16) NOT NULL,
    account_id VARCHAR(20) NOT NULL, external_id VARCHAR(32) NOT NULL, team_id VARCHAR(128) DEFAULT NULL,
    name VARCHAR(120) NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
    updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (id));
 CREATE UNIQUE INDEX nowo_crm_team_map_key ON nowo_crm_team_map (tenant_id, source, account_id, external_id);
+CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);
 -- only while forecast.enabled
 CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
 CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
@@ -608,10 +612,12 @@ CREATE TABLE nowo_crm_goal (id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT 
 CREATE UNIQUE INDEX nowo_crm_goal_key ON nowo_crm_goal
    (tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key);
 CREATE INDEX nowo_crm_goal_period ON nowo_crm_goal (tenant_id, period_key, assignee_kind, assignee_id);
+CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);
 CREATE TABLE nowo_crm_team_map (id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, source VARCHAR(16) NOT NULL,
    account_id VARCHAR(20) NOT NULL, external_id VARCHAR(32) NOT NULL, team_id VARCHAR(128) DEFAULT NULL,
    name VARCHAR(120) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY (id));
 CREATE UNIQUE INDEX nowo_crm_team_map_key ON nowo_crm_team_map (tenant_id, source, account_id, external_id);
+CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);
 -- only while forecast.enabled
 CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
 CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
@@ -966,23 +972,27 @@ lock conflict, domain conflicts with their own body codes. Locks in a fixed orde
 
 | Write path | Transaction | Control | Conflict answer |
 | --- | --- | --- | --- |
-| Override / clear | 1 unit | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` by PK (insert with PK catch ⇒ one more run; version compared); the period rows covering the deal's date inserted-if-missing then read `FOR SHARE` (closed ⇒ refusal); history insert | stale ⇒ 409 `crm_forecast_stale`; closed ⇒ 409 `crm_forecast_period_closed`; lock ⇒ CONFLICT_001 |
+| Override / clear | 1 unit | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` by PK, locked only when it exists (a missing key is never locked, audit ZFE-L2: insert with PK catch ⇒ one more run; version compared); the period rows covering the deal's date inserted-if-missing then locked `FOR SHARE`, the status taken **from that locking read** (closed ⇒ refusal; audit ZFE-M1); history insert | stale ⇒ 409 `crm_forecast_stale`; closed ⇒ 409 `crm_forecast_period_closed`; lock ⇒ CONFLICT_001 |
 | Deal won / lost (phase B unit) | the existing unit | under the deal lock it holds: delete the override row by PK, insert a `system` history row | unchanged |
-| Stage mapping | 1 unit | stage row `FOR UPDATE` (still open, same tenant), then `crm_stage_forecast` upsert with version | stale ⇒ 409 |
-| Period close | 1 unit | period row inserted-if-missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock (overrides holding `FOR SHARE` finish first; later ones wait and then see `closed`); snapshot inserts (unique key); goals of the period updated by id in id order | already closed ⇒ unchanged answer (idempotent); lock ⇒ CONFLICT_001 |
+| Stage mapping | 1 unit | stage row `FOR UPDATE` (still open, same tenant), then `crm_stage_forecast` by PK, locked only when it exists (ZFE-L2), upsert with version | stale ⇒ 409 |
+| Period close | 1 unit | period row inserted-if-missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock (overrides holding `FOR SHARE` finish first; later ones wait and then see `closed`); snapshot inserts (unique key); goals of the period read, then locked by PK in id order (ZFE-L2) and updated | already closed ⇒ unchanged answer (idempotent); lock ⇒ CONFLICT_001 |
 | Period reopen | 1 unit | period row `FOR UPDATE`, version compared; goals unfrozen by id order | stale ⇒ 409 |
-| Goal create | 1 unit | goal counter row (`crm_counter`, resource `goals`: `UPDATE … WHERE value < limit`, CONTRACT §15.1); period row `FOR SHARE` (closed ⇒ refusal); insert; unique key catch ⇒ re-read in a fresh read ⇒ form error "a goal for … exists" | limit ⇒ 409 `crm_limit_reached`; twice refused ⇒ 409 `crm_write_conflict` |
-| Goal update / delete | 1 unit | goal `FOR UPDATE`, version compared, period `FOR SHARE`; unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ 409 `crm_goal_period_closed` |
-| Settings | 1 unit | upsert with PK catch, then version | stale ⇒ 409 `crm_settings_stale` |
+| Goal create | 1 unit | goal counter row (`crm_counter`, resource `goals`: `UPDATE … WHERE value < limit`, CONTRACT §15.1); period row `FOR SHARE`, status from that locking read (closed ⇒ refusal; ZFE-M1); insert; unique key catch ⇒ re-read in a fresh read ⇒ form error "a goal for … exists" | limit ⇒ 409 `crm_limit_reached`; twice refused ⇒ 409 `crm_write_conflict` |
+| Goal update / delete | 1 unit | the close's order, periods before goals (audit ZFE-L1): the goal read without a lock (its period), its period and the target period inserted-if-missing and locked `FOR SHARE` in key order (status from that read, ZFE-M1), then the goal `FOR UPDATE` by id, version and period re-checked; unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ 409 `crm_goal_period_closed` |
+| Settings | 1 unit | the row inserted-if-missing (defaults, version 0), then `FOR UPDATE` by its key (ZFE-L2; written or rolled back in the same unit), version compared | stale ⇒ 409 `crm_settings_stale` |
 | HubSpot teams pages (goals: G-2) | 1 unit per page (§12.4) | import row `FOR UPDATE`, cursor check; team map upsert | as H1 |
-| `teamRemoved()` (host, after its commit) | 1 unit | the team's open-period goals `FOR UPDATE` in id order, deleted (counter −1 each); `crm_team_map` rows of the team updated by PK; closed periods untouched; a second call finds nothing (idempotent) | lock ⇒ CONFLICT_001 (the host retries) |
+| `teamRemoved()` (host, after its commit) | 1 unit | the team's goals read without a lock; their period rows locked `FOR SHARE` and the status decided on that read (audit ZFE-L5); the goals of open periods locked `FOR UPDATE` by PK in id order, deleted (counter −1 each); `crm_team_map` rows of the team read, then locked and updated by PK; closed periods untouched; a second call finds nothing (idempotent) | lock ⇒ CONFLICT_001 (the host retries) |
 | Auto-close command | 1 unit per period | single-run claim like the retention purge (`SKIP LOCKED`); each period as *Period close* | another run ⇒ exits at once |
 | Retention (snapshots, history) | 1 unit per batch of 200 | rows re-selected `FOR UPDATE` by PK after an unlocked page read | batch replays |
 | Tenant purge (`purgeTenant()`, R-5) | 1 unit per batch of 200 | rows of the tenant re-selected `FOR UPDATE` by PK after an unlocked page read, deleted by PK | batch replays; lock ⇒ CONFLICT_001 (the host retries durably) |
 
 The `FOR SHARE` of overrides against the `FOR UPDATE` of close gives the rule "no override commits into a closed
-period" without serialising overrides among themselves. MySQL 8.4 and PostgreSQL use `FOR SHARE`, MariaDB
-`LOCK IN SHARE MODE`; SQLite has one writer (clause left out). Isolation levels are the engines' defaults (CONCURRENCY
+period" without serialising overrides among themselves, **provided the status is read by the locking statement
+itself** (contract update 30/11, audit ZFE-M1): at REPEATABLE READ a plain read after the lock would return the
+unit's older snapshot. The kit locks through the ORM's `PESSIMISTIC_READ`: `LOCK IN SHARE MODE` on MySQL and MariaDB
+(either version and either `serverVersion`, ZFE-I3), `FOR SHARE` on PostgreSQL; SQLite has one writer (clause left
+out). Every other locking read names an exact primary key: a set is read without a lock first and then locked by PK
+in id order (ZFE-L2). Isolation levels are the engines' defaults (CONCURRENCY
 "Isolation and locks"); every check that must see another writer's commit is a locking read.
 
 **Worker mode (REQ-RUNTIME-002).** Services are stateless; directory, profile and time-zone answers live in local
@@ -1103,7 +1113,8 @@ PostgreSQL 16 and SQLite in the Database suite (per engine and time zone, as the
 - **Concurrency** (two connections, MySQL / MariaDB / PostgreSQL): override racing a period close (the override either
   commits before and is in the snapshot, or waits and is refused); two overrides of one deal (one stale); override
   racing the deal's move to won (no override row left); two goal creates with one key (one form error, no duplicate);
-  goal creates at the limit; two closes (one snapshot set); HubSpot teams page replay after a lock (0 duplicates); an HTTP
+  goal creates at the limit; two closes (one snapshot set); a close that commits while an override, a goal update or
+  delete, or a team removal waits on its period row (ZFE-M1 / ZFE-L5: refused, or the frozen goal kept); HubSpot teams page replay after a lock (0 duplicates); an HTTP
   write waiting on a lock answering 409 `CONFLICT_001` + `Retry-After` + `X-Conflict-Code`, connection usable after.
 - **HubSpot (teams, G-1).** FakeHubSpot extended with owners' `userId` and `teams` and `/settings/v3/users/teams`; the
   scope probe and the read-only rule; the start step offers teams only with the forecast and `import.hubspot.teams`;

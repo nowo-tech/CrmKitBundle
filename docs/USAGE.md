@@ -1849,6 +1849,11 @@ and then applies the permissions above through the **explicit-actor port** (`sec
   **only with the default single-tenant resolver**; with any other it refuses every request (the build logs a warning).
   A multi-tenant host registers its own service under the interface's id and maps its owner and organisation refs, so
   a project or other context is never read as a tenant.
+- **Context id = tenant key (audit ZFE-I5).** The default resolver uses the ReportKit context id **as is** as the
+  tenant key. A single-tenant host keeps all its CRM data under `TenantRef::default()` (the key `default`), so its
+  ReportKit context id must be `default` too; any other id builds the reports of an empty tenant (it fails safe:
+  nothing is shown, nothing of another tenant either). When the context ids are something else (a project id, an
+  organisation slug), register your own resolver as below and return `TenantRef::default()` on a single-tenant host.
 
 ```php
 use Nowo\CrmKitBundle\Bridge\ReportKit\CrmReportSubject;

@@ -66,6 +66,12 @@ every host:
   accepts it.
 - **`api.http.default_grant.operations`** (new, default `[]`) is validated: it lists only `forecast.period.close` and
   `forecast.period.reopen`.
+- **Indexes added before the tag (audit ZFE-L2).** `crm_goal` has `crm_goal_assignee` (`tenant_id`, `assignee_kind`,
+  `assignee_id`) and `crm_team_map` has `crm_team_map_team` (`tenant_id`, `team_id`): the locking reads of a team's
+  removal name exact primary keys after a plain read through them. They are in the DDL below; a host that applied an
+  earlier 0.17.0 draft of this DDL adds them with `doctrine:migrations:diff` or the matching `CREATE INDEX`
+  (`CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);` and, with the
+  HubSpot import, `CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);`).
 
 ### From 0.14 to 0.17 (cumulative path)
 
@@ -162,16 +168,18 @@ With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the
       CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, updated_at DATETIME(6) NOT NULL, updated_by_id
       VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, id VARCHAR(36) CHARACTER SET
       utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_goal_period (tenant_id, period_key, assignee_kind,
-      assignee_id), UNIQUE INDEX nowo_crm_goal_key (tenant_id, metric, assignee_kind, assignee_id, period_key,
-      funnel_key, currency_key), PRIMARY KEY (id));
+      assignee_id), INDEX nowo_crm_goal_assignee (tenant_id, assignee_kind, assignee_id), UNIQUE INDEX
+      nowo_crm_goal_key (tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key), PRIMARY
+      KEY (id));
    -- only while import.hubspot.enabled too
    CREATE TABLE nowo_crm_team_map (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
       source VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, account_id VARCHAR(20) CHARACTER
       SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, external_id VARCHAR(32) CHARACTER SET utf8mb4 NOT NULL
       COLLATE `utf8mb4_0900_bin`, team_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
       `utf8mb4_0900_bin`, name VARCHAR(120) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT NULL,
-      id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, UNIQUE INDEX nowo_crm_team_map_key
-      (tenant_id, source, account_id, external_id), PRIMARY KEY (id));
+      id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_team_map_team
+      (tenant_id, team_id), UNIQUE INDEX nowo_crm_team_map_key (tenant_id, source, account_id, external_id), PRIMARY
+      KEY (id));
    -- only while forecast.enabled (the listener adds them to the phase B table)
    CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
    CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
@@ -240,16 +248,18 @@ With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the
       CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, updated_at DATETIME(6) NOT NULL, updated_by_id
       VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, id VARCHAR(36) CHARACTER SET
       utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, INDEX nowo_crm_goal_period (tenant_id, period_key,
-      assignee_kind, assignee_id), UNIQUE INDEX nowo_crm_goal_key (tenant_id, metric, assignee_kind, assignee_id,
-      period_key, funnel_key, currency_key), PRIMARY KEY (id));
+      assignee_kind, assignee_id), INDEX nowo_crm_goal_assignee (tenant_id, assignee_kind, assignee_id), UNIQUE
+      INDEX nowo_crm_goal_key (tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key),
+      PRIMARY KEY (id));
    -- only while import.hubspot.enabled too
    CREATE TABLE nowo_crm_team_map (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
       `utf8mb4_nopad_bin`, source VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, account_id
       VARCHAR(20) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, external_id VARCHAR(32) CHARACTER SET
       utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, team_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
       `utf8mb4_nopad_bin`, name VARCHAR(120) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT
-      NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, UNIQUE INDEX
-      nowo_crm_team_map_key (tenant_id, source, account_id, external_id), PRIMARY KEY (id));
+      NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, INDEX nowo_crm_team_map_team
+      (tenant_id, team_id), UNIQUE INDEX nowo_crm_team_map_key (tenant_id, source, account_id, external_id), PRIMARY
+      KEY (id));
    -- only while forecast.enabled (the listener adds them to the phase B table)
    CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
    CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
@@ -301,6 +311,7 @@ With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the
       NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, id
       VARCHAR(36) NOT NULL, PRIMARY KEY (id));
    CREATE INDEX nowo_crm_goal_period ON nowo_crm_goal (tenant_id, period_key, assignee_kind, assignee_id);
+   CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);
    CREATE UNIQUE INDEX nowo_crm_goal_key ON nowo_crm_goal (tenant_id, metric, assignee_kind, assignee_id,
       period_key, funnel_key, currency_key);
    -- only while import.hubspot.enabled too
@@ -308,6 +319,7 @@ With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the
       VARCHAR(20) NOT NULL, external_id VARCHAR(32) NOT NULL, team_id VARCHAR(128) DEFAULT NULL, name VARCHAR(120)
       NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT
       NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+   CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);
    CREATE UNIQUE INDEX nowo_crm_team_map_key ON nowo_crm_team_map (tenant_id, source, account_id, external_id);
    -- only while forecast.enabled (the listener adds them to the phase B table)
    CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
@@ -358,6 +370,7 @@ With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the
       updated_at DATETIME NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY
       (id));
    CREATE INDEX nowo_crm_goal_period ON nowo_crm_goal (tenant_id, period_key, assignee_kind, assignee_id);
+   CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);
    CREATE UNIQUE INDEX nowo_crm_goal_key ON nowo_crm_goal (tenant_id, metric, assignee_kind, assignee_id,
       period_key, funnel_key, currency_key);
    -- only while import.hubspot.enabled too
@@ -365,6 +378,7 @@ With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the
       VARCHAR(20) NOT NULL, external_id VARCHAR(32) NOT NULL, team_id VARCHAR(128) DEFAULT NULL, name VARCHAR(120)
       NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY
       (id));
+   CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);
    CREATE UNIQUE INDEX nowo_crm_team_map_key ON nowo_crm_team_map (tenant_id, source, account_id, external_id);
    -- only while forecast.enabled (the listener adds them to the phase B table)
    CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);

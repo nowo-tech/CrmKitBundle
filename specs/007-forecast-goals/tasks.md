@@ -19,7 +19,13 @@
 - [x] GDPR kinds, export details, reason blanking, retention; commands `forecast:close-due`, `forecast:purge-tenant`
 - [x] Tests: unit, functional per profile, budgets, concurrency, worker, four database engines (CI green, 100 % lines)
 - [x] Docs: CHANGELOG, UPGRADING, CONFIGURATION, USAGE, SECURITY, CONCURRENCY, CONTRACT §32, ROADMAP, code inventory
-- [ ] Pre-tag REQ-SEC-004 audit
+- [x] Pre-tag REQ-SEC-004 audit (appendix ZFE: 1 Medium, 5 Low, 5 Info)
+- [x] ZFE fixes: M1 status from the locking read of the period rows (race probes on MySQL / MariaDB / PostgreSQL that
+  fail without the fix); L1 periods before goals in goal update / delete; L2 exact-key locking reads, indexes
+  `crm_goal_assignee` and `crm_team_map_team`; L3 frozen team size on the goals page; L5 `teamRemoved()` decides on
+  share-locked period rows; I1 tenant predicate in the export `details`; I3 `LOCK IN SHARE MODE` on every MySQL-family
+  engine; I5 USAGE note; L4 noted on `feat/g2-hubspot-goals` (docs/G2-TODO.md)
+- [ ] Re-audit of the ZFE fixes before the tag
 - [ ] Follow-up: forecast submissions, currency conversion, custom periods, ReportKit funnel / team filters
 - [ ] G-2 (out of scope of 0.17.0): HubSpot goals import from `feat/g2-hubspot-goals` once a sandbox with the goals
   scope confirms the goal properties; hash-based manual-edit protection of imported goals

@@ -2,7 +2,7 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/crm-kit-bundle`  
-**Last audited**: 2026-11-30 (0.17.0: 891/891 files after the Q-G-19 split moved `HubSpotGoalProperties`, `HubSpotGoal` and `HubSpotGoalPage` to G-2 and renamed `HubSpotForecastWriter` to `HubSpotTeamsWriter`, the 134 phase G files and the 0.16.2 `RemovalSubjectRows` mapped, the 63 changed files tagged with their FR-G ids and 10 earlier 0.15.0-0.16.1 files that were missing added; 0.16.0: 755/755 files, the 81 quote files mapped; 0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
+**Last audited**: 2026-11-30 (0.17.0 pre-tag audit ZFE: 891/891 files, no file added or removed, the 11 changed files noted; 0.17.0: 891/891 files after the Q-G-19 split moved `HubSpotGoalProperties`, `HubSpotGoal` and `HubSpotGoalPage` to G-2 and renamed `HubSpotForecastWriter` to `HubSpotTeamsWriter`, the 134 phase G files and the 0.16.2 `RemovalSubjectRows` mapped, the 63 changed files tagged with their FR-G ids and 10 earlier 0.15.0-0.16.1 files that were missing added; 0.16.0: 755/755 files, the 81 quote files mapped; 0.14.0: 665/665 files, the 49 catalogue files mapped; 0.13.0: 616/616 files, the 3 tag-scoped mail-log files mapped; before: 613 files, the 36 template files and the 5 HubSpot activities files of 0.12.0 mapped; earlier 2026-11-26, 0.11.0: 572 files, the 60 activity files mapped, ZCR fixes included; earlier 2026-11-27: 512/512 re-verified; earlier: 2026-11-24 (0.10.1: HubSpot import, secret box, Messenger runs, host object picker and UI files mapped))
 
 Scope: every file under `src/`. Audit command: `find src -type f | wc -l` (= `git ls-files src | wc -l`) → **891** (0.17.0, 134 new phase G files after the G-2 split and 1 of 0.16.2; **755** with 0.16.0, 81 new quote files; **665** with 0.14.0, 49 new catalogue files; **616** with 0.13.0, 36 new template files and the 3 tag-scoped mail-log files; 0.12.0, 5 HubSpot activities files; **572** with 0.11.0, 60 new activity files; **512** on 2026-11-27, 0.10.3; 506 before the 0.10.2-0.10.3 files) (766 PHP files, 48 Doctrine XML
 mappings, 60 Twig views, 7 translation files, assets and CSS). Sections headed `0.3.0-0.6.0` were added by the
@@ -453,15 +453,15 @@ Requirement ids are those of [`spec.md`](spec.md#requirements).
 
 | Source file | Requirement IDs |
 | --- | --- |
-| `src/Application/ActorPersonalData.php` | FR-GDPR-004, FR-G16 |
-| `src/Application/Port/CrmActorDataStoreInterface.php` | FR-GDPR-004, FR-G16 |
+| `src/Application/ActorPersonalData.php` | FR-GDPR-004, FR-G16 (0.17.0 pre-tag audit ZFE-I1: tenant passed to `details()`) |
+| `src/Application/Port/CrmActorDataStoreInterface.php` | FR-GDPR-004, FR-G16 (0.17.0 pre-tag audit ZFE-I1: `details()` takes the tenant) |
 | `src/Application/PurgeClaim.php` | FR-GDPR-004 |
 | `src/Application/PurgeClaimLostException.php` | FR-GDPR-004 |
 | `src/Domain/Event/ActorAnonymised.php` | FR-GDPR-004 |
 | `src/Domain/Event/RecordsPurged.php` | FR-GDPR-004 |
 | `src/Domain/Port/CrmActorProfilesInterface.php` | FR-GDPR-004 |
 | `src/Domain/Service/CrmActorPersonalDataInterface.php` | FR-GDPR-004, FR-G16 |
-| `src/Infrastructure/Doctrine/DoctrineCrmActorDataStore.php` | FR-GDPR-004, FR-G16 |
+| `src/Infrastructure/Doctrine/DoctrineCrmActorDataStore.php` | FR-GDPR-004, FR-G16 (0.17.0 pre-tag audit ZFE-I1: tenant predicate in `details()`) |
 
 ### 0.3.0-0.6.0: Batch lookup and catalogue reads (7)
 
@@ -1012,13 +1012,13 @@ Requirement ids of [`specs/007-forecast-goals/spec.md`](../007-forecast-goals/sp
 | `src/Application/Forecast/DealOutcomeHook.php` | FR-G8 |
 | `src/Application/Forecast/ForecastFigures.php` | FR-G7 |
 | `src/Application/Forecast/ForecastHousekeeping.php` | FR-G16 |
-| `src/Application/Forecast/ForecastReader.php` | FR-G7, FR-G6 |
-| `src/Application/Forecast/ForecastService.php` | FR-G7, FR-G8, FR-G9 |
+| `src/Application/Forecast/ForecastReader.php` | FR-G7, FR-G6 (0.17.0 pre-tag audit ZFE-L3: `frozenSize()` shared with the goals page) |
+| `src/Application/Forecast/ForecastService.php` | FR-G7, FR-G8, FR-G9 (0.17.0 pre-tag audit ZFE-L2: settings row inserted then locked) |
 | `src/Application/Forecast/ForecastSupport.php` | FR-G7, FR-G4, FR-G17 |
 | `src/Application/Forecast/GoalAttainment.php` | FR-G10 |
-| `src/Application/Forecast/GoalReader.php` | FR-G10 |
-| `src/Application/Forecast/GoalService.php` | FR-G10 |
-| `src/Application/Forecast/Port/ForecastStoreInterface.php` | FR-G7 |
+| `src/Application/Forecast/GoalReader.php` | FR-G10 (0.17.0 pre-tag audit ZFE-L3: frozen team size for closed periods) |
+| `src/Application/Forecast/GoalService.php` | FR-G10 (0.17.0 pre-tag audit ZFE-L1/M1: periods share-locked before the goal) |
+| `src/Application/Forecast/Port/ForecastStoreInterface.php` | FR-G7 (0.17.0 pre-tag audit ZFE-M1/L2/L5 lock semantics) |
 | `src/Application/Forecast/TeamLifecycle.php` | FR-G5 |
 | `src/Application/Forecast/TeamReader.php` | FR-G2 |
 | `src/Application/HubSpot/HubSpotTeamsWriter.php` | FR-G15 |
@@ -1101,7 +1101,7 @@ Requirement ids of [`specs/007-forecast-goals/spec.md`](../007-forecast-goals/sp
 | `src/Domain/Value/TeamProvisionRequest.php` | FR-G3 |
 | `src/Domain/Value/TeamRef.php` | FR-G2 |
 | `src/Domain/Value/TimeZoneId.php` | FR-G4 |
-| `src/Infrastructure/Doctrine/DoctrineForecastStore.php` | FR-G11, FR-G17 |
+| `src/Infrastructure/Doctrine/DoctrineForecastStore.php` | FR-G11, FR-G17 (0.17.0 pre-tag audit ZFE-M1 locking read of the status; ZFE-L2 exact-key locks; ZFE-L5) |
 | `src/Infrastructure/Symfony/Command/ForecastCloseDueCommand.php` | FR-G9 |
 | `src/Infrastructure/Symfony/Command/ForecastPurgeTenantCommand.php` | FR-G5 |
 | `src/Infrastructure/Symfony/Controller/ForecastController.php` | FR-G12 |
@@ -1118,13 +1118,13 @@ Requirement ids of [`specs/007-forecast-goals/spec.md`](../007-forecast-goals/sp
 | `src/Infrastructure/Symfony/Security/CrmKitForecastAccessCheckerInterface.php` | FR-G6 |
 | `src/Infrastructure/Symfony/Security/ForecastAreas.php` | FR-G6 |
 | `src/Infrastructure/Symfony/Security/TeamRecordVisibilityListener.php` | FR-G6 (FR-070: `teams.record_visibility`) |
-| `src/Resources/config/doctrine-forecast-hubspot/TeamMap.orm.xml` | FR-G15 |
+| `src/Resources/config/doctrine-forecast-hubspot/TeamMap.orm.xml` | FR-G15 (0.17.0 pre-tag audit ZFE-L2: index `crm_team_map_team`) |
 | `src/Resources/config/doctrine-forecast/DealForecast.orm.xml` | FR-G11 |
 | `src/Resources/config/doctrine-forecast/ForecastChange.orm.xml` | FR-G11 |
 | `src/Resources/config/doctrine-forecast/ForecastPeriodState.orm.xml` | FR-G11 |
 | `src/Resources/config/doctrine-forecast/ForecastSettings.orm.xml` | FR-G11 |
 | `src/Resources/config/doctrine-forecast/ForecastSnapshot.orm.xml` | FR-G11 |
-| `src/Resources/config/doctrine-forecast/Goal.orm.xml` | FR-G11 |
+| `src/Resources/config/doctrine-forecast/Goal.orm.xml` | FR-G11 (0.17.0 pre-tag audit ZFE-L2: index `crm_goal_assignee`) |
 | `src/Resources/config/doctrine-forecast/StageForecast.orm.xml` | FR-G11 |
 | `src/Resources/views/forecast/_deal.html.twig` | FR-G12 |
 | `src/Resources/views/forecast/_history.html.twig` | FR-G12 |

@@ -141,6 +141,32 @@ no change with it off.
   statement, a current read, as the time purge already did. No permission or tenant effect, no schema,
   configuration or public API change.
 - Phase G itself only adds (everything behind `forecast.enabled`, the team directory behind `teams.directory`).
+- **Pre-tag audit ZFE of the phase G code** (no released version is affected; it fixes the 0.17.0 work before the tag):
+  - **ZFE-M1.** An override or a goal write that waited on a period close could commit into the period the close had
+    just closed (MySQL / MariaDB at REPEATABLE READ): the shared lock was a raw `FOR SHARE` and the status came from a
+    plain ORM read of the unit's older snapshot. The period rows are now read with the ORM's `PESSIMISTIC_READ`, so the
+    status decided on is the locking read's (`LOCK IN SHARE MODE` on every MySQL-family engine, which also drops the
+    dependency on the DBAL platform to tell MariaDB apart, ZFE-I3; `FOR SHARE` on PostgreSQL). Race probes in
+    `ForecastRaceTest` (the close commits while the override, the goal update / delete waits) fail without the fix on
+    MySQL 8.4 and MariaDB 11.4.
+  - **ZFE-L1.** Goal update and delete lock in the close's order, periods before goals: the goal is read without a
+    lock, its period (and the target period) share-locked, then the goal locked by id and its period re-checked; a
+    goal edit racing a close waits instead of deadlocking.
+  - **ZFE-L2.** Locking reads name exact keys: the deals of an erased contact, a period's goals (close, reopen), a
+    team's goals and its team map rows are read without a lock and then locked by primary key in id order (predicate
+    re-checked); a missing override or stage mapping row is never locked (the deal / stage row serialises, the primary
+    key refuses a racing insert); the settings row is inserted first (defaults, version 0) and then locked by its key.
+    New indexes `crm_goal_assignee` (`tenant_id`, `assignee_kind`, `assignee_id`) and `crm_team_map_team`
+    (`tenant_id`, `team_id`), in the DDL of UPGRADING "To 0.17.0" for the four engines.
+  - **ZFE-L3.** The goals page applied the small-team rule (R-3) to closed periods with today's members: a member who
+    joined later saw the closed team goal's progress of a team that was too small at the close. It now uses the size
+    frozen in the snapshot (no line: no progress), as the forecast page does.
+  - **ZFE-L5.** `teamRemoved()` decided which periods were closed with a plain read before locking the goals, so it
+    could delete the frozen goal of a period whose close committed meanwhile. It now share-locks the goals' period
+    rows first, decides on that read, then locks the goals of open periods by id.
+  - **ZFE-I1.** The person export's forecast `details` select by key **and** tenant (defence in depth; the keys were
+    already kit ids or the tenant id). **ZFE-I5:** USAGE says the default ReportKit subject resolver uses the context
+    id as the tenant key (`default` on a single-tenant host).
 
 ### Security
 

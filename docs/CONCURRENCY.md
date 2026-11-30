@@ -277,16 +277,16 @@ deal before its forecast rows before the period rows; periods by key; goals by i
 
 | Write path | Unit | Control | Conflict answer |
 | --- | --- | --- | --- |
-| Override / clear | 1 | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` by PK (insert with PK catch, then one more run; version compared); the period rows covering the deal's date inserted if missing, then read with a **shared** lock (closed ⇒ refusal); history insert | stale ⇒ 409 `crm_forecast_stale` (API `CRM_001`); closed ⇒ 409 `crm_forecast_period_closed` (`CRM_015`); not open ⇒ `crm_forecast_not_open` (`CRM_014`); lock ⇒ `CONFLICT_001` |
+| Override / clear | 1 | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` by PK, locked only when it exists (insert with PK catch, then one more run; version compared); the period rows covering the deal's date inserted if missing, then locked with a **shared** lock and the status taken from that locking read (closed ⇒ refusal); history insert | stale ⇒ 409 `crm_forecast_stale` (API `CRM_001`); closed ⇒ 409 `crm_forecast_period_closed` (`CRM_015`); not open ⇒ `crm_forecast_not_open` (`CRM_014`); lock ⇒ `CONFLICT_001` |
 | Deal won / lost (phase B unit) | the existing one | under the deal lock it already holds, `DealOutcomeHook` deletes the override row by PK and inserts a `system` history row | unchanged |
-| Stage mapping | 1 | stage row `FOR UPDATE` (still open, same tenant), then the `crm_stage_forecast` upsert with version | stale ⇒ 409 |
-| Period close | 1 | period row inserted if missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock; snapshot inserts (unique key); the period's goals frozen by id in id order | already closed ⇒ the same answer (idempotent); lock ⇒ `CONFLICT_001` |
-| Period reopen | 1 | period row `FOR UPDATE`, version compared; goals unfrozen in id order | stale ⇒ 409 |
-| Goal create | 1 | `goals` counter row (`UPDATE … WHERE value < limit`); period row shared lock (closed ⇒ refusal); insert; unique-key catch ⇒ re-read in a fresh read ⇒ form error | limit ⇒ 409 `crm_limit_reached`; closed ⇒ `crm_goal_period_closed` (`CRM_015`); refused twice ⇒ `crm_write_conflict` |
-| Goal update / delete | 1 | goal `FOR UPDATE`, version compared, period shared lock; unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ `crm_goal_period_closed` (`CRM_015`) |
-| Forecast settings | 1 | upsert with PK catch, then version | stale ⇒ 409 `crm_settings_stale` |
+| Stage mapping | 1 | stage row `FOR UPDATE` (still open, same tenant), then `crm_stage_forecast` by PK, locked only when it exists; the upsert with version | stale ⇒ 409 |
+| Period close | 1 | period row inserted if missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock; snapshot inserts (unique key); the period's goals read, then locked by primary key in id order and frozen | already closed ⇒ the same answer (idempotent); lock ⇒ `CONFLICT_001` |
+| Period reopen | 1 | period row `FOR UPDATE`, version compared; goals read, then locked by primary key in id order and unfrozen | stale ⇒ 409 |
+| Goal create | 1 | `goals` counter row (`UPDATE … WHERE value < limit`); period row shared lock, status from that locking read (closed ⇒ refusal); insert; unique-key catch ⇒ re-read in a fresh read ⇒ form error | limit ⇒ 409 `crm_limit_reached`; closed ⇒ `crm_goal_period_closed` (`CRM_015`); refused twice ⇒ `crm_write_conflict` |
+| Goal update / delete | 1 | periods before goals, as the close: the goal read without a lock (its period); its period and the target period inserted if missing and share-locked in key order (status from that read; closed ⇒ refusal); then the goal `FOR UPDATE` by id, version and period re-checked (moved ⇒ stale); unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ `crm_goal_period_closed` (`CRM_015`) |
+| Forecast settings | 1 | the row inserted if missing (defaults, version 0; never committed alone: the unit writes it or rolls back), then `FOR UPDATE` by its key, version compared; a racing first save waits on that insert and then sees version 1 | stale ⇒ 409 `crm_settings_stale` |
 | HubSpot teams pages (goals: G-2) | 1 per page | import row `FOR UPDATE`, cursor check; team map upsert; provisioner calls **between** units | as the other HubSpot stages |
-| `teamRemoved()` (host, after its commit) | 1 | the team's open-period goals `FOR UPDATE` in id order, deleted (counter released); team map rows of the team un-mapped; closed periods untouched | lock ⇒ `CONFLICT_001`: **the host retries durably** |
+| `teamRemoved()` (host, after its commit) | 1 | the team's goals read without a lock (index `crm_goal_assignee`); their period rows share-locked and the status decided on that read (a close holding one finishes first); the goals of open periods locked `FOR UPDATE` by primary key in id order and deleted (counter released); team map rows of the team read (index `crm_team_map_team`), locked by primary key and un-mapped; closed periods untouched | lock ⇒ `CONFLICT_001`: **the host retries durably** |
 | `purgeTenant()` (host, after its commit) | 1 per batch of 200 | the tenant's rows read without a lock, re-selected `FOR UPDATE` by primary key (tenant re-checked), deleted by key; table after table, then the `goals` counter row | a batch replays; lock ⇒ `CONFLICT_001`: **the host retries durably** |
 | Auto-close (`nowo:crm-kit:forecast:close-due`) | 1 per period | single-run claim `__forecast_close__` in `crm_counter` taken with `FOR UPDATE SKIP LOCKED` like the retention purge's (taken over after an hour), refreshed before each period, freed at the end; each due period closed as *Period close* (as the system); a period that fails (a lock, an unreachable directory) is logged and skipped, the others go on | another run ⇒ "Another auto-close is running" at once; a period closed meanwhile is unchanged (idempotent) |
 | Retention (`nowo:crm-kit:purge`) | 1 per batch of 200 | rows re-selected `FOR UPDATE` by key after an unlocked page read | a batch replays |
@@ -294,8 +294,20 @@ deal before its forecast rows before the period rows; periods by key; goals by i
 - **Shared versus exclusive.** The shared lock of overrides and goal writes against the `FOR UPDATE` of the close gives
   "no override or goal change commits into a closed period" without serialising overrides among themselves: an
   override holding the shared lock commits first and is in the snapshot; one that comes later waits and then sees
-  `closed`. MySQL 8.4 and PostgreSQL 16 use `FOR SHARE`, MariaDB 11.4 `LOCK IN SHARE MODE`; SQLite (one writer) has no
-  clause.
+  `closed`. The status is read **by the locking statement itself** (the ORM's `PESSIMISTIC_READ`: `LOCK IN SHARE MODE`
+  on MySQL and MariaDB whatever `serverVersion` says, `FOR SHARE` on PostgreSQL; SQLite, one writer, has no clause).
+  Before the 0.17.0 tag (audit ZFE-M1) the lock was a raw `FOR SHARE` followed by a plain ORM read: at REPEATABLE READ
+  that plain read used the unit's older snapshot (fixed by an earlier plain read, such as the stage mapping), so an
+  override or goal write that waited on a close resumed, saw `open` and committed into the closed period.
+  `ForecastRaceTest` covers it on MySQL 8.4, MariaDB 11.4 and PostgreSQL 16: another session closes the period and
+  commits while the override, the goal update / delete or `teamRemoved()` waits on the period row.
+- **Exact keys (audit ZFE-L2).** No locking read takes a range or a missing key: the deals of an erased contact, a
+  period's goals, a team's goals and team map rows are read without a lock and then locked by primary key `IN (…)` in
+  id order, the predicate re-checked; a missing override, stage mapping or settings row is never locked (the first
+  two are serialised by the deal / stage row the unit holds and the primary key refuses a racing insert; the settings
+  row is inserted first, then locked by its key, as the kit's counters are).
+- **Lock order (audit ZFE-L1).** Period rows by key, then goals by id, in every path: the close and the reopen, goal
+  create / update / delete and `teamRemoved()`. A goal edit racing a close therefore waits instead of deadlocking.
 - **Durable retry (R-5).** `teamRemoved()` and `purgeTenant()` are host-called system APIs that run their own units
   and refuse to start inside an open transaction. Call them after the host's commit from a Messenger message with
   retries or an outbox row processed until it succeeds; both are idempotent, so a retry is safe and a second call

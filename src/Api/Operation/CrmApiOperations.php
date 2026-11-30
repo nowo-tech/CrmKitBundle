@@ -12,7 +12,8 @@ use function array_values;
 
 /**
  * Which operations this installation offers (0.3.0): the funnel operations only with `pipeline.enabled`; **(0.14.0)** the
- * catalogue operations only with `catalog.enabled`. An MCP host
+ * catalogue operations only with `catalog.enabled`; **(0.17.0)** the forecast, goal and team operations only with
+ * `forecast.enabled`. An MCP host
  * hides the tools that cannot work here; per-tenant decisions are still made on each call. Stateless.
  */
 final readonly class CrmApiOperations
@@ -21,8 +22,9 @@ final readonly class CrmApiOperations
      * @param bool $pipeline `pipeline.enabled`
      * @param bool $catalog `catalog.enabled` (0.14.0)
      * @param bool $quotes `quotes.enabled` (0.16.0)
+     * @param bool $forecast `forecast.enabled` (0.17.0)
      */
-    public function __construct(private bool $pipeline = false, private bool $catalog = false, private bool $quotes = false)
+    public function __construct(private bool $pipeline = false, private bool $catalog = false, private bool $quotes = false, private bool $forecast = false)
     {
     }
 
@@ -31,7 +33,7 @@ final readonly class CrmApiOperations
      */
     public function available(CrmApiOperation $operation): bool
     {
-        return ($this->pipeline || !$operation->pipeline()) && ($this->catalog || !$operation->catalog()) && (($this->quotes && $this->catalog) || !$operation->quotes());
+        return ($this->pipeline || !$operation->pipeline()) && ($this->catalog || !$operation->catalog()) && (($this->quotes && $this->catalog) || !$operation->quotes()) && ($this->forecast || !$operation->forecast());
     }
 
     /**

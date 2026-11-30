@@ -1,5 +1,7 @@
 # CRM-kit, fase A (bedrijven en contacten). Domein NowoCrmKitBundle. Parameters staan tussen %.
 nav:
+    forecast: "Prognose"
+    goals: "Doelen"
     templates: 'Sjablonen'
     funnels: 'Trechters'
     deals: 'Deals'
@@ -426,6 +428,24 @@ import:
         deal_not_imported: 'De bijbehorende deal is niet geïmporteerd.'
         deal_hidden: 'U mag de bijbehorende deal niet wijzigen.'
         line_item_refused: 'De bijbehorende deal heeft haar geweigerd (andere valuta, te groot totaal of te veel regels).'
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
+        forecast:
+            label: "Teams"
+            help: "De teams van de eigenaren, gekoppeld aan uw teams. Met het leesbereik settings.users.teams.read worden alle teamleden getoond."
+            teams: "Teams"
+            teams_caption: "Teams"
+            team_head: "HubSpot-team"
+            team_label: "Team ‘%name%’ (%count% leden)"
+            team_skip: "Niet koppelen"
+            team_create: "Nieuw team met deze naam"
+            team_option: "%name%"
+            off: "Niet geïmporteerd: de prognose staat uit."
+            team_skipped: "Team niet gekoppeld (overgeslagen)."
+            team_unknown: "Het gekozen team bestaat niet meer."
+            team_name_invalid: "De naam van het HubSpot-team is geen geldige teamnaam."
+            team_provision_denied: "Uw teamdienst weigerde deze wijziging."
+            team_membership_not_applied: "Leden niet toegevoegd: geen teamdienst ingesteld (alleen koppeling)."
+            owner_unmatched: "Sommige HubSpot-leden komen met geen CRM-gebruiker overeen en zijn niet toegevoegd."
     steps: 'Importstappen'
     step:
         file: 'Bestand'
@@ -530,6 +550,12 @@ search:
     see_all: 'Alle %count% tonen'
 flash:
     conflict:
+        # 0.17.0: forecast and goals.
+        crm_forecast_stale: "Iemand heeft deze prognose op hetzelfde moment gewijzigd. Controleer de huidige waarde en probeer het opnieuw."
+        crm_forecast_not_open: "Deze deal is gewonnen, verloren of in de prullenbak: de prognosecategorie kan niet veranderen."
+        crm_forecast_period_closed: "Deze deal valt in een afgesloten periode: heropen de periode om de categorie te wijzigen."
+        crm_goal_stale: "Iemand heeft dit doel op hetzelfde moment gewijzigd. Controleer het en sla opnieuw op."
+        crm_goal_period_closed: "De periode van dit doel is afgesloten: heropen haar om de doelen te wijzigen."
         crm_quote_number_taken: "Deze reeks gaf een nummer dat al gebruikt is. Wijzig het formaat van de reeks."
         crm_quote_locked: "Deze offerte is verzonden en kan niet meer veranderen: maak een nieuwe versie."
         crm_quote_send_unavailable: "Offertes kunnen niet worden verzonden: er is geen PDF-renderer of e-mailverzender geïnstalleerd, of de PDF kon niet worden gemaakt. Probeer het later opnieuw."
@@ -545,6 +571,17 @@ flash:
         crm_settings_stale: Iemand heeft de instellingen op hetzelfde moment gewijzigd. Controleer ze en sla opnieuw op.
         crm_write_conflict: 'Een andere wijziging van dezelfde gegevens kwam op hetzelfde moment binnen. Probeer het opnieuw.'
 error:
+    # 0.17.0: forecast and goals.
+    forecast_period: "Deze periode is ongeldig: gebruik 2026-11, 2026-Q1 of FY2026, van een aangeboden periodesoort."
+    forecast_closed_target: "Gesloten komt alleen van gewonnen deals: kies een andere categorie."
+    forecast_reason_required: "Geef een reden voor de wijziging."
+    forecast_stage_closed: "Alleen open fases hebben een prognosecategorie."
+    forecast_period_running: "Deze periode is nog niet voorbij: ze kan worden afgesloten zodra ze is afgelopen."
+    forecast_time_zone: "Gebruik een tijdzone zoals Europe/Madrid."
+    goal_metric: "Deze maatstaf is niet beschikbaar."
+    goal_assignee: "Kies een persoon of een team van deze organisatie."
+    goal_team_gone: "Het team van dit doel bestaat niet meer: het doel kan alleen worden verwijderd."
+    goal_exists: "Er bestaat al een doel voor deze maatstaf, toewijzing, periode, funnel en valuta."
     number_format_chars: "Gebruik alleen A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" en de plaatshouders."
     number_format_token: "Onbekende plaatshouder: gebruik {YYYY}, {YY}, {MM} of {NUM} / {NUM:n}."
     number_format_counter: "Gebruik precies één teller {NUM} of {NUM:n}."
@@ -627,6 +664,9 @@ error:
     line_items_limit: 'Een deal bevat maximaal 200 regels.'
     amount_from_items: 'Het bedrag van deze deal komt uit de regels: wijzig in plaats daarvan de regels.'
     hubspot_catalog_off: 'De catalogus staat uit.'
+    hubspot_teams_off: "Het importeren van teams staat niet aan."
+    hubspot_team_create: "Teams aanmaken vraagt een CRM-beheerder en een door de host ingestelde teamdienst."
+    hubspot_team_provision_failed: "De teamdienst antwoordde niet: de import is gepauzeerd. Ga later verder."
     discount_currency_changed: 'De valuta is gewijzigd: geef de korting opnieuw op in de nieuwe valuta.'
 role:
     customer: 'Klant'
@@ -1169,3 +1209,269 @@ quote:
         done_rejected: "Dank u: uw antwoord op offerte %number% is vastgelegd."
         gone: "Deze link is niet beschikbaar."
         limited: "Te veel verzoeken. Wacht enkele minuten en probeer het opnieuw."
+# 0.17.0: the ReportKit report types (crm_forecast, crm_goals, crm_activity).
+report_kit:
+    crm_forecast:
+        title: "CRM-prognose"
+        description: "Prognosecategorieën per verkoper en team voor een periode, tegenover de doelen."
+        section: "Prognose"
+    crm_goals:
+        title: "CRM-doelen"
+        description: "Doelen van een periode met hun voortgang."
+        section: "Doelen"
+    crm_activity:
+        title: "CRM-activiteit"
+        description: "Gesprekken, afspraken en e-mails per persoon in een periode."
+        section: "Activiteiten"
+    param:
+        kind: "Periode"
+        offset: "Perioden vanaf de huidige"
+        scope: "Bereik"
+        currency: "Valuta"
+        metric: "Maatstaf"
+        assignee: "Toegewezen aan"
+        scope_me: "Ik"
+        scope_teams: "Mijn teams"
+        scope_all: "Iedereen"
+        metric_all: "Alle maatstaven"
+        metric_won_amount: "Gewonnen bedrag"
+        metric_deals_created: "Aangemaakte deals"
+        metric_activities_logged: "Vastgelegde activiteiten"
+        metric_tickets_closed: "Gesloten tickets"
+        assignee_all: "Personen en teams"
+        assignee_actor: "Personen"
+        assignee_team: "Teams"
+    col:
+        line: "Regel"
+        kind: "Soort"
+        count: "%category% (aantal)"
+        amount: "%category% (bedrag)"
+        weighted: "Gewogen"
+        attainment: "Behaald (%)"
+        assignee: "Toegewezen aan"
+        metric: "Maatstaf"
+        name: "Naam"
+        target: "Doel"
+        attained: "Behaald"
+        pace: "Tempo"
+        person: "Persoon"
+        total: "Totaal"
+    category:
+        closed: "Gesloten"
+        commit: "Toezegging"
+        best_case: "Beste geval"
+        pipeline: "Pijplijn"
+    scope:
+        rep: "Persoon"
+        team: "Team"
+        tenant: "Totaal"
+    line:
+        total: "Totaal"
+        unassigned: "Niet toegewezen"
+    metric:
+        won_amount: "Gewonnen bedrag"
+        deals_created: "Aangemaakte deals"
+        activities_logged: "Vastgelegde activiteiten"
+        tickets_closed: "Gesloten tickets"
+    pace:
+        ahead: "Voor"
+        on_track: "Op schema"
+        behind: "Achter"
+    kind:
+        call: "Gesprekken"
+        meeting: "Afspraken"
+        email: "E-mails"
+    filters:
+        period: "Periode %period% (%from% tot %to%), grenzen in de tijdzone van de organisatie %zone%"
+        forecast: "bereik %scope%, valuta %currency%"
+        goals: "%metric%, %assignee%"
+        window: "%from% tot %to%, dagen in de tijdzone van de organisatie %zone%"
+    unavailable:
+        none: "Niet beschikbaar."
+        checker: "Niet beschikbaar: geen toegangscontrole per persoon ingesteld."
+    amounts_hidden: "Bedragen zijn verborgen: alleen aantallen en percentages."
+    team_gone: "Team bestaat niet meer"
+# 0.17.0: the forecast and goal pages (UI).
+forecast:
+    title: "Prognose"
+    caption: "Prognose van %period%"
+    zone_line: "Tijden in %zone%; boekjaar vanaf %month%."
+    period_label: "%key% (%from% – %to%)"
+    period_nav: "Periode"
+    previous: "Vorige periode"
+    next: "Volgende periode"
+    current: "Huidige periode"
+    scope_nav: "Wiens prognose"
+    scope:
+        me: "Ik"
+        teams: "Mijn teams"
+        all: "Iedereen"
+    kind:
+        month: "Maand"
+        quarter: "Kwartaal"
+        year: "Boekjaar"
+    month:
+        '1': "januari"
+        '2': "februari"
+        '3': "maart"
+        '4': "april"
+        '5': "mei"
+        '6': "juni"
+        '7': "juli"
+        '8': "augustus"
+        '9': "september"
+        '10': "oktober"
+        '11': "november"
+        '12': "december"
+    category:
+        pipeline: "Pipeline"
+        best_case: "Beste geval"
+        commit: "Toezegging"
+        closed: "Gesloten (gewonnen)"
+        omitted: "Weggelaten"
+    source:
+        stage: "Uit de fase"
+        override: "Met de hand gezet"
+        outcome: "Uit het resultaat (gewonnen)"
+        set_by: "Gezet door %name% op %date%"
+    col:
+        line: "Verkoper of team"
+        weighted: "Gewogen"
+        goal: "Doel"
+        attainment: "Behaald"
+        gap: "Verschil met doel"
+        source: "Bron"
+    cell: "%count% · %amount%"
+    goal_set: "Doel ingesteld"
+    team_line: "%team% · %count% leden"
+    total: "Totaal"
+    unassigned: "Zonder eigenaar"
+    status:
+        closed: "Afgesloten"
+    closed_by: "Afgesloten op %date% door %name%."
+    closed_at: "Afgesloten op %date%."
+    amounts_hidden: "Bedragen zijn verborgen: je ziet alleen aantallen en percentages."
+    too_small: "%team%: te klein om teamcijfers te tonen."
+    hidden_deals: "%count% deals die je niet kunt openen, worden geteld maar niet getoond."
+    no_close_date: "%count% open deals zonder sluitdatum"
+    overdue: "%count% open deals met een verstreken sluitdatum"
+    not_in_forecast: "Niet in de prognose"
+    empty: "Niets te voorspellen in deze periode"
+    empty_hint: "Hier verschijnen deals die naar verwachting in de periode sluiten en deals die erin gewonnen zijn."
+    pager: "Pagina’s"
+    first_page: "Eerste pagina"
+    filter:
+        kind: "Periode"
+        category: "Categorie"
+        currency: "Valuta"
+        first_currency: "Meest gebruikte valuta"
+    deals:
+        title: "%category% · %line%"
+        period: "Periode %period%"
+        back: "Terug naar de prognose"
+        empty: "Geen deal in deze cel."
+    override:
+        title: "Prognosecategorie"
+        intro: "Kies in welke categorie deze deal telt, of laat de fase beslissen."
+        category: "Categorie"
+        from_stage: "Uit de fase (geen handmatige categorie)"
+        reason: "Reden (optioneel)"
+        reason_required: "Reden"
+        change: "Categorie wijzigen"
+        saved: "De prognosecategorie is opgeslagen."
+    history:
+        title: "Prognosegeschiedenis"
+        open: "Geschiedenis"
+        empty: "Nog geen wijziging."
+        older: "Oudere wijzigingen"
+        close: "Sluiten"
+        system: "Het systeem"
+        set: "gezet op %category%"
+        cleared: "terug naar de categorie van de fase"
+        effective: "%before% → %after%"
+    deal:
+        title: "Prognose"
+    close:
+        open: "Periode afsluiten"
+        title: "%period% afsluiten"
+        intro: "Afsluiten bevriest de cijfers en doelen van deze periode; categoriewijzigingen van haar deals worden geweigerd tot ze heropend wordt."
+        submit: "Periode afsluiten"
+        done: "Periode %period% is afgesloten."
+    reopen:
+        title: "Periode heropenen"
+        confirm: "Deze periode heropenen? Haar cijfers worden weer live berekend en haar doelen kunnen veranderen."
+        done: "Periode %period% is weer open."
+    mapping:
+        open: "Prognosecategorieën"
+        card: "Prognosecategorieën"
+        card_intro: "Kies de prognosecategorie die elke open fase aan haar deals geeft."
+        title: "Prognosecategorieën van %funnel%"
+        intro: "De categorie die elke open fase aan haar deals geeft, tenzij iemand die wijzigt. Gewonnen deals zijn altijd gesloten."
+        none: "Deze funnel heeft geen open fase."
+        default: "Pipeline (standaard)"
+        saved: "De prognosecategorieën zijn opgeslagen."
+    settings:
+        title: "Prognose"
+        fiscal_start_month: "Het boekjaar begint in"
+        fiscal_help: "Wijzigen verplaatst bestaande doelen en afgesloten periodes niet."
+        time_zone: "Tijdzone"
+        default_zone: "Standaard van de installatie"
+        set_by_host: "Ingesteld door de hosttoepassing."
+        reason_required: "Een reden is verplicht om de categorie van een deal te wijzigen"
+        snapshot_years: "Jaren dat de cijfers van afgesloten periodes bewaard blijven (1-10)"
+        saved: "De prognose-instellingen zijn opgeslagen."
+        fiscal_changed: "Het begin van het boekjaar is gewijzigd. Open kwartaal- en jaardoelen behouden hun datums: controleer ze op de pagina Doelen."
+goal:
+    title: "Doelen"
+    new: "Nieuw doel"
+    edit: "Doel bewerken"
+    delete: "Verwijderen"
+    delete_confirm: "Dit doel verwijderen?"
+    created: "Het doel is aangemaakt."
+    saved: "Het doel is opgeslagen."
+    deleted: "Het doel is verwijderd."
+    empty: "Geen doel in deze periode"
+    empty_hint: "Hier verschijnen de doelen voor jou of je teams."
+    empty_hint_manager: "Maak een doel voor een persoon of een team."
+    col:
+        goal: "Doel"
+        assignee: "Voor"
+        target: "Streefwaarde"
+        progress: "Voortgang"
+        pace: "Tempo"
+    metric:
+        won_amount: "Gewonnen bedrag"
+        deals_created: "Aangemaakte deals"
+        activities_logged: "Vastgelegde activiteiten"
+        tickets_closed: "Gesloten tickets"
+    assignee:
+        actor: "Een persoon"
+        team: "Een team"
+    filter:
+        any_metric: "Elke maatstaf"
+        any_assignee: "Personen en teams"
+        any_team: "Elk team"
+    form:
+        period_kind: "Soort periode"
+        name: "Naam (optioneel)"
+        metric: "Maatstaf"
+        assignee_kind: "Toegewezen aan"
+        actor: "Persoon"
+        team: "Team"
+        pick_actor: "Kies een persoon"
+        pick_team: "Kies een team"
+        period_key: "Periode"
+        period_key_help: "2026-11 voor een maand, 2026-Q1 voor een kwartaal, FY2026 voor een boekjaar."
+        amount: "Streefbedrag"
+        currency: "Valuta"
+        count: "Streefaantal"
+    team_gone: "Team bestaat niet meer"
+    team_gone_hint: "Niet geteld: het team bestaat niet meer. Verwijder het doel."
+    no_progress: "Voortgang niet zichtbaar"
+    progress_label: "%attained% · %percent%"
+    final: "Definitief"
+    other_currency: "%count% gewonnen deals in andere valuta worden niet geteld."
+    pace:
+        ahead: "Voor"
+        on_track: "Op schema"
+        behind: "Achter"

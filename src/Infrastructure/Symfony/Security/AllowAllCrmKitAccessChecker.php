@@ -9,7 +9,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Security;
  * or `security.allow_unauthenticated: true` without SecurityBundle). Record decisions still go through
  * {@see CrmResourceAccessChecker} and its event.
  */
-final class AllowAllCrmKitAccessChecker implements TenantAwareCrmKitAccessCheckerInterface, CrmKitQuoteAccessCheckerInterface
+final class AllowAllCrmKitAccessChecker implements TenantAwareCrmKitAccessCheckerInterface, CrmKitQuoteAccessCheckerInterface, CrmKitForecastAccessCheckerInterface
 {
     /** {@inheritDoc} */
     public function canAccess(?object $user, ?string $tenantKey = null): bool
@@ -75,5 +75,23 @@ final class AllowAllCrmKitAccessChecker implements TenantAwareCrmKitAccessChecke
     public function canSendQuotes(?object $user, ?string $tenantKey = null): bool
     {
         return true;
+    }
+
+    /** {@inheritDoc} (0.17.0: not with a null tenant key, R-4) */
+    public function canViewForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null;
+    }
+
+    /** {@inheritDoc} */
+    public function canViewTeamForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null;
+    }
+
+    /** {@inheritDoc} */
+    public function canManageGoals(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null;
     }
 }

@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Tests\Fixtures;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\RecordAccessCheckEvent;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\RecordVisibilityEvent;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmKitForecastAccessCheckerInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\TenantAwareCrmKitAccessCheckerInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -14,7 +15,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * The area checker of the API tests: the grants of {@see TestContext} for the user's identifier in the tenant
  * (`security.access_checker`), plus a record listener that applies `TestContext::$denied` (`<permission>:<id>`).
  */
-final readonly class TestAreas implements TenantAwareCrmKitAccessCheckerInterface
+final readonly class TestAreas implements TenantAwareCrmKitAccessCheckerInterface, CrmKitForecastAccessCheckerInterface
 {
     public function __construct(private TestContext $context)
     {
@@ -68,6 +69,21 @@ final readonly class TestAreas implements TenantAwareCrmKitAccessCheckerInterfac
     public function canSendCampaigns(?object $user, ?string $tenantKey = null): bool
     {
         return false;
+    }
+
+    public function canViewForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        return $this->holds($user, $tenantKey, CrmPermission::ForecastView);
+    }
+
+    public function canViewTeamForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        return $this->holds($user, $tenantKey, CrmPermission::ForecastViewTeam);
+    }
+
+    public function canManageGoals(?object $user, ?string $tenantKey = null): bool
+    {
+        return $this->holds($user, $tenantKey, CrmPermission::GoalsManage);
     }
 
     /**

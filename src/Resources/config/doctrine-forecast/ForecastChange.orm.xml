@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastChange" table="crm_forecast_change">
+        <indexes>
+            <index name="crm_forecast_change_deal" columns="tenant_id,deal_id,occurred_at,id"/>
+            <index name="crm_forecast_change_time" columns="tenant_id,occurred_at"/>
+        </indexes>
+        <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="dealId" column="deal_id" type="string" length="36"/>
+        <field name="fromOverride" column="from_override" type="string" length="16" nullable="true"/>
+        <field name="toOverride" column="to_override" type="string" length="16" nullable="true"/>
+        <field name="effectiveBefore" column="effective_before" type="string" length="16"/>
+        <field name="effectiveAfter" column="effective_after" type="string" length="16"/>
+        <field name="reason" column="reason" type="string" length="500" nullable="true"/>
+        <field name="actorId" column="actor_id" type="string" length="128" nullable="true"/>
+        <field name="via" column="via" type="string" length="16"/>
+        <field name="tokenId" column="token_id" type="string" length="128" nullable="true"/>
+        <field name="periodKey" column="period_key" type="string" length="16" nullable="true"/>
+        <field name="occurredAt" column="occurred_at" type="nowo_crm_utc_datetime_micro"/>
+    </entity>
+</doctrine-mapping>

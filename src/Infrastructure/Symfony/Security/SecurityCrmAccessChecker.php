@@ -35,6 +35,7 @@ final readonly class SecurityCrmAccessChecker implements CrmBatchAccessCheckerIn
         private ?TokenStorageInterface $tokens = null,
         private bool $allowUnauthenticated = false,
         private CrmActorResolverInterface $actors = new IdentifierActorResolver(),
+        private bool $forecastFallback = false,
     ) {
     }
 
@@ -99,6 +100,10 @@ final readonly class SecurityCrmAccessChecker implements CrmBatchAccessCheckerIn
     {
         $a = $this->areas;
         $t = $tenant->value;
+        if (ForecastAreas::covers($permission)) {
+            // 0.17.0 (B-1, R-4): fail closed unless the checker decides them (always with the tenant key).
+            return ($a instanceof TenantAwareCrmKitAccessCheckerInterface ? $a->canAccess($user, $t) : $a->canAccess($user)) && ForecastAreas::decide($a, $permission, $user, $t, $this->forecastFallback);
+        }
         if ($a instanceof TenantAwareCrmKitAccessCheckerInterface) {
             return match ($permission) {
                 CrmPermission::View          => $a->canAccess($user, $t),
@@ -112,6 +117,7 @@ final readonly class SecurityCrmAccessChecker implements CrmBatchAccessCheckerIn
                 CrmPermission::CampaignsSend => $a->canAccess($user, $t) && $a->canSendCampaigns($user, $t),
                 CrmPermission::QuotesSend    => $a->canAccess($user, $t) && ($a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user, $t) : $a->canEdit($user, $t) && $a->canViewAmounts($user, $t)),
                 CrmPermission::Manage        => $a->canAccess($user, $t) && $a->canManageSettings($user, $t),
+                default                      => false,
             };
         }
 
@@ -128,6 +134,7 @@ final readonly class SecurityCrmAccessChecker implements CrmBatchAccessCheckerIn
             // 0.16.0: an area checker without the quote interface grants sending to whoever edits and sees amounts.
             CrmPermission::QuotesSend => $a->canAccess($user) && ($a instanceof CrmKitQuoteAccessCheckerInterface ? $a->canSendQuotes($user) : $a->canEdit($user) && $a->canViewAmounts($user)),
             CrmPermission::Manage     => $a->canAccess($user) && $a->canManageSettings($user),
+            default                   => false,
         };
     }
 

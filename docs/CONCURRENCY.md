@@ -12,6 +12,7 @@
 - [HubSpot import (0.10.0)](#hubspot-import-0100)
 - [HubSpot activities import (0.12.0)](#hubspot-activities-import-0120)
 - [Write e-mail (0.13.0)](#write-e-mail-0130)
+- [Forecast and goals (0.17.0)](#forecast-and-goals-0170)
 - [Quotes (0.16.0)](#quotes-0160)
 - [Catalogue (0.14.0)](#catalogue-0140)
 - [Job writes (0.15.0, 0.16.1)](#job-writes-0150-0161)
@@ -267,6 +268,58 @@ Template classification: written after MailKit stored the row, in a CRM unit (`c
 concurrent first classification of the same id ends as a stale-row conflict, 409). The delete listener runs one
 `DELETE` statement inside MailKit's delete transaction when the connection is shared.
 
+## Forecast and goals (0.17.0)
+
+Write units of transaction-doctrine as everywhere: one unit per action, replayed on deadlock, lock wait timeout or
+serialization failure; side effects (events, audit) after the commit; a final lock conflict answers 409
+`CONFLICT_001` + `Retry-After` (`CONFLICT_002` after a commit), domain conflicts their own codes. **Lock order:** the
+deal before its forecast rows before the period rows; periods by key; goals by id.
+
+| Write path | Unit | Control | Conflict answer |
+| --- | --- | --- | --- |
+| Override / clear | 1 | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` probed by PK, then locked by PK only when it exists (insert with PK catch, then one more run; version compared); the period rows covering the deal's date inserted if missing, then locked with a **shared** lock and the status taken from that locking read (closed ⇒ refusal); history insert | stale ⇒ 409 `crm_forecast_stale` (API `CRM_001`); closed ⇒ 409 `crm_forecast_period_closed` (`CRM_015`); not open ⇒ `crm_forecast_not_open` (`CRM_014`); lock ⇒ `CONFLICT_001` |
+| Deal won / lost (phase B unit) | the existing one | under the deal lock it already holds, `DealOutcomeHook` reads the override row with a locking read by its exact PK (a current read: an override that committed while a quote accept waited on the deal is seen, audit ZFE-v-L1), deletes it and inserts a `system` history row | unchanged |
+| Stage mapping | 1 | stage row `FOR UPDATE` (still open, same tenant), then `crm_stage_forecast` by PK, locked only when it exists; the upsert with version | stale ⇒ 409 |
+| Period close | 1 | period row inserted if missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock; snapshot inserts (unique key); the period's goals read, then locked by primary key in id order and frozen | already closed ⇒ the same answer (idempotent); lock ⇒ `CONFLICT_001` |
+| Period reopen | 1 | period row `FOR UPDATE`, version compared; goals read, then locked by primary key in id order and unfrozen | stale ⇒ 409 |
+| Goal create | 1 | period row shared lock, status from that locking read (closed ⇒ refusal); then the `goals` counter row (`UPDATE … WHERE value < limit`; periods before the counter, as delete and `teamRemoved()`, audit ZFE-v-I1); insert; unique-key catch ⇒ re-read in a fresh read ⇒ form error | limit ⇒ 409 `crm_limit_reached`; closed ⇒ `crm_goal_period_closed` (`CRM_015`); refused twice ⇒ `crm_write_conflict` |
+| Goal update / delete | 1 | periods before goals, as the close: the goal read without a lock (its period); its period and the target period inserted if missing and share-locked in key order (status from that read; closed ⇒ refusal); then the goal `FOR UPDATE` by id, version and period re-checked (moved ⇒ stale); unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ `crm_goal_period_closed` (`CRM_015`) |
+| Forecast settings | 1 | the row inserted if missing (defaults, version 0; never committed alone: the unit writes it or rolls back), then `FOR UPDATE` by its key, version compared; a racing first save waits on that insert and then sees version 1 | stale ⇒ 409 `crm_settings_stale` |
+| HubSpot teams pages (goals: G-2) | 1 per page | import row `FOR UPDATE`, cursor check; team map upsert; provisioner calls **between** units | as the other HubSpot stages |
+| `teamRemoved()` (host, after its commit) | 1 | the team's goals read without a lock (index `crm_goal_assignee`); their period rows share-locked and the status decided on that read (a close holding one finishes first); the goals of open periods locked `FOR UPDATE` by primary key in id order and deleted (counter released); team map rows of the team read (index `crm_team_map_team`), locked by primary key and un-mapped; closed periods untouched | lock ⇒ `CONFLICT_001`: **the host retries durably** |
+| `purgeTenant()` (host, after its commit) | 1 per batch of 200 | the tenant's rows read without a lock, re-selected `FOR UPDATE` by primary key (tenant re-checked), deleted by key; table after table, then the `goals` counter row | a batch replays; lock ⇒ `CONFLICT_001`: **the host retries durably** |
+| Auto-close (`nowo:crm-kit:forecast:close-due`) | 1 per period | single-run claim `__forecast_close__` in `crm_counter` taken with `FOR UPDATE SKIP LOCKED` like the retention purge's (taken over after an hour), refreshed before each period, freed at the end; each due period closed as *Period close* (as the system); a period that fails (a lock, an unreachable directory) is logged and skipped, the others go on | another run ⇒ "Another auto-close is running" at once; a period closed meanwhile is unchanged (idempotent) |
+| Retention (`nowo:crm-kit:purge`) | 1 per batch of 200 | rows re-selected `FOR UPDATE` by key after an unlocked page read | a batch replays |
+
+- **Shared versus exclusive.** The shared lock of overrides and goal writes against the `FOR UPDATE` of the close gives
+  "no override or goal change commits into a closed period" without serialising overrides among themselves: an
+  override holding the shared lock commits first and is in the snapshot; one that comes later waits and then sees
+  `closed`. The status is read **by the locking statement itself** (the ORM's `PESSIMISTIC_READ`: `LOCK IN SHARE MODE`
+  on MySQL and MariaDB whatever `serverVersion` says, `FOR SHARE` on PostgreSQL; SQLite, one writer, has no clause).
+  Before the 0.17.0 tag (audit ZFE-M1) the lock was a raw `FOR SHARE` followed by a plain ORM read: at REPEATABLE READ
+  that plain read used the unit's older snapshot (fixed by an earlier plain read, such as the stage mapping), so an
+  override or goal write that waited on a close resumed, saw `open` and committed into the closed period.
+  `ForecastRaceTest` covers it on MySQL 8.4, MariaDB 11.4 and PostgreSQL 16: another session closes the period and
+  commits while the override, the goal update / delete or `teamRemoved()` waits on the period row.
+- **Exact keys (audit ZFE-L2).** No locking read takes a range or a missing key: the deals of an erased contact, a
+  period's goals, a team's goals and team map rows are read without a lock and then locked by primary key `IN (…)` in
+  id order, the predicate re-checked; a missing override, stage mapping or settings row is never locked by the writes
+  that create them (the first two are probed first: the deal / stage row the unit holds serialises them and the
+  primary key refuses a racing insert; the settings row is inserted first, then locked by its key, as the kit's
+  counters are). The won / lost hook is the exception (audit ZFE-v-L1): it must see an override committed while its
+  unit waited, so it always reads the override row with a locking read by its exact key (on a missing key MySQL /
+  MariaDB hold that gap until the commit). `ForecastRaceTest` probes it with a quote accept that waits on the deal
+  while an override commits.
+- **Lock order (audit ZFE-L1).** Period rows by key, then goals by id, in every path: the close and the reopen, goal
+  create / update / delete and `teamRemoved()`. A goal edit racing a close therefore waits instead of deadlocking.
+- **Durable retry (R-5).** `teamRemoved()` and `purgeTenant()` are host-called system APIs that run their own units
+  and refuse to start inside an open transaction. Call them after the host's commit from a Messenger message with
+  retries or an outbox row processed until it succeeds; both are idempotent, so a retry is safe and a second call
+  returns 0.
+- **Ports outside units.** The team directory and the calendar are asked before the unit (their answers live in
+  local variables of the call); the provisioner runs between the HubSpot import's units, never inside one.
+- The host's entity manager is never cleared, reset or closed.
+
 ## Quotes (0.16.0)
 
 - **Drafts.** Create, update, refresh, delete and revise are one write unit each: the deal `FOR UPDATE` first (the lock
@@ -343,8 +396,13 @@ concurrent first classification of the same id ends as a stale-row conflict, 409
    and, while the HubSpot import is on, activities with a HubSpot reference, to which a re-import adds contact and
    company rows (0.16.2, ZEZ-L1: the re-import holds the record lock, but on MySQL / MariaDB the removing unit's
    snapshot is taken by its first read, before its own record lock, so a plain read after the wait would miss that
-   row). No other unit adds rows to an existing activity, so (0.16.2, ZET-v2-L1) the rows of the other activities are
-   read plainly and removing them never holds that gap; removing the newest imported activity may, like a keyed one.
+   row). No other unit adds subject rows to an existing activity, so (0.16.2, ZET-v2-L1) the subject rows of the other
+   activities are read plainly and removing them never holds that gap; removing the newest imported activity may,
+   like a keyed one. Attendee rows are different: a person's edit of a meeting replaces them and a re-import adds a
+   new contact's row, both under the record lock but after the removing unit's snapshot. So the removal paths delete
+   them with one `DELETE … WHERE tenant_id = ? AND engagement_id IN (…)` statement, a current read that also removes
+   rows committed after that snapshot (0.17.0, ZEZ-v-L1), as the time purge does; on MySQL / MariaDB its next-key
+   locks stay on `crm_engagement_attendee_meeting` `(tenant_id, engagement_id)`, within the tenant.
    A re-import reads the calls and meetings it updates again under its record locks, with a locking read, so one a
    person deleted meanwhile is made again and never given rows (0.16.2, ZEZ-I3). The companies of a hand-off come
    from the unit's snapshot; a company whose row another unit handed to the activity after that snapshot shows in the

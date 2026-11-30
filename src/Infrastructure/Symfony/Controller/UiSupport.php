@@ -78,6 +78,7 @@ final readonly class UiSupport
         public UiOptions $options = new UiOptions(),
         private bool $templates = false,
         private bool $catalog = false,
+        private bool $forecast = false,
     ) {
     }
 
@@ -475,6 +476,11 @@ final readonly class UiSupport
         if ($this->templates && $this->can(CrmPermission::Edit)) {
             // 0.13.0: the e-mail templates (the person's own and the organisation's).
             $items[] = new AreaNavItem(self::label('nav.templates'), $this->url('nowo_crm_kit_templates'), $current === 'templates', icon: $this->options->tabIcon('templates'));
+        }
+        if ($this->forecast && $this->can(CrmPermission::View)) {
+            // 0.17.0 (`forecast.enabled`): the forecast and the goals (every CRM user reads its own line and goals).
+            $items[] = new AreaNavItem(self::label('nav.forecast'), $this->url('nowo_crm_kit_forecast'), $current === 'forecast', icon: $this->options->tabIcon('forecast'));
+            $items[] = new AreaNavItem(self::label('nav.goals'), $this->url('nowo_crm_kit_goals'), $current === 'goals', icon: $this->options->tabIcon('goals'));
         }
         if ($this->can(CrmPermission::Manage)) {
             $items[] = new AreaNavItem(self::label('nav.tags'), $this->url('nowo_crm_kit_tags'), $current === 'tags', icon: $this->options->tabIcon('tags'));

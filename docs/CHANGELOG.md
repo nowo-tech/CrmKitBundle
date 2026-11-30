@@ -38,6 +38,165 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Planned as **0.17.0**: Beacon spec 254 block G (T060 / T061, FR-070 – FR-073): forecast categories with override
+history, period close, goals and the team directory, built before F (and before B's mail linking) at Beacon's request.
+Contract [design/PHASE_G_FORECAST_GOALS.md](design/PHASE_G_FORECAST_GOALS.md) with the owner decisions Q-G-1..19,
+Beacon's reviews B-1..B-15 and R-1..R-6 and the **contract updates of 30/11** (team labels on the *Me* / *My teams*
+pages through `teamsByRefs()`; snapshot `label` and `member_count`). Opt-in (`forecast.enabled`, needs
+`pipeline.enabled`): seven tables, an eighth with the HubSpot import, two `crm_deal` indexes (UPGRADING "To 0.17.0");
+no change with it off.
+
+### Added
+
+- **Team directory** (FR-070): port `CrmTeamDirectoryInterface` (`teams()`, `teamsOf()`, `membersOf()`,
+  `teamsByRefs()`; `teams.directory`), always registered, default `NullCrmTeamDirectory`; answers re-checked byte for
+  byte, asked in chunks of 100 refs, more than 500 teams or 1 000 members per team truncated with a warning, kept in
+  local variables only. `TaskBoardCrmTeamDirectory` (`nowo_crm_kit.bridge.task_board.team_directory`) for
+  **single-tenant hosts only**: the build fails with any other tenant resolver (TaskBoard's teams have no tenant).
+  `CrmTeamReaderInterface` (`teams()`, `myTeams()`) for pickers and filters.
+- **Calendar port** `CrmTenantCalendarInterface` (`forecast.calendar`): the tenant's time zone and fiscal start month;
+  host answers win over the settings page (read-only "set by the host"), then `forecast.default_time_zone` / January.
+- **Forecast categories** `pipeline`, `best_case`, `commit`, `closed`, `omitted`: a default per stage (the funnel's
+  *Forecast categories* page, `manage`; unmapped ⇒ `pipeline`), won deals `closed`, lost and trashed deals out.
+- **Overrides with history**: a deal's owner, a manager of the owner's teams (with `forecast_view_team`) or a CRM
+  manager sets or clears the category (dialog on the deal page, optional reason, *Reason required* per tenant); every
+  set or clear is an append-only `crm_forecast_change` row (from / to, effective before / after, author, reason, via,
+  token id, month); won / lost drops the override with a `system` row (`DealOutcomeHook`).
+- **Forecast page** per period (month, fiscal quarter, fiscal year in the tenant's zone), scope (*Me*, *My teams*,
+  *Everyone*), funnel and currency: closed, commit, best case, pipeline, weighted value, goal, attainment and gap per
+  rep and team; the drill-down list of a cell; counts of open deals without or with a past close date; phone layout as
+  cards.
+- **Period close and snapshots**: `closePeriod()` freezes every rep, team (with the team's name in `label` and its
+  `member_count`) and tenant line per currency in `crm_forecast_snapshot` and the period's goals; overrides of deals
+  and edits of goals in a closed period are refused; `reopenPeriod()` unfreezes; `nowo:crm-kit:forecast:close-due`
+  closes ended periods as the system after `forecast.auto_close_after_days` (off by default).
+- **Goals** per rep or team and period for `won_amount`, `deals_created` and `activities_logged` (`tickets_closed`
+  reserved for D-1), with an optional funnel, attainment in basis points, pace (ahead / on track / behind), other-currency
+  deals counted apart, frozen values after close, "team no longer exists" for a team the directory stops returning;
+  `goals.max_per_tenant` through a `goals` counter (409 `crm_limit_reached`).
+- **Lifecycle system APIs**: `CrmTeamLifecycleInterface::teamRemoved()` (`nowo_crm_kit.team_lifecycle`: deletes the
+  team's open-period goals, keeps closed periods, un-maps the HubSpot team map) and
+  `CrmForecastTenantPurgeInterface::purgeTenant()` (`nowo_crm_kit.forecast_tenant_purge`, command
+  `nowo:crm-kit:forecast:purge-tenant`: every forecast and goal row of a deleted tenant in batches of 200, audited
+  `crm.forecast.tenant_purged`). Both idempotent; both may answer `CONFLICT_001`, so hosts call them through a durable
+  retry after their own commit (R-5).
+- **Permissions** `forecast_view`, `forecast_view_team`, `goals_manage` (`security.forecast_view_roles`,
+  `security.forecast_view_team_roles`, `security.goals_manage_roles`; optional
+  `CrmKitForecastAccessCheckerInterface` on the area checker), **fail closed** (B-1): false for a host checker without
+  the interface unless `security.forecast_fallback: manage` (the build then logs a warning); false for a null tenant
+  key (R-4).
+- **Pages** (`ui.enabled`): *Forecast* and *Goals* tabs (icons `tabler:chart-line`, `tabler:target`), forecast,
+  drill-down, override and history dialogs, close and reopen, goals list with new / edit dialogs and delete, the
+  funnel's stage mapping, a forecast fieldset on the settings page; seven locales.
+- **API / MCP** (`since` 0.17.0): `forecast.get`, `forecast.deals`, `deal.forecast.get|history|set`, `goals.list`,
+  `goal.get|create|update|delete`, `teams.list` (MCP tools `crm_forecast`, `crm_forecast_deals`, `crm_deal_forecast`,
+  `crm_deal_forecast_history`, `crm_deal_forecast_set`, `crm_goals`, `crm_goal`, `crm_goal_create`, `crm_goal_update`,
+  `crm_goal_delete`, `crm_teams`) and `forecast.period.close|reopen` (no MCP tool, outside the default token
+  capabilities); capability `manage_goals`; codes `CRM_014` (deal not open) and `CRM_015` (period closed; also
+  `crm_goal_period_closed`); `CrmApiGrant::$operations` and `api.http.default_grant.operations` for the period close
+  and reopen; OpenAPI and the conformance contract regenerated.
+- **ReportKit types** (ReportKit ^0.3, `forecast.report_kit`): `crm_forecast`, `crm_goals`, `crm_activity` (with
+  `activities.enabled`); `CrmReportSubjectResolverInterface` maps owner and context to tenant and actor (the default
+  refuses every request with a non-default tenant resolver, B-14); every build checks the explicit-actor port (without
+  one: "not available: actor access checker not configured", B-13).
+- **HubSpot teams** (T061, `import.hubspot.teams`): the owners' teams (`crm.objects.owners.read`, already required)
+  or, with the optional read-only scope `settings.users.teams.read` (probed for service keys), every team with all
+  its members; a teams mapping step (match by name, create through the optional `CrmTeamProvisionerInterface`
+  (`teams.provisioner`), skip) stored in `crm_team_map`; outcomes `team_provision_denied`, `team_membership_not_applied`,
+  `owner_unmatched`; a provisioner failure pauses with `hubspot_team_provision_failed`. The HubSpot **goals** import
+  follows in **G-2** (a later minor, Q-G-19 (b)): its goal target properties cannot be verified yet.
+- **GDPR**: person kinds `forecast_override.overridden_by`, `forecast_change.actor`, `forecast_period.closed_by` /
+  `reopened_by`, `forecast_settings.updated_by`, `stage_forecast.updated_by`, `goal.assignee`, `goal.created_by` /
+  `updated_by`, `forecast_snapshot.rep`; `exportActor()` adds `details` (what each row holds); new key
+  `gdpr.keep_member_reasons`.
+- **Retention**: `nowo:crm-kit:purge` deletes override history past `timeline_years` and snapshots and goals of
+  periods ended more than `snapshot_years` ago (per-tenant setting, default 5), in batches of 200.
+- Events `ForecastCategoryChanged`, `ForecastPeriodClosed`, `ForecastPeriodReopened`, `GoalCreated`, `GoalUpdated`,
+  `GoalDeleted`; audit keys `crm.forecast.*` and `crm.goal.*` (ids, kinds and counts only).
+- Commands `nowo:crm-kit:forecast:close-due` and `nowo:crm-kit:forecast:purge-tenant`.
+
+### Changed
+
+- `CrmPermission` gains `ForecastView`, `ForecastViewTeam`, `GoalsManage`; `CrmApiOperation` thirteen cases;
+  `CrmApiCapability` `ManageGoals` (exhaustive `match` must add them).
+- `CrmActorPersonalDataInterface::exportActor()` may return `details`; anonymisation deletes the person's individual
+  goals and rep snapshot lines and blanks the reasons the
+  person wrote, unless `gdpr.keep_member_reasons: true`.
+- A purged deal takes its override and override history (`PipelineHousekeeping`).
+- `HubSpotOwner` keeps the owner's user id and teams; `HubSpotImportScope` and `HubSpotSchemaView` gain optional
+  teams arguments; the HubSpot connection's scopes list and probes gain the optional `settings.users.teams.read`.
+- The API's identity answer lists `forecast.period.close` / `.reopen` only for a grant that lists them.
+- A deal won or lost through an accepted or rejected quote (0.16.0 public answer) goes through the same outcome hook
+  as a stage move, so its forecast override is dropped too.
+- The roadmap numbering moves block B's mailbox sync to 0.18.0.
+
+### Fixed
+
+- **Deleting a meeting during an edit or a HubSpot re-import could leave attendee rows behind** (MySQL / MariaDB,
+  audit ZEZ-v-L1, since 0.11.0). A delete's first read fixes its REPEATABLE READ snapshot before it waits for the
+  record lock, so the attendee rows a person's edit (which replaces the attendees) or a re-import (which adds a new
+  contact) committed meanwhile were not seen by the plain read and stayed without their meeting (never shown; ids
+  only; erasing the contact removed them). The removal paths (`delete()`, `removeBySource()`, the purge or erasure
+  of a record) now delete the attendee rows with one `DELETE … WHERE tenant_id = ? AND engagement_id IN (…)`
+  statement, a current read, as the time purge already did. No permission or tenant effect, no schema,
+  configuration or public API change.
+- Phase G itself only adds (everything behind `forecast.enabled`, the team directory behind `teams.directory`).
+- **Pre-tag audit ZFE of the phase G code** (no released version is affected; it fixes the 0.17.0 work before the tag):
+  - **ZFE-M1.** An override or a goal write that waited on a period close could commit into the period the close had
+    just closed (MySQL / MariaDB at REPEATABLE READ): the shared lock was a raw `FOR SHARE` and the status came from a
+    plain ORM read of the unit's older snapshot. The period rows are now read with the ORM's `PESSIMISTIC_READ`, so the
+    status decided on is the locking read's (`LOCK IN SHARE MODE` on every MySQL-family engine, which also drops the
+    dependency on the DBAL platform to tell MariaDB apart, ZFE-I3; `FOR SHARE` on PostgreSQL). Race probes in
+    `ForecastRaceTest` (the close commits while the override, the goal update / delete waits) fail without the fix on
+    MySQL 8.4 and MariaDB 11.4.
+  - **ZFE-L1.** Goal update and delete lock in the close's order, periods before goals: the goal is read without a
+    lock, its period (and the target period) share-locked, then the goal locked by id and its period re-checked; a
+    goal edit racing a close waits instead of deadlocking.
+  - **ZFE-L2.** Locking reads name exact keys: the deals of an erased contact, a period's goals (close, reopen), a
+    team's goals and its team map rows are read without a lock and then locked by primary key in id order (predicate
+    re-checked); a missing override or stage mapping row is never locked (the deal / stage row serialises, the primary
+    key refuses a racing insert); the settings row is inserted first (defaults, version 0) and then locked by its key.
+    New indexes `crm_goal_assignee` (`tenant_id`, `assignee_kind`, `assignee_id`) and `crm_team_map_team`
+    (`tenant_id`, `team_id`), in the DDL of UPGRADING "To 0.17.0" for the four engines.
+  - **ZFE-L3.** The goals page applied the small-team rule (R-3) to closed periods with today's members: a member who
+    joined later saw the closed team goal's progress of a team that was too small at the close. It now uses the size
+    frozen in the snapshot (no line: no progress), as the forecast page does.
+  - **ZFE-L5.** `teamRemoved()` decided which periods were closed with a plain read before locking the goals, so it
+    could delete the frozen goal of a period whose close committed meanwhile. It now share-locks the goals' period
+    rows first, decides on that read, then locks the goals of open periods by id.
+  - **ZFE-v (re-audit of the fixes).** L1: the won / lost hook again reads the override row with a locking read by
+    its key (the L2 change had made it a plain probe, so a quote accept that waited on the deal while an override
+    committed left the override on the won deal without a `system` history row); only the override itself probes
+    first. I1: goal create takes the period lock before the `goals` counter, the order of delete and `teamRemoved()`.
+    I4: the goal `source` enum loses the `hubspot` value the kit never writes (OpenAPI and `GoalSource`; G-2 adds it
+    back), and the forecast page, like the goals page, shows no aggregate of a closed period to a plain member when
+    the snapshot has no line for the team.
+  - **ZFE-I1.** The person export's forecast `details` select by key **and** tenant (defence in depth; the keys were
+    already kit ids or the tenant id). **ZFE-I5:** USAGE says the default ReportKit subject resolver uses the context
+    id as the tenant key (`default` on a single-tenant host).
+
+### Security
+
+- The three forecast permissions fail closed (B-1) and are never granted for a null tenant key (R-4).
+- A deal's forecast category, override, reasons and history are shown only to its owner, the owner's team managers
+  with `forecast_view_team` and forecast viewers (R-1); others see "from stage", `deal.forecast.get` answers
+  `restricted: true`, `deal.forecast.history` 403.
+- Team aggregates for plain members only from `teams.member_aggregates_min_size` members, never as drill-down links,
+  closed snapshots included (R-2, R-3; the differencing residual risk is documented in SECURITY).
+- Stage mappings and overrides are keyed by tenant and id (B-7); directory answers re-checked byte for byte;
+  TaskBoard teams and the default report subject resolver refused on multi-tenant hosts.
+- `teams.list` exposes the tenant's team names to any `read` token (R-6, accepted by Beacon).
+- **GDPR (contract update 30/11).** Erasing a contact (`CrmPersonalDataInterface::erase()`, and the purge of a trashed
+  contact) blanks the forecast override reason and the history reasons of the deals linked to it, in the erasure's
+  write unit, current tenant only (categories, dates and actors stay; idempotent): free text about a customer may name
+  them. A deal's own purge deletes its forecast rows.
+
+### Not in this release
+
+- Forecast submissions, currency conversion, custom periods, ReportKit funnel and team filters, `crm_sla` (D-1).
+- **G-2, the HubSpot goals import** (Q-G-19 (b)): HubSpot goal targets as goals, with manual-edit protection by hash,
+  once a sandbox with `crm.objects.goals.read` confirms the goal properties (ROADMAP "G-2").
+
 ## [0.16.2] - 2026-11-30
 
 ### Fixed

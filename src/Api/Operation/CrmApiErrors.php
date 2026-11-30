@@ -15,7 +15,8 @@ use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 /**
  * Turns the CRM's domain exceptions into API refusals (0.3.0, design §11): not available ⇒ `ACCESS_001`, refused ⇒
  * `ACCESS_002`, invalid input ⇒ `INPUT_004` with the fields (a missing lost reason ⇒ `CRM_007`), domain conflicts ⇒
- * `CRM_0xx`, task-port refusals ⇒ the port's code, `CRM_009` or `CRM_010`. transaction-doctrine's lock conflicts and
+ * `CRM_0xx` (0.17.0: stale forecast rows, periods and goals `CRM_001`, a deal not open `CRM_014`, a closed period
+ * `CRM_015`), task-port refusals ⇒ the port's code, `CRM_009` or `CRM_010`. transaction-doctrine's lock conflicts and
  * every other failure pass through unchanged. Stateless.
  *
  * @internal
@@ -58,7 +59,11 @@ final class CrmApiErrors
                 ConflictException::QUOTE_LOCKED           => CrmApiCode::QUOTE_LOCKED,
                 ConflictException::QUOTE_SEND_UNAVAILABLE => CrmApiCode::QUOTE_SEND_UNAVAILABLE,
                 ConflictException::QUOTE_NUMBER_TAKEN     => CrmApiCode::QUOTE_NUMBER_TAKEN,
-                default                                   => CrmApiCode::WRITE_CONFLICT,
+                // 0.17.0: stale forecast rows, periods and goals are CRM_001 (with current_version).
+                ConflictException::FORECAST_STALE, ConflictException::GOAL_STALE                 => CrmApiCode::STALE,
+                ConflictException::FORECAST_NOT_OPEN                                             => CrmApiCode::FORECAST_NOT_OPEN,
+                ConflictException::FORECAST_PERIOD_CLOSED, ConflictException::GOAL_PERIOD_CLOSED => CrmApiCode::PERIOD_CLOSED,
+                default                                                                          => CrmApiCode::WRITE_CONFLICT,
             };
             $values = $extra === null ? [] : $extra($e);
             $kept   = [];

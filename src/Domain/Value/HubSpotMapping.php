@@ -14,6 +14,7 @@ use function in_array;
 use function preg_match;
 use function str_contains;
 use function str_starts_with;
+use function strlen;
 use function substr;
 
 /**
@@ -21,12 +22,19 @@ use function substr;
  * members get. Targets are those of a CSV column: a core field of the record type, `custom.<key>`, `owner` (the
  * `hubspot_owner_id` through the owners' e-mails), for companies `domain` (a bare domain that fills the website
  * when the website is empty), or `''` (skip). Each target once per object. A list's tag is an existing tag id or
- * {@see self::CREATE} (a tag named after the list, created when the import is confirmed).
+ * {@see self::CREATE} (a tag named after the list, created when the import is confirmed). 0.17.0 (T061): per HubSpot
+ * team, `team:<host team id>`, {@see self::CREATE} (through the host's provisioner) or {@see self::SKIP}.
  */
 final readonly class HubSpotMapping
 {
-    /** A list whose tag is created on confirmation. */
+    /** A list whose tag is created on confirmation; 0.17.0: a HubSpot team created through the host's provisioner. */
     public const CREATE = 'create';
+
+    /** 0.17.0: a HubSpot team left out (its team map row says so). */
+    public const SKIP = 'skip';
+
+    /** 0.17.0: the prefix of a HubSpot team mapped to a host team (`team:<host team id>`). */
+    public const TEAM = 'team:';
 
     /** Separator of the stored keys (`companies|name`, `list|123`); never part of a property name. */
     private const SEPARATOR = '|';
@@ -34,8 +42,10 @@ final readonly class HubSpotMapping
     /**
      * @param array<string, array<array-key, string>> $properties object value => (property => target)
      * @param array<array-key, string> $lists list id => tag id or {@see self::CREATE} (numeric keys may be ints)
+     * @param array<array-key, string> $teams 0.17.0: HubSpot team id => `team:<host team id>`, {@see self::CREATE} or
+     *                                        {@see self::SKIP}
      */
-    public function __construct(public array $properties, public array $lists = [])
+    public function __construct(public array $properties, public array $lists = [], public array $teams = [])
     {
         foreach ($properties as $object => $map) {
             $kind = HubSpotObject::tryFrom((string) $object) ?? throw new InvalidArgumentException('Unknown HubSpot object.');
@@ -55,6 +65,24 @@ final readonly class HubSpotMapping
                 throw new InvalidArgumentException('A list maps to a tag id or "create".');
             }
         }
+        foreach ($teams as $team => $choice) {
+            if (!HubSpotObjectId::isValid((string) $team) || (self::hostTeam($choice) === null && $choice !== self::CREATE && $choice !== self::SKIP)) {
+                throw new InvalidArgumentException('A HubSpot team maps to "team:<id>", "create" or "skip".');
+            }
+        }
+    }
+
+    /**
+     * The host team id of a team choice `team:<id>` (an exact id), else null.
+     */
+    public static function hostTeam(string $choice): ?string
+    {
+        if (!str_starts_with($choice, self::TEAM)) {
+            return null;
+        }
+        $id = substr($choice, strlen(self::TEAM));
+
+        return ExactId::isValid($id) ? $id : null;
     }
 
     /**
@@ -132,6 +160,9 @@ final readonly class HubSpotMapping
         foreach ($this->lists as $list => $tag) {
             $flat['list' . self::SEPARATOR . $list] = $tag;
         }
+        foreach ($this->teams as $team => $choice) {
+            $flat['team' . self::SEPARATOR . $team] = $choice;
+        }
 
         return $flat;
     }
@@ -147,6 +178,7 @@ final readonly class HubSpotMapping
     {
         $properties = [];
         $lists      = [];
+        $teams      = [];
         foreach ($flat as $key => $target) {
             $key = (string) $key;
             if (!str_contains($key, self::SEPARATOR)) {
@@ -155,11 +187,13 @@ final readonly class HubSpotMapping
             [$scope, $name] = explode(self::SEPARATOR, $key, 2);
             if ($scope === 'list') {
                 $lists[$name] = $target;
+            } elseif ($scope === 'team') {
+                $teams[$name] = $target;
             } else {
                 $properties[$scope][$name] = $target;
             }
         }
 
-        return new self($properties, $lists);
+        return new self($properties, $lists, $teams);
     }
 }

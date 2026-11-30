@@ -3,6 +3,9 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.17.0](#to-0170)
+  - [From 0.14 to 0.17 (cumulative path)](#from-014-to-017-cumulative-path)
+  - [Forecast, goals and teams (0.17.0, opt-in)](#forecast-goals-and-teams-0170-opt-in)
 - [To 0.16.2](#to-0162)
 - [To 0.16.1](#to-0161)
 - [To 0.16.0](#to-0160)
@@ -35,6 +38,425 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.17.0
+
+From **0.16.2**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+Planned as **0.17.0** (Beacon spec 254 block G, T060 / T061: forecast categories with override history, period close,
+goals and the team directory; contract [design/PHASE_G_FORECAST_GOALS.md](design/PHASE_G_FORECAST_GOALS.md), CONTRACT
+§32). Everything new is behind `forecast.enabled` (default `false`, needs `pipeline.enabled`): with it off there is no
+schema change, no route, no service of the forecast and nothing to do. No new Composer requirement. These apply to
+every host:
+
+- **Breaking for custom code only.** `CrmPermission` gains `ForecastView`, `ForecastViewTeam` and `GoalsManage`;
+  `CrmApiOperation` gains thirteen cases (`forecast.get`, `forecast.deals`, `deal.forecast.get|history|set`,
+  `goals.list`, `goal.get|create|update|delete`, `teams.list`, `forecast.period.close|reopen`) and `CrmApiCapability`
+  gains `ManageGoals`: an exhaustive `match` over any of them must add the new cases. Every other change is a new
+  class or an optional trailing argument (`CrmApiGrant::$operations`, `HubSpotOwner::$userId` / `$teams`,
+  `HubSpotImportScope` `$teams`, `HubSpotSchemaView` `$teams` / `$hostTeams` / `$canCreate`).
+- **Team directory.** `CrmTeamDirectoryInterface` is always registered (default `NullCrmTeamDirectory`: no teams) and
+  `teams.*` is read even with the forecast off; nothing changes until you set `teams.directory`.
+- **Person export.** `CrmActorPersonalDataInterface::exportActor()` may return a third key, `details` (only with
+  `forecast.enabled` and only when the person has forecast rows): a host that validates the answer's shape strictly
+  accepts it.
+- **`api.http.default_grant.operations`** (new, default `[]`) is validated: it lists only `forecast.period.close` and
+  `forecast.period.reopen`.
+- **Indexes added before the tag (audit ZFE-L2).** `crm_goal` has `crm_goal_assignee` (`tenant_id`, `assignee_kind`,
+  `assignee_id`) and `crm_team_map` has `crm_team_map_team` (`tenant_id`, `team_id`): the locking reads of a team's
+  removal name exact primary keys after a plain read through them. They are in the DDL below; a host that applied an
+  earlier 0.17.0 draft of this DDL adds them with `doctrine:migrations:diff` or the matching `CREATE INDEX`
+  (`CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);` and, with the
+  HubSpot import, `CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);`).
+
+### From 0.14 to 0.17 (cumulative path)
+
+A host on **0.14.x** (Beacon's CrmKit today) applies these sections **in order**; each lists its own schema and
+configuration steps, and none can be skipped:
+
+1. [To 0.15.0](#to-0150), part "From **0.14.0**": the three `crm_engagement` columns and their unique index (with
+   `activities.enabled`), the reserved `system:` ids, the explicit-actor port for job writes as a person, person export
+   and anonymisation of deals, the paged products list.
+2. [To 0.16.0](#to-0160): the six quote tables (with `quotes.enabled`), the public answer routes, numbering, evidence
+   retention, renderer and mail sender, `quotes_send`.
+3. [To 0.16.1](#to-0161): `security.actor_access_checker` (no schema change).
+4. [To 0.16.2](#to-0162): a patch, `composer update` only (no schema or configuration change).
+5. To 0.17.0 (this section): the forecast tables and the two `crm_deal` indexes (with `forecast.enabled`), the steps of
+   [Forecast, goals and teams](#forecast-goals-and-teams-0170-opt-in) below.
+
+**Required for the report types (B-13), repeated from 0.16.1:** set `security.actor_access_checker` to a service that
+implements `CrmActorAccessCheckerInterface` (or let your `security.access_checker` service implement it) **and** have
+it decide `View`, `ForecastView`, `ForecastViewTeam` and `AmountsView` for an explicit actor. Without it every
+ReportKit type of 0.17.0 (`crm_forecast`, `crm_goals`, `crm_activity`) builds only the note "not available: actor
+access checker not configured" (Beacon's scheduled reports would never show figures).
+
+### Forecast, goals and teams (0.17.0, opt-in)
+
+With `forecast.enabled: true` (and `pipeline.enabled: true`, which it needs; the container build fails otherwise):
+
+1. **Schema.** Seven tables (mapping group `NowoCrmKitBundleForecast`), an eighth (`crm_team_map`, mapping group
+   `NowoCrmKitBundleForecastHubSpot`) only while `import.hubspot.enabled` is on too, and two indexes on `crm_deal`
+   added by the kit's metadata listener only while the forecast is on. No column of an earlier table changes; the
+   binary collations come from the listener. Generate a migration with `doctrine:migrations:diff` on the bundle's
+   entity manager, or apply (default prefix `nowo_`; generated from the mapping with `SchemaTool`, the same text as
+   contract §7 apart from the column order):
+
+   ```sql
+   -- MySQL 8.4
+   CREATE TABLE nowo_crm_forecast_settings (fiscal_start_month SMALLINT DEFAULT 1 NOT NULL, reason_required TINYINT
+      DEFAULT 0 NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL, version
+      INT DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_0900_bin`, updated_at DATETIME(6) NOT NULL, tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL
+      COLLATE `utf8mb4_0900_bin`, PRIMARY KEY (tenant_id));
+   CREATE TABLE nowo_crm_stage_forecast (funnel_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, category VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, version
+      INT DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_0900_bin`, updated_at DATETIME(6) NOT NULL, tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL
+      COLLATE `utf8mb4_0900_bin`, stage_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+      INDEX nowo_crm_stage_forecast_funnel (tenant_id, funnel_id), PRIMARY KEY (tenant_id, stage_id));
+   CREATE TABLE nowo_crm_deal_forecast (category VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, reason VARCHAR(500) DEFAULT NULL, overridden_by_id VARCHAR(128) CHARACTER SET utf8mb4
+      DEFAULT NULL COLLATE `utf8mb4_0900_bin`, overridden_at DATETIME(6) NOT NULL, version INT DEFAULT 1 NOT NULL,
+      tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, deal_id VARCHAR(36)
+      CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_deal_forecast_category (tenant_id,
+      category), PRIMARY KEY (tenant_id, deal_id));
+   CREATE TABLE nowo_crm_forecast_change (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, deal_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+      from_override VARCHAR(16) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, to_override
+      VARCHAR(16) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, effective_before VARCHAR(16)
+      CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, effective_after VARCHAR(16) CHARACTER SET utf8mb4
+      NOT NULL COLLATE `utf8mb4_0900_bin`, reason VARCHAR(500) DEFAULT NULL, actor_id VARCHAR(128) CHARACTER SET
+      utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, via VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, token_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`,
+      period_key VARCHAR(16) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, occurred_at DATETIME(6)
+      NOT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX
+      nowo_crm_forecast_change_deal (tenant_id, deal_id, occurred_at, id), INDEX nowo_crm_forecast_change_time
+      (tenant_id, occurred_at), PRIMARY KEY (id));
+   CREATE TABLE nowo_crm_forecast_period (period_kind VARCHAR(8) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, starts_on DATE NOT NULL, ends_on DATE NOT NULL, status VARCHAR(8) CHARACTER SET utf8mb4
+      NOT NULL COLLATE `utf8mb4_0900_bin`, close_seq INT DEFAULT 0 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL,
+      closed_at DATETIME DEFAULT NULL, closed_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_0900_bin`, reopened_at DATETIME DEFAULT NULL, reopened_by_id VARCHAR(128) CHARACTER SET utf8mb4
+      DEFAULT NULL COLLATE `utf8mb4_0900_bin`, version INT DEFAULT 1 NOT NULL, tenant_id VARCHAR(128) CHARACTER SET
+      utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, period_key VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, PRIMARY KEY (tenant_id, period_key));
+   CREATE TABLE nowo_crm_forecast_snapshot (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, period_key VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+      close_seq INT NOT NULL, scope_kind VARCHAR(8) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+      scope_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, currency VARCHAR(3) CHARACTER
+      SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, pipeline_count INT NOT NULL, pipeline_minor BIGINT NOT NULL,
+      best_case_count INT NOT NULL, best_case_minor BIGINT NOT NULL, commit_count INT NOT NULL, commit_minor BIGINT
+      NOT NULL, closed_count INT NOT NULL, closed_minor BIGINT NOT NULL, omitted_count INT NOT NULL, weighted_minor
+      BIGINT NOT NULL, label VARCHAR(120) DEFAULT NULL, member_count INT DEFAULT NULL, created_at DATETIME NOT NULL,
+      id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, UNIQUE INDEX
+      nowo_crm_forecast_snapshot_key (tenant_id, period_key, close_seq, scope_kind, scope_id, currency), PRIMARY KEY
+      (id));
+   CREATE TABLE nowo_crm_goal (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+      metric VARCHAR(24) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, assignee_kind VARCHAR(8)
+      CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, assignee_id VARCHAR(128) CHARACTER SET utf8mb4 NOT
+      NULL COLLATE `utf8mb4_0900_bin`, period_kind VARCHAR(8) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, period_key VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+      starts_on DATE NOT NULL, ends_on DATE NOT NULL, funnel_key VARCHAR(36) CHARACTER SET utf8mb4 DEFAULT '' NOT
+      NULL COLLATE `utf8mb4_0900_bin`, currency_key VARCHAR(3) CHARACTER SET utf8mb4 DEFAULT '' NOT NULL COLLATE
+      `utf8mb4_0900_bin`, target_value BIGINT NOT NULL, name VARCHAR(120) DEFAULT NULL, final_attained BIGINT
+      DEFAULT NULL, finalised_seq INT DEFAULT NULL, source VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_0900_bin`, version INT DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, created_by_id VARCHAR(128)
+      CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, updated_at DATETIME(6) NOT NULL, updated_by_id
+      VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`, id VARCHAR(36) CHARACTER SET
+      utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_goal_period (tenant_id, period_key, assignee_kind,
+      assignee_id), INDEX nowo_crm_goal_assignee (tenant_id, assignee_kind, assignee_id), UNIQUE INDEX
+      nowo_crm_goal_key (tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key), PRIMARY
+      KEY (id));
+   -- only while import.hubspot.enabled too
+   CREATE TABLE nowo_crm_team_map (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`,
+      source VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, account_id VARCHAR(20) CHARACTER
+      SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, external_id VARCHAR(32) CHARACTER SET utf8mb4 NOT NULL
+      COLLATE `utf8mb4_0900_bin`, team_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_0900_bin`, name VARCHAR(120) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT NULL,
+      id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, INDEX nowo_crm_team_map_team
+      (tenant_id, team_id), UNIQUE INDEX nowo_crm_team_map_key (tenant_id, source, account_id, external_id), PRIMARY
+      KEY (id));
+   -- only while forecast.enabled (the listener adds them to the phase B table)
+   CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
+   CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
+   ```
+
+   ```sql
+   -- MariaDB 11.4
+   CREATE TABLE nowo_crm_forecast_settings (fiscal_start_month SMALLINT DEFAULT 1 NOT NULL, reason_required TINYINT
+      DEFAULT 0 NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL, version
+      INT DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_nopad_bin`, updated_at DATETIME(6) NOT NULL, tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL
+      COLLATE `utf8mb4_nopad_bin`, PRIMARY KEY (tenant_id));
+   CREATE TABLE nowo_crm_stage_forecast (funnel_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, category VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, version
+      INT DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_nopad_bin`, updated_at DATETIME(6) NOT NULL, tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL
+      COLLATE `utf8mb4_nopad_bin`, stage_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
+      INDEX nowo_crm_stage_forecast_funnel (tenant_id, funnel_id), PRIMARY KEY (tenant_id, stage_id));
+   CREATE TABLE nowo_crm_deal_forecast (category VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, reason VARCHAR(500) DEFAULT NULL, overridden_by_id VARCHAR(128) CHARACTER SET utf8mb4
+      DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, overridden_at DATETIME(6) NOT NULL, version INT DEFAULT 1 NOT NULL,
+      tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, deal_id VARCHAR(36)
+      CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, INDEX nowo_crm_deal_forecast_category (tenant_id,
+      category), PRIMARY KEY (tenant_id, deal_id));
+   CREATE TABLE nowo_crm_forecast_change (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, deal_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
+      from_override VARCHAR(16) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, to_override
+      VARCHAR(16) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, effective_before VARCHAR(16)
+      CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, effective_after VARCHAR(16) CHARACTER SET utf8mb4
+      NOT NULL COLLATE `utf8mb4_nopad_bin`, reason VARCHAR(500) DEFAULT NULL, actor_id VARCHAR(128) CHARACTER SET
+      utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, via VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, token_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`,
+      period_key VARCHAR(16) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, occurred_at DATETIME(6)
+      NOT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, INDEX
+      nowo_crm_forecast_change_deal (tenant_id, deal_id, occurred_at, id), INDEX nowo_crm_forecast_change_time
+      (tenant_id, occurred_at), PRIMARY KEY (id));
+   CREATE TABLE nowo_crm_forecast_period (period_kind VARCHAR(8) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, starts_on DATE NOT NULL, ends_on DATE NOT NULL, status VARCHAR(8) CHARACTER SET utf8mb4
+      NOT NULL COLLATE `utf8mb4_nopad_bin`, close_seq INT DEFAULT 0 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL,
+      closed_at DATETIME DEFAULT NULL, closed_by_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_nopad_bin`, reopened_at DATETIME DEFAULT NULL, reopened_by_id VARCHAR(128) CHARACTER SET utf8mb4
+      DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, version INT DEFAULT 1 NOT NULL, tenant_id VARCHAR(128) CHARACTER SET
+      utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, period_key VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, PRIMARY KEY (tenant_id, period_key));
+   CREATE TABLE nowo_crm_forecast_snapshot (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, period_key VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
+      close_seq INT NOT NULL, scope_kind VARCHAR(8) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
+      scope_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, currency VARCHAR(3)
+      CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, pipeline_count INT NOT NULL, pipeline_minor BIGINT
+      NOT NULL, best_case_count INT NOT NULL, best_case_minor BIGINT NOT NULL, commit_count INT NOT NULL,
+      commit_minor BIGINT NOT NULL, closed_count INT NOT NULL, closed_minor BIGINT NOT NULL, omitted_count INT NOT
+      NULL, weighted_minor BIGINT NOT NULL, label VARCHAR(120) DEFAULT NULL, member_count INT DEFAULT NULL,
+      created_at DATETIME NOT NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
+      UNIQUE INDEX nowo_crm_forecast_snapshot_key (tenant_id, period_key, close_seq, scope_kind, scope_id,
+      currency), PRIMARY KEY (id));
+   CREATE TABLE nowo_crm_goal (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
+      metric VARCHAR(24) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, assignee_kind VARCHAR(8)
+      CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, assignee_id VARCHAR(128) CHARACTER SET utf8mb4 NOT
+      NULL COLLATE `utf8mb4_nopad_bin`, period_kind VARCHAR(8) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, period_key VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`,
+      starts_on DATE NOT NULL, ends_on DATE NOT NULL, funnel_key VARCHAR(36) CHARACTER SET utf8mb4 DEFAULT '' NOT
+      NULL COLLATE `utf8mb4_nopad_bin`, currency_key VARCHAR(3) CHARACTER SET utf8mb4 DEFAULT '' NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, target_value BIGINT NOT NULL, name VARCHAR(120) DEFAULT NULL, final_attained BIGINT
+      DEFAULT NULL, finalised_seq INT DEFAULT NULL, source VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, version INT DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, created_by_id VARCHAR(128)
+      CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, updated_at DATETIME(6) NOT NULL, updated_by_id
+      VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_nopad_bin`, id VARCHAR(36) CHARACTER SET
+      utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, INDEX nowo_crm_goal_period (tenant_id, period_key,
+      assignee_kind, assignee_id), INDEX nowo_crm_goal_assignee (tenant_id, assignee_kind, assignee_id), UNIQUE
+      INDEX nowo_crm_goal_key (tenant_id, metric, assignee_kind, assignee_id, period_key, funnel_key, currency_key),
+      PRIMARY KEY (id));
+   -- only while import.hubspot.enabled too
+   CREATE TABLE nowo_crm_team_map (tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE
+      `utf8mb4_nopad_bin`, source VARCHAR(16) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, account_id
+      VARCHAR(20) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, external_id VARCHAR(32) CHARACTER SET
+      utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, team_id VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE
+      `utf8mb4_nopad_bin`, name VARCHAR(120) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME(6) NOT
+      NULL, id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_nopad_bin`, INDEX nowo_crm_team_map_team
+      (tenant_id, team_id), UNIQUE INDEX nowo_crm_team_map_key (tenant_id, source, account_id, external_id), PRIMARY
+      KEY (id));
+   -- only while forecast.enabled (the listener adds them to the phase B table)
+   CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
+   CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
+   ```
+
+   ```sql
+   -- PostgreSQL 16
+   CREATE TABLE nowo_crm_forecast_settings (fiscal_start_month SMALLINT DEFAULT 1 NOT NULL, reason_required BOOLEAN
+      DEFAULT false NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL,
+      version INT DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, updated_at TIMESTAMP(6) WITHOUT TIME
+      ZONE NOT NULL, tenant_id VARCHAR(128) NOT NULL, PRIMARY KEY (tenant_id));
+   CREATE TABLE nowo_crm_stage_forecast (funnel_id VARCHAR(36) NOT NULL, category VARCHAR(16) NOT NULL, version INT
+      DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT
+      NULL, tenant_id VARCHAR(128) NOT NULL, stage_id VARCHAR(36) NOT NULL, PRIMARY KEY (tenant_id, stage_id));
+   CREATE INDEX nowo_crm_stage_forecast_funnel ON nowo_crm_stage_forecast (tenant_id, funnel_id);
+   CREATE TABLE nowo_crm_deal_forecast (category VARCHAR(16) NOT NULL, reason VARCHAR(500) DEFAULT NULL,
+      overridden_by_id VARCHAR(128) DEFAULT NULL, overridden_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, version INT
+      DEFAULT 1 NOT NULL, tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, PRIMARY KEY (tenant_id,
+      deal_id));
+   CREATE INDEX nowo_crm_deal_forecast_category ON nowo_crm_deal_forecast (tenant_id, category);
+   CREATE TABLE nowo_crm_forecast_change (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL,
+      from_override VARCHAR(16) DEFAULT NULL, to_override VARCHAR(16) DEFAULT NULL, effective_before VARCHAR(16) NOT
+      NULL, effective_after VARCHAR(16) NOT NULL, reason VARCHAR(500) DEFAULT NULL, actor_id VARCHAR(128) DEFAULT
+      NULL, via VARCHAR(16) NOT NULL, token_id VARCHAR(128) DEFAULT NULL, period_key VARCHAR(16) DEFAULT NULL,
+      occurred_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+   CREATE INDEX nowo_crm_forecast_change_deal ON nowo_crm_forecast_change (tenant_id, deal_id, occurred_at, id);
+   CREATE INDEX nowo_crm_forecast_change_time ON nowo_crm_forecast_change (tenant_id, occurred_at);
+   CREATE TABLE nowo_crm_forecast_period (period_kind VARCHAR(8) NOT NULL, starts_on DATE NOT NULL, ends_on DATE NOT
+      NULL, status VARCHAR(8) NOT NULL, close_seq INT DEFAULT 0 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL,
+      closed_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, closed_by_id VARCHAR(128) DEFAULT NULL, reopened_at
+      TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, reopened_by_id VARCHAR(128) DEFAULT NULL, version INT DEFAULT 1
+      NOT NULL, tenant_id VARCHAR(128) NOT NULL, period_key VARCHAR(16) NOT NULL, PRIMARY KEY (tenant_id,
+      period_key));
+   CREATE TABLE nowo_crm_forecast_snapshot (tenant_id VARCHAR(128) NOT NULL, period_key VARCHAR(16) NOT NULL,
+      close_seq INT NOT NULL, scope_kind VARCHAR(8) NOT NULL, scope_id VARCHAR(128) NOT NULL, currency VARCHAR(3)
+      NOT NULL, pipeline_count INT NOT NULL, pipeline_minor BIGINT NOT NULL, best_case_count INT NOT NULL,
+      best_case_minor BIGINT NOT NULL, commit_count INT NOT NULL, commit_minor BIGINT NOT NULL, closed_count INT NOT
+      NULL, closed_minor BIGINT NOT NULL, omitted_count INT NOT NULL, weighted_minor BIGINT NOT NULL, label
+      VARCHAR(120) DEFAULT NULL, member_count INT DEFAULT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+      id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+   CREATE UNIQUE INDEX nowo_crm_forecast_snapshot_key ON nowo_crm_forecast_snapshot (tenant_id, period_key,
+      close_seq, scope_kind, scope_id, currency);
+   CREATE TABLE nowo_crm_goal (tenant_id VARCHAR(128) NOT NULL, metric VARCHAR(24) NOT NULL, assignee_kind
+      VARCHAR(8) NOT NULL, assignee_id VARCHAR(128) NOT NULL, period_kind VARCHAR(8) NOT NULL, period_key
+      VARCHAR(16) NOT NULL, starts_on DATE NOT NULL, ends_on DATE NOT NULL, funnel_key VARCHAR(36) DEFAULT '' NOT
+      NULL, currency_key VARCHAR(3) DEFAULT '' NOT NULL, target_value BIGINT NOT NULL, name VARCHAR(120) DEFAULT
+      NULL, final_attained BIGINT DEFAULT NULL, finalised_seq INT DEFAULT NULL, source VARCHAR(16) NOT NULL, version
+      INT DEFAULT 1 NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, created_by_id VARCHAR(128) DEFAULT
+      NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, id
+      VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+   CREATE INDEX nowo_crm_goal_period ON nowo_crm_goal (tenant_id, period_key, assignee_kind, assignee_id);
+   CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);
+   CREATE UNIQUE INDEX nowo_crm_goal_key ON nowo_crm_goal (tenant_id, metric, assignee_kind, assignee_id,
+      period_key, funnel_key, currency_key);
+   -- only while import.hubspot.enabled too
+   CREATE TABLE nowo_crm_team_map (tenant_id VARCHAR(128) NOT NULL, source VARCHAR(16) NOT NULL, account_id
+      VARCHAR(20) NOT NULL, external_id VARCHAR(32) NOT NULL, team_id VARCHAR(128) DEFAULT NULL, name VARCHAR(120)
+      NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT
+      NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+   CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);
+   CREATE UNIQUE INDEX nowo_crm_team_map_key ON nowo_crm_team_map (tenant_id, source, account_id, external_id);
+   -- only while forecast.enabled (the listener adds them to the phase B table)
+   CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
+   CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
+   ```
+
+   ```sql
+   -- SQLite
+   CREATE TABLE nowo_crm_forecast_settings (fiscal_start_month SMALLINT DEFAULT 1 NOT NULL, reason_required BOOLEAN
+      DEFAULT 0 NOT NULL, snapshot_years SMALLINT DEFAULT 5 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL, version
+      INTEGER DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, updated_at DATETIME NOT NULL, tenant_id
+      VARCHAR(128) NOT NULL, PRIMARY KEY (tenant_id));
+   CREATE TABLE nowo_crm_stage_forecast (funnel_id VARCHAR(36) NOT NULL, category VARCHAR(16) NOT NULL, version
+      INTEGER DEFAULT 1 NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, updated_at DATETIME NOT NULL, tenant_id
+      VARCHAR(128) NOT NULL, stage_id VARCHAR(36) NOT NULL, PRIMARY KEY (tenant_id, stage_id));
+   CREATE INDEX nowo_crm_stage_forecast_funnel ON nowo_crm_stage_forecast (tenant_id, funnel_id);
+   CREATE TABLE nowo_crm_deal_forecast (category VARCHAR(16) NOT NULL, reason VARCHAR(500) DEFAULT NULL,
+      overridden_by_id VARCHAR(128) DEFAULT NULL, overridden_at DATETIME NOT NULL, version INTEGER DEFAULT 1 NOT
+      NULL, tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL, PRIMARY KEY (tenant_id, deal_id));
+   CREATE INDEX nowo_crm_deal_forecast_category ON nowo_crm_deal_forecast (tenant_id, category);
+   CREATE TABLE nowo_crm_forecast_change (tenant_id VARCHAR(128) NOT NULL, deal_id VARCHAR(36) NOT NULL,
+      from_override VARCHAR(16) DEFAULT NULL, to_override VARCHAR(16) DEFAULT NULL, effective_before VARCHAR(16) NOT
+      NULL, effective_after VARCHAR(16) NOT NULL, reason VARCHAR(500) DEFAULT NULL, actor_id VARCHAR(128) DEFAULT
+      NULL, via VARCHAR(16) NOT NULL, token_id VARCHAR(128) DEFAULT NULL, period_key VARCHAR(16) DEFAULT NULL,
+      occurred_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+   CREATE INDEX nowo_crm_forecast_change_deal ON nowo_crm_forecast_change (tenant_id, deal_id, occurred_at, id);
+   CREATE INDEX nowo_crm_forecast_change_time ON nowo_crm_forecast_change (tenant_id, occurred_at);
+   CREATE TABLE nowo_crm_forecast_period (period_kind VARCHAR(8) NOT NULL, starts_on DATE NOT NULL, ends_on DATE NOT
+      NULL, status VARCHAR(8) NOT NULL, close_seq INTEGER DEFAULT 0 NOT NULL, time_zone VARCHAR(64) DEFAULT NULL,
+      closed_at DATETIME DEFAULT NULL, closed_by_id VARCHAR(128) DEFAULT NULL, reopened_at DATETIME DEFAULT NULL,
+      reopened_by_id VARCHAR(128) DEFAULT NULL, version INTEGER DEFAULT 1 NOT NULL, tenant_id VARCHAR(128) NOT NULL,
+      period_key VARCHAR(16) NOT NULL, PRIMARY KEY (tenant_id, period_key));
+   CREATE TABLE nowo_crm_forecast_snapshot (tenant_id VARCHAR(128) NOT NULL, period_key VARCHAR(16) NOT NULL,
+      close_seq INTEGER NOT NULL, scope_kind VARCHAR(8) NOT NULL, scope_id VARCHAR(128) NOT NULL, currency
+      VARCHAR(3) NOT NULL, pipeline_count INTEGER NOT NULL, pipeline_minor BIGINT NOT NULL, best_case_count INTEGER
+      NOT NULL, best_case_minor BIGINT NOT NULL, commit_count INTEGER NOT NULL, commit_minor BIGINT NOT NULL,
+      closed_count INTEGER NOT NULL, closed_minor BIGINT NOT NULL, omitted_count INTEGER NOT NULL, weighted_minor
+      BIGINT NOT NULL, label VARCHAR(120) DEFAULT NULL, member_count INTEGER DEFAULT NULL, created_at DATETIME NOT
+      NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY (id));
+   CREATE UNIQUE INDEX nowo_crm_forecast_snapshot_key ON nowo_crm_forecast_snapshot (tenant_id, period_key,
+      close_seq, scope_kind, scope_id, currency);
+   CREATE TABLE nowo_crm_goal (tenant_id VARCHAR(128) NOT NULL, metric VARCHAR(24) NOT NULL, assignee_kind
+      VARCHAR(8) NOT NULL, assignee_id VARCHAR(128) NOT NULL, period_kind VARCHAR(8) NOT NULL, period_key
+      VARCHAR(16) NOT NULL, starts_on DATE NOT NULL, ends_on DATE NOT NULL, funnel_key VARCHAR(36) DEFAULT '' NOT
+      NULL, currency_key VARCHAR(3) DEFAULT '' NOT NULL, target_value BIGINT NOT NULL, name VARCHAR(120) DEFAULT
+      NULL, final_attained BIGINT DEFAULT NULL, finalised_seq INTEGER DEFAULT NULL, source VARCHAR(16) NOT NULL,
+      version INTEGER DEFAULT 1 NOT NULL, created_at DATETIME NOT NULL, created_by_id VARCHAR(128) DEFAULT NULL,
+      updated_at DATETIME NOT NULL, updated_by_id VARCHAR(128) DEFAULT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY
+      (id));
+   CREATE INDEX nowo_crm_goal_period ON nowo_crm_goal (tenant_id, period_key, assignee_kind, assignee_id);
+   CREATE INDEX nowo_crm_goal_assignee ON nowo_crm_goal (tenant_id, assignee_kind, assignee_id);
+   CREATE UNIQUE INDEX nowo_crm_goal_key ON nowo_crm_goal (tenant_id, metric, assignee_kind, assignee_id,
+      period_key, funnel_key, currency_key);
+   -- only while import.hubspot.enabled too
+   CREATE TABLE nowo_crm_team_map (tenant_id VARCHAR(128) NOT NULL, source VARCHAR(16) NOT NULL, account_id
+      VARCHAR(20) NOT NULL, external_id VARCHAR(32) NOT NULL, team_id VARCHAR(128) DEFAULT NULL, name VARCHAR(120)
+      NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, id VARCHAR(36) NOT NULL, PRIMARY KEY
+      (id));
+   CREATE INDEX nowo_crm_team_map_team ON nowo_crm_team_map (tenant_id, team_id);
+   CREATE UNIQUE INDEX nowo_crm_team_map_key ON nowo_crm_team_map (tenant_id, source, account_id, external_id);
+   -- only while forecast.enabled (the listener adds them to the phase B table)
+   CREATE INDEX nowo_crm_deal_fc_open ON nowo_crm_deal (tenant_id, status, expected_close);
+   CREATE INDEX nowo_crm_deal_fc_won ON nowo_crm_deal (tenant_id, status, closed_at);
+   ```
+
+   The per-tenant settings row is created on the first save of the settings page; periods are inserted on first use;
+   nothing needs seeding.
+2. **Switch it on.**
+
+   ```yaml
+   nowo_crm_kit:
+       pipeline: { enabled: true }
+       forecast:
+           enabled: true
+           default_time_zone: Europe/Madrid   # used when neither your calendar nor the tenant settings give one
+           # calendar: App\Crm\CrmTenantCalendar
+           # auto_close_after_days: 7         # nowo:crm-kit:forecast:close-due closes ended periods (null = manual)
+       teams:
+           directory: App\Crm\CrmTeamDirectory   # null = no teams (reps and the tenant total only)
+           # provisioner: App\Crm\CrmTeamProvisioner
+           # member_aggregates_min_size: 3
+   ```
+
+   Every key with its default: [CONFIGURATION.md](CONFIGURATION.md#forecast-goals-and-teams-0170).
+3. **Team directory** (`teams.directory`). Implement `CrmTeamDirectoryInterface` (`teams()`, `teamsOf()`,
+   `membersOf()`, `teamsByRefs()`) over your teams, following the rules of USAGE
+   [Teams](USAGE.md#teams-the-directory-and-its-rules): tenant-scoped, keys byte for byte, no e-mail addresses, inactive
+   members left out, a `TeamRef` never reused. `nowo_crm_kit.bridge.task_board.team_directory` (TaskBoard teams)
+   works only with the default single-tenant resolver; the container build fails with any other.
+4. **Calendar** (`forecast.calendar`, optional). A `CrmTenantCalendarInterface` gives each tenant's time zone and
+   fiscal start month; its answers win over the settings page (the fields then read "set by the host"). A month outside
+   1..12 is a `LogicException` at first use.
+5. **Permissions (fail closed, B-1).** New `forecast_view`, `forecast_view_team` and `goals_manage`, decided by the
+   area checker through the optional `CrmKitForecastAccessCheckerInterface` (`canViewForecast()`,
+   `canViewTeamForecast()`, `canManageGoals()`, always called with the tenant key; answer `false` for a null key, R-4).
+   The default `ConfigurableCrmKitAccessChecker` implements it with `security.forecast_view_roles`,
+   `security.forecast_view_team_roles` and `security.goals_manage_roles` (default `[ROLE_ADMIN]` each). **A host
+   checker that does not implement it gets `false` for all three** (only every person's own line and own goals show);
+   `security.forecast_fallback: manage` maps them to `manage` instead and the build logs a warning naming the checker.
+   Grant `goals_manage`, `forecast_view` and `amounts_view` together as a *Sales manager* role (closing a period needs
+   `goals_manage` **and** `forecast_view`).
+6. **Team and tenant lifecycle (R-5).** After the commit that removes a team, call
+   `CrmTeamLifecycleInterface::teamRemoved($tenant, $team)` (service `nowo_crm_kit.team_lifecycle`); after the commit
+   that deletes a tenant, `CrmForecastTenantPurgeInterface::purgeTenant($tenant)` (service
+   `nowo_crm_kit.forecast_tenant_purge`, or the command `nowo:crm-kit:forecast:purge-tenant <tenant>`). Both may
+   answer a lock conflict (`CONFLICT_001`): call them through a **durable retry** (a Messenger message with retries, or
+   an outbox row processed until it succeeds), never only inline in the request. Both are idempotent and refuse to run
+   inside an open transaction.
+7. **Schedule.** `nowo:crm-kit:purge` (daily, already scheduled) now also deletes override history past the tenant's
+   `timeline_years` and snapshots and goals of periods that ended more than `snapshot_years` ago. With
+   `forecast.auto_close_after_days` set, schedule `nowo:crm-kit:forecast:close-due` daily too.
+8. **HubSpot teams** (with `import.hubspot.enabled`; new key `import.hubspot.teams`, default `true`; `false` hides the
+   teams on the start step). Add the read-only scope `settings.users.teams.read` to your HubSpot app's **optional**
+   scopes (Beacon: `optionalScopes` and `hs project upload`); an account without it still connects and still gets the
+   teams, read from the owners (`crm.objects.owners.read`, already required), but only the members that are owners.
+   Service keys are probed. HubSpot teams are mapped to existing host teams by name, or created through
+   `teams.provisioner` (a `CrmTeamProvisionerInterface`; `manage` needed to choose "create"). The HubSpot **goals**
+   import is not in 0.17.0: it comes with G-2 (a later minor, with the scope `crm.objects.goals.read`).
+9. **Reports** (optional). With `nowo-tech/report-kit-bundle` **^0.3** installed and `forecast.report_kit: true`
+   (default), the types `crm_forecast`, `crm_goals` and `crm_activity` (the latter with `activities.enabled`) register.
+   They need the explicit-actor port (the cumulative note above) and, on a multi-tenant host, a service of
+   `Nowo\CrmKitBundle\Bridge\ReportKit\CrmReportSubjectResolverInterface` that maps ReportKit owners and contexts to a
+   tenant and an actor: the default resolver refuses every request with a non-default tenant resolver (the build logs
+   a warning).
+10. **API / MCP** (with `api.enabled`): thirteen operations under `{api.http.prefix}/crm/v1` (`/forecast`,
+   `/forecast/deals`, `/deals/{id}/forecast`, `/deals/{id}/forecast/history`, `/goals`, `/goals/{id}`, `/teams`,
+   `/forecast/periods/{key}/close|reopen`) and eleven MCP tools; an MCP host mirrors `tests/Contract/crm-api-v1.json`
+   (`since: 0.17.0`). New codes `CRM_014` (deal not open, 409) and `CRM_015` (period closed, 409: an override or a goal
+   of a closed period). New grant capability `manage_goals` (an edit-level grant and the person's `goals_manage`). The
+   period close and reopen are not in any default capability: a token gets them only with a `manage` grant that lists
+   them (`CrmApiGrant::$operations`; for firewall users `api.http.default_grant.operations`).
+11. **Privacy text.** Forecasts, overrides with their reasons and goal attainment per person are performance data of
+   employees: cover them in your staff privacy notice. The person export lists them (`details`), anonymisation deletes
+   the person's individual goals and rep snapshot lines and blanks the reasons the person wrote (unless
+   `gdpr.keep_member_reasons: true`).
+12. **Keep it on once used**: with `forecast.enabled: false` the tables are not mapped, so a purged deal leaves its
+   override rows behind and the retention does not run. Export and drop the tables if you switch it off for good.
 
 ## To 0.16.2
 

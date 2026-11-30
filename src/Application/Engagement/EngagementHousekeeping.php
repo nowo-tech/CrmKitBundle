@@ -188,11 +188,9 @@ final readonly class EngagementHousekeeping
                 $this->crm->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }
         }
-        foreach ($this->store->attendeesOf($tenant, $ids) as $rows) {
-            foreach ($rows as $row) {
-                $this->crm->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            }
-        }
+        // Audit ZEZ-v-L1: a current-read DELETE, so attendee rows an edit or a HubSpot re-import committed after this
+        // unit's snapshot (MySQL / MariaDB) go too.
+        $this->store->deleteAttendeesOf($tenant, $ids);
         foreach ($engagements as $engagement) {
             $this->crm->remove($engagement); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         }

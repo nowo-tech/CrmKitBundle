@@ -1,0 +1,59 @@
+{#
+  The forecast of a period (0.17.0, contract §13.1): UiKit list scaffold (phone layout as labelled cards). Above the
+  table: the period picker (previous / next, the kind in the filters), the scope tabs (Me; My teams with managed teams
+  or forecast_view; Everyone with forecast_view), and, for a closed period, "Closed on … by …". A category cell links
+  to the drill-down only when its line is drillable (R-2: never a plain member's team aggregate). Under the table: the
+  teams too small to show (B-3), the hidden deals and the open deals without a close date or with a past one.
+  Variables: page (ListPage; rows: line, closed, commit, best_case, pipeline, weighted, goal, attainment, gap and
+  `<category>_href`), view (ForecastView), period (label), previous, next, current (URLs), scopes (list of {label,
+  href, current, value}), closed ({at, by} or null), no_date / overdue ({count, href} or null), hidden (int),
+  crm_dialog. Labels and names are untrusted (printed escaped).
+#}
+{% extends '@NowoUiKit/page/list.html.twig' %}
+
+{% block nowo_ui_content %}
+    {%- set _d = 'NowoCrmKitBundle' -%}
+    {%- set _b = page.bundle -%}
+    <nav class="{{ nowo_ui_class('toolbar', _b) }} crm-kit-forecast-period" aria-label="{{ 'forecast.period_nav'|trans({}, _d) }}" data-testid="crm-forecast-period">
+        <a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ previous }}" rel="prev" data-testid="crm-forecast-previous">{{ 'forecast.previous'|trans({}, _d) }}</a>
+        <strong data-testid="crm-forecast-period-label">{{ period }}</strong>
+        <a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ next }}" rel="next" data-testid="crm-forecast-next">{{ 'forecast.next'|trans({}, _d) }}</a>
+        <a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ current }}" data-testid="crm-forecast-current">{{ 'forecast.current'|trans({}, _d) }}</a>
+    </nav>
+    <nav class="{{ nowo_ui_class('toolbar', _b) }}" aria-label="{{ 'forecast.scope_nav'|trans({}, _d) }}" data-testid="crm-forecast-scopes">
+        {% for scope in scopes %}
+            <a class="{{ nowo_ui_class(scope.current ? 'btn_primary' : 'btn_secondary', _b) }}" href="{{ scope.href }}"{% if scope.current %} aria-current="page"{% endif %} data-testid="crm-forecast-scope-{{ scope.value }}">{{ scope.label|trans({}, _d) }}</a>
+        {% endfor %}
+    </nav>
+    {% if closed %}
+        <p role="status" data-testid="crm-forecast-closed">{{ (closed.by ? 'forecast.closed_by' : 'forecast.closed_at')|trans({'%date%': closed.at, '%name%': closed.by}, _d) }}</p>
+    {% endif %}
+    {{ parent() }}
+    <div data-testid="crm-forecast-notes">
+        {% if view.amountsHidden %}<p data-testid="crm-forecast-amounts-hidden">{{ 'forecast.amounts_hidden'|trans({}, _d) }}</p>{% endif %}
+        {% for team in view.tooSmall %}
+            <p data-testid="crm-forecast-too-small">{{ 'forecast.too_small'|trans({'%team%': team.name}, _d) }}</p>
+        {% endfor %}
+        {% if hidden > 0 %}<p data-testid="crm-forecast-hidden">{{ 'forecast.hidden_deals'|trans({'%count%': hidden}, _d) }}</p>{% endif %}
+        {% if no_date %}<p><a href="{{ no_date.href }}" data-testid="crm-forecast-no-date">{{ 'forecast.no_close_date'|trans({'%count%': no_date.count}, _d) }}</a></p>{% endif %}
+        {% if overdue %}<p><a href="{{ overdue.href }}" data-testid="crm-forecast-overdue">{{ 'forecast.overdue'|trans({'%count%': overdue.count}, _d) }}</a></p>{% endif %}
+    </div>
+    {{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: crm_dialog|default(null)}, false) }}
+{% endblock %}
+
+{% block nowo_ui_list_row %}
+    {%- set _b = page.bundle -%}
+    {% for column in page.columns %}
+        {%- set _value = row[column.key]|default(null) -%}
+        {%- set _href = row[column.key ~ '_href']|default(null) -%}
+        {%- set _blank = _value is null or _value is same as('') -%}
+        {%- set _label = column.label is null ? column.key : column.label|nowo_ui_trans -%}
+        {% if column.key == 'line' %}
+            <th scope="row" class="{{ nowo_ui_class('table_cell', _b) }} nowo-ui-cell--{{ column.align }}" data-label="{{ _label }}" data-nowo-ui-phone="primary">{{ _value }}</th>
+        {% else %}
+            <td class="{{ nowo_ui_class('table_cell', _b) }}{{ _blank ? ' ' ~ nowo_ui_class('table_cell_muted', _b) }} nowo-ui-cell--{{ column.align }}" data-label="{{ _label }}"{% if column.priority and column.priority > 1 %} data-nowo-ui-priority="{{ column.priority }}"{% endif %} data-column="{{ column.key }}">
+                {%- if _blank -%}—{%- elseif _href -%}<a href="{{ _href }}" data-testid="crm-forecast-cell">{{ _value }}</a>{%- else -%}{{ _value }}{%- endif -%}
+            </td>
+        {% endif %}
+    {% endfor %}
+{% endblock %}

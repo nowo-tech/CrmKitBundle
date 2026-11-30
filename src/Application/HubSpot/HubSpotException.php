@@ -29,6 +29,9 @@ final class HubSpotException extends RuntimeException
     /** 400 / 404 from the token-info endpoint: not a private app token HubSpot knows (a service key). */
     public const UNKNOWN_TOKEN = 'hubspot_unknown_token';
 
+    /** 0.17.0 (T061): the host's team provisioner failed (not a refusal): the import pauses. */
+    public const TEAM_PROVISION_FAILED = 'hubspot_team_provision_failed';
+
     /** A redirect, an oversized or malformed body, or a shape the kit does not expect. */
     public const BAD_RESPONSE = 'hubspot_bad_response';
 

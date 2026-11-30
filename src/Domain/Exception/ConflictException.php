@@ -53,6 +53,21 @@ final class ConflictException extends RuntimeException implements CrmException
     /** 0.16.0: the number the series' format gives was already given by another scope (two formats render alike). */
     public const QUOTE_NUMBER_TAKEN = 'crm_quote_number_taken';
 
+    /** 0.17.0: the deal's forecast override (or a stage mapping, a period) changed since it was read. */
+    public const FORECAST_STALE = 'crm_forecast_stale';
+
+    /** 0.17.0: the deal is won, lost or trashed: its forecast category cannot be overridden. */
+    public const FORECAST_NOT_OPEN = 'crm_forecast_not_open';
+
+    /** 0.17.0: a period the deal falls in (month, quarter or year) is closed. */
+    public const FORECAST_PERIOD_CLOSED = 'crm_forecast_period_closed';
+
+    /** 0.17.0: the goal changed since it was read. */
+    public const GOAL_STALE = 'crm_goal_stale';
+
+    /** 0.17.0: the goal's period is closed (its value is frozen). */
+    public const GOAL_PERIOD_CLOSED = 'crm_goal_period_closed';
+
     /**
      * @param string $errorCode one of the constants
      * @param string|null $recordId the record the conflict is about (merged: the survivor)

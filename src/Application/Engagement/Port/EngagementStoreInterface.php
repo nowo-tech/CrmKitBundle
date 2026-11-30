@@ -104,6 +104,16 @@ interface EngagementStoreInterface
     public function attendeesOf(TenantRef $tenant, array $engagementIds): array;
 
     /**
+     * Deletes the attendee rows of meetings about to be removed, with one statement (0.17.0, audit ZEZ-v-L1): a
+     * current read, so it also removes the rows another unit committed after this unit's snapshot (a person's edit
+     * that replaced the attendees, a HubSpot re-import that added a contact), which a plain read would miss on MySQL /
+     * MariaDB at REPEATABLE READ.
+     *
+     * @param list<string> $engagementIds
+     */
+    public function deleteAttendeesOf(TenantRef $tenant, array $engagementIds): void;
+
+    /**
      * The attendee rows of a contact.
      *
      * @return list<EngagementAttendee>

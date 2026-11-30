@@ -10,11 +10,11 @@ use Throwable;
 /**
  * The default area checker (REQ-UI-002): granted when the security user holds **any** role of the area's list
  * (`security.access_roles`, `manage_roles`, `settings_roles`, `export_roles`, `erase_roles`, `amounts_roles`,
- * `campaigns_roles`, 0.16.0 `quotes_send_roles`). An empty list (allowed for `access_roles`, `manage_roles`, `amounts_roles` and `campaigns_roles`
+ * `campaigns_roles`, 0.16.0 `quotes_send_roles`, 0.17.0 `forecast_view_roles`, `forecast_view_team_roles`, `goals_manage_roles`: never with a null tenant key, R-4). An empty list (allowed for `access_roles`, `manage_roles`, `amounts_roles` and `campaigns_roles`
  * only) means any authenticated user for that area (the firewall and the record checks still apply). Without SecurityBundle, or
  * without a user, nothing is granted (fail closed), unless the list is empty. Stateless.
  */
-final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKitAccessCheckerInterface, CrmKitQuoteAccessCheckerInterface
+final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKitAccessCheckerInterface, CrmKitQuoteAccessCheckerInterface, CrmKitForecastAccessCheckerInterface
 {
     /**
      * @param list<string> $accessRoles
@@ -25,6 +25,9 @@ final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKi
      * @param list<string> $amountsRoles
      * @param list<string> $campaignsRoles
      * @param list<string> $quotesSendRoles 0.16.0
+     * @param list<string> $forecastViewRoles 0.17.0
+     * @param list<string> $forecastViewTeamRoles 0.17.0
+     * @param list<string> $goalsManageRoles 0.17.0
      */
     public function __construct(
         private ?AuthorizationCheckerInterface $authorization = null,
@@ -36,6 +39,9 @@ final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKi
         private array $amountsRoles = ['ROLE_ADMIN'],
         private array $campaignsRoles = ['ROLE_ADMIN'],
         private array $quotesSendRoles = ['ROLE_ADMIN'],
+        private array $forecastViewRoles = ['ROLE_ADMIN'],
+        private array $forecastViewTeamRoles = ['ROLE_ADMIN'],
+        private array $goalsManageRoles = ['ROLE_ADMIN'],
     ) {
     }
 
@@ -103,6 +109,25 @@ final readonly class ConfigurableCrmKitAccessChecker implements TenantAwareCrmKi
     public function canSendQuotes(?object $user, ?string $tenantKey = null): bool
     {
         return $this->any($user, $this->quotesSendRoles);
+    }
+
+    /** {@inheritDoc} */
+    public function canViewForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        // R-4: the kit always passes the tenant; a null tenant key is a denial.
+        return $tenantKey !== null && $this->any($user, $this->forecastViewRoles);
+    }
+
+    /** {@inheritDoc} */
+    public function canViewTeamForecast(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null && $this->any($user, $this->forecastViewTeamRoles);
+    }
+
+    /** {@inheritDoc} */
+    public function canManageGoals(?object $user, ?string $tenantKey = null): bool
+    {
+        return $tenantKey !== null && $this->any($user, $this->goalsManageRoles);
     }
 
     /**

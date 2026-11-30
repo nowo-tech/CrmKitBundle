@@ -87,6 +87,11 @@ final class ActorPersonalDataTest extends TestCase
                     default              => $this->failure instanceof Throwable ? throw $this->failure : ['rows' => [], 'next' => null],
                 };
             }
+
+            public function details(string $tenant, string $kind, array $keys): array
+            {
+                return [];
+            }
         };
     }
 
@@ -115,6 +120,11 @@ final class ActorPersonalDataTest extends TestCase
                     'company.created_by' => ['rows' => [['tenant' => 'acme', 'key' => 'a2']], 'next' => null],
                     default              => throw new RuntimeException('lock wait timeout'),
                 };
+            }
+
+            public function details(string $tenant, string $kind, array $keys): array
+            {
+                return [];
             }
         };
         $runner = new class implements TransactionRunnerInterface {

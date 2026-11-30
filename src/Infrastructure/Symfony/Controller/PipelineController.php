@@ -97,6 +97,7 @@ final readonly class PipelineController
         private ?CrmReaderInterface $records = null,
         private ?CatalogDealBlock $catalog = null,
         private ?QuoteDealBlock $quotes = null,
+        private ?ForecastDealBlock $forecast = null,
     ) {
     }
 
@@ -379,7 +380,9 @@ final readonly class PipelineController
                 // 0.14.0 (`catalog.enabled`): the line items section with its own dialog.
                 'catalog' => $this->catalog?->deal($deal->id, $edit),
                 // 0.16.0 (`quotes.enabled`): the quotes section with its own dialog.
-                'quotes'     => $this->quotes?->deal($deal->id, $edit),
+                'quotes' => $this->quotes?->deal($deal->id, $edit),
+                // 0.17.0 (`forecast.enabled`): the Forecast row with its own dialog.
+                'forecast'   => $this->forecast?->deal($deal->id),
                 'crm_dialog' => $openers !== [] || ($open && $delete) || (!$open && $this->access->can(CrmPermission::Manage, $subject)) ? $dialogs?->shell('deal.move.title') : null,
             ]);
         });

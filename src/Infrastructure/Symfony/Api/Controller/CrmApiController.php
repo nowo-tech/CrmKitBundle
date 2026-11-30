@@ -15,12 +15,19 @@ use Nowo\CrmKitBundle\Api\Input\CrmApiDealDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiDealFields;
 use Nowo\CrmKitBundle\Api\Input\CrmApiDealQuery;
 use Nowo\CrmKitBundle\Api\Input\CrmApiFields;
+use Nowo\CrmKitBundle\Api\Input\CrmApiForecastDealQuery;
+use Nowo\CrmKitBundle\Api\Input\CrmApiForecastOverride;
+use Nowo\CrmKitBundle\Api\Input\CrmApiForecastQuery;
+use Nowo\CrmKitBundle\Api\Input\CrmApiForecastVersion;
 use Nowo\CrmKitBundle\Api\Input\CrmApiFunnelStatsQuery;
+use Nowo\CrmKitBundle\Api\Input\CrmApiGoalDraft;
+use Nowo\CrmKitBundle\Api\Input\CrmApiGoalQuery;
 use Nowo\CrmKitBundle\Api\Input\CrmApiLineItemChanges;
 use Nowo\CrmKitBundle\Api\Input\CrmApiLineItemDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiNextActionDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiNoteDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiPageRequest;
+use Nowo\CrmKitBundle\Api\Input\CrmApiPeriodRef;
 use Nowo\CrmKitBundle\Api\Input\CrmApiProductChanges;
 use Nowo\CrmKitBundle\Api\Input\CrmApiProductDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiProductQuery;
@@ -37,6 +44,7 @@ use Nowo\CrmKitBundle\Api\Input\IdempotencyKey;
 use Nowo\CrmKitBundle\Api\Input\RecordVersion;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalogOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiDealOperations;
+use Nowo\CrmKitBundle\Api\Operation\CrmApiForecastOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiNextActionOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiQuoteOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiReadOperations;
@@ -94,6 +102,7 @@ final readonly class CrmApiController
         private int $pageSize = 25,
         private ?CrmApiCatalogOperations $catalog = null,
         private ?CrmApiQuoteOperations $quotes = null,
+        private ?CrmApiForecastOperations $forecast = null,
     ) {
     }
 
@@ -471,6 +480,126 @@ final readonly class CrmApiController
     public function quoteDelete(Request $request): JsonResponse
     {
         return $this->written($this->quoteOperations()->delete($this->principal($request), $this->tenant($request), $this->key($request), $this->id($request), $this->ifMatch($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /forecast?kind=&period=&scope=&funnel=&currency=` (0.17.0). */
+    public function forecast(Request $request): JsonResponse
+    {
+        return $this->ok($this->forecastOperations()->forecast($this->principal($request), $this->tenant($request), CrmApiForecastQuery::fromArray($request->query->all()))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /forecast/deals?period=&kind=&scope=&scope_id=&category=&funnel=&currency=&limit=&cursor=` (0.17.0). */
+    public function forecastDeals(Request $request): JsonResponse
+    {
+        $query = CrmApiForecastDealQuery::fromArray($request->query->all(), $this->page($request));
+
+        return $this->ok($this->forecastOperations()->deals($this->principal($request), $this->tenant($request), $query)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /deals/{id}/forecast` (0.17.0; the `ETag` is the override row's version, 0 without one). */
+    public function dealForecast(Request $request): JsonResponse
+    {
+        $item = $this->forecastOperations()->dealForecast($this->principal($request), $this->tenant($request), $this->id($request)); // @igor-ignore - a stateless operation service; the call keeps nothing
+
+        return $this->ok($item, 200, $item->fact('version'));
+    }
+
+    /** `PUT /deals/{id}/forecast` (0.17.0; `If-Match` the override row's version, `"0"` without one). */
+    public function dealForecastSet(Request $request): JsonResponse
+    {
+        $id    = $this->id($request);
+        $input = CrmApiForecastOverride::fromArray($this->body($request));
+        $p     = $this->principal($request);
+        $t     = $this->tenant($request);
+        $key   = $this->key($request);
+
+        return $this->written($this->forecastOperations()->override($p, $t, $key, $id, CrmApiForecastVersion::required(CrmApiForecastVersion::fromIfMatch($request->headers->get('If-Match'))), $input)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /deals/{id}/forecast/history?limit=&cursor=` (0.17.0). */
+    public function dealForecastHistory(Request $request): JsonResponse
+    {
+        return $this->ok($this->forecastOperations()->history($this->principal($request), $this->tenant($request), $this->id($request), $this->page($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /goals?kind=&period=&metric=&assignee_kind=&team=&limit=&cursor=` (0.17.0). */
+    public function goals(Request $request): JsonResponse
+    {
+        $query = CrmApiGoalQuery::fromArray($request->query->all(), $this->page($request));
+
+        return $this->ok($this->forecastOperations()->goals($this->principal($request), $this->tenant($request), $query)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /goals/{id}` (0.17.0). */
+    public function goal(Request $request): JsonResponse
+    {
+        $item = $this->forecastOperations()->goal($this->principal($request), $this->tenant($request), $this->id($request)); // @igor-ignore - a stateless operation service; the call keeps nothing
+
+        return $this->ok($item, 200, $item->fact('version'));
+    }
+
+    /** `POST /goals` (0.17.0). */
+    public function goalCreate(Request $request): JsonResponse
+    {
+        $draft = CrmApiGoalDraft::fromArray($this->body($request));
+
+        return $this->written($this->forecastOperations()->createGoal($this->principal($request), $this->tenant($request), $this->key($request), $draft)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `PATCH /goals/{id}` (0.17.0). */
+    public function goalUpdate(Request $request): JsonResponse
+    {
+        $id      = $this->id($request);
+        $changes = CrmApiGoalDraft::changes($this->body($request));
+        $p       = $this->principal($request);
+        $t       = $this->tenant($request);
+        $key     = $this->key($request);
+
+        return $this->written($this->forecastOperations()->updateGoal($p, $t, $key, $id, RecordVersion::required($this->ifMatch($request)), $changes)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `DELETE /goals/{id}` (0.17.0). */
+    public function goalDelete(Request $request): JsonResponse
+    {
+        $id  = $this->id($request);
+        $p   = $this->principal($request);
+        $t   = $this->tenant($request);
+        $key = $this->key($request);
+
+        return $this->written($this->forecastOperations()->deleteGoal($p, $t, $key, $id, RecordVersion::required($this->ifMatch($request)))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `GET /teams` (0.17.0). */
+    public function teams(Request $request): JsonResponse
+    {
+        return $this->ok($this->forecastOperations()->teams($this->principal($request), $this->tenant($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `POST /forecast/periods/{key}/close` (0.17.0; the key's form gives the period kind). */
+    public function periodClose(Request $request): JsonResponse
+    {
+        $period = CrmApiPeriodRef::fromKey($request->attributes->get('key'));
+
+        return $this->written($this->forecastOperations()->closePeriod($this->principal($request), $this->tenant($request), $this->key($request), $period)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `POST /forecast/periods/{key}/reopen` (0.17.0; `If-Match` the period's version). */
+    public function periodReopen(Request $request): JsonResponse
+    {
+        $period = CrmApiPeriodRef::fromKey($request->attributes->get('key'));
+        $p      = $this->principal($request);
+        $t      = $this->tenant($request);
+        $key    = $this->key($request);
+
+        return $this->written($this->forecastOperations()->reopenPeriod($p, $t, $key, $period, RecordVersion::required($this->ifMatch($request)))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /**
+     * The forecast operations, or 404 while the forecast is off (the routes are not loaded then).
+     */
+    private function forecastOperations(): CrmApiForecastOperations
+    {
+        return $this->forecast ?? throw CrmApiRefusal::notFound();
     }
 
     /**

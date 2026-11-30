@@ -62,6 +62,10 @@ Phase A (0.1.0), always on when the bundle is enabled:
 - **Product catalogue and line items** (0.14.0, opt-in `catalog.enabled`): products with prices in minor units,
   line items on deals with their own snapshot, the deal amount from the line items per funnel, MRR / ARR on deals and
   in the funnel statistics, HubSpot products and line items, and the matching API / MCP operations.
+- **Forecast and goals** (0.17.0, opt-in `forecast.enabled`): forecast categories per deal with override history,
+  a forecast per rep, team and tenant for months, fiscal quarters and years, period close with frozen snapshots, goals
+  per rep or team (won amount, deals created, activities logged) with attainment and pace, your teams through a team
+  directory port, HubSpot teams (goals import later, G-2), ReportKit report types and the matching API / MCP operations.
 - **360° page**: details, contacts / companies, host links (your projects, tickets and so on, referenced by id and
   resolved by your code on every view), host panels (your read models), notes, timeline, possible duplicates, consents.
 - **Import and export**: CSV (`,` or `;`) and vCard 3.0 / 4.0 import in a modal from the lists (0.4.0; the import page

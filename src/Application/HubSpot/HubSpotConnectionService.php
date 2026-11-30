@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Application\HubSpot;
 
+use Nowo\CrmKitBundle\Application\Forecast\Port\ForecastStoreInterface;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotReaderInterface;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotStoreInterface;
 use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
 use Nowo\CrmKitBundle\Application\WriteSupport;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
-use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
 use Nowo\CrmKitBundle\Domain\Event\HubSpotConnected;
 use Nowo\CrmKitBundle\Domain\Event\HubSpotDisconnected;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
@@ -55,9 +55,23 @@ final readonly class HubSpotConnectionService implements HubSpotConnectionServic
     ];
 
     /**
+     * The optional read scopes a service key is probed for (an account without them still connects; the start step
+     * simply does not offer what needs them): lists, the catalogue (0.14.0), the teams (0.17.0, T061).
+     * Every one ends in `.read` (the read-only rule, Q-H2, is unchanged).
+     */
+    public const OPTIONAL_SCOPES = [
+        HubSpotImportService::LISTS_SCOPE,
+        'crm.objects.products.read',
+        'crm.objects.line_items.read',
+        HubSpotTeams::SCOPE,
+    ];
+
+    /**
      * Wires the collaborators.
      *
      * @param LoggerInterface|null $logger where an unavailable sealing key is reported (0.10.1, audit ZAW-I2)
+     * @param ForecastStoreInterface|null $forecast 0.17.0: the forecast's store (its HubSpot team map goes with the
+     *                                              connection, §15)
      */
     public function __construct(
         private WriteSupport $support,
@@ -67,6 +81,7 @@ final readonly class HubSpotConnectionService implements HubSpotConnectionServic
         private int $connectLimit = 5,
         private int $connectInterval = 600,
         private ?LoggerInterface $logger = null,
+        private ?ForecastStoreInterface $forecast = null,
     ) {
     }
 
@@ -152,6 +167,8 @@ final readonly class HubSpotConnectionService implements HubSpotConnectionServic
                 throw new ConflictException(ConflictException::STALE);
             }
             $this->support->store->remove($current); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            // 0.17.0 (§15): the HubSpot team map lives as long as the connection.
+            $this->forecast?->deleteTeamMaps($context->tenant);
             $effects->event(new HubSpotDisconnected($context->tenant, $context->actor, $context->now, $current->getAccountId()));
             $this->support->audit($effects, $context, 'crm.hubspot.disconnected', null, $current->getId(), ['account' => $current->getAccountId()->value]);
         });
@@ -188,7 +205,7 @@ final readonly class HubSpotConnectionService implements HubSpotConnectionServic
             }
             if (!$info instanceof HubSpotTokenInfo) {
                 $granted = [];
-                foreach ([...self::REQUIRED_SCOPES, HubSpotImportService::LISTS_SCOPE, ...HubSpotCatalog::Product->scopes(), ...HubSpotCatalog::LineItem->scopes()] as $scope) {
+                foreach ([...self::REQUIRED_SCOPES, ...self::OPTIONAL_SCOPES] as $scope) {
                     if ($this->reader->probe($token, $scope)) {
                         $granted[] = $scope;
                     }

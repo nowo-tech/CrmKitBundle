@@ -899,21 +899,21 @@ final readonly class DoctrineCrmStore implements CrmStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function claimPurge(int $now, int $staleBefore): bool
+    public function claimPurge(int $now, int $staleBefore, string $resource = self::PURGE_CLAIM): bool
     {
         // Never wait for the claim row: a running purge holds it during each batch, and a second run that waited would
         // end in a lock conflict instead of "another purge is running".
         $system = new TenantRef(self::SYSTEM_TENANT);
-        $value  = $this->connection()->fetchOne('SELECT value FROM ' . $this->table(Counter::class) . ' WHERE tenant_id = ? AND resource = ?' . $this->forUpdate(true), [self::SYSTEM_TENANT, self::PURGE_CLAIM]);
+        $value  = $this->connection()->fetchOne('SELECT value FROM ' . $this->table(Counter::class) . ' WHERE tenant_id = ? AND resource = ?' . $this->forUpdate(true), [self::SYSTEM_TENANT, $resource]);
         // No row came back: either a running batch holds it (busy) or it does not exist yet (created, then locked).
-        $busy = !is_numeric($value) && $this->counterExists($system, self::PURGE_CLAIM);
+        $busy = !is_numeric($value) && $this->counterExists($system, $resource);
         if (!is_numeric($value) && !$busy) {
-            $this->lockedCounter($system, self::PURGE_CLAIM);
+            $this->lockedCounter($system, $resource);
         }
 
         return !$busy && $this->connection()->executeStatement(
             'UPDATE ' . $this->table(Counter::class) . ' SET value = ? WHERE tenant_id = ? AND resource = ? AND value < ?',
-            [$now, self::SYSTEM_TENANT, self::PURGE_CLAIM, $staleBefore],
+            [$now, self::SYSTEM_TENANT, $resource, $staleBefore],
             [0 => ParameterType::INTEGER, 3 => ParameterType::INTEGER],
         ) === 1;
     }
@@ -921,14 +921,14 @@ final readonly class DoctrineCrmStore implements CrmStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function refreshPurge(int $claim, int $now): ?int
+    public function refreshPurge(int $claim, int $now, string $resource = self::PURGE_CLAIM): ?int
     {
         // Always a new value (MySQL counts only changed rows), so "0 rows" means only "not ours any more".
         $next = max($now, $claim + 1);
 
         return $this->connection()->executeStatement(
             'UPDATE ' . $this->table(Counter::class) . ' SET value = ? WHERE tenant_id = ? AND resource = ? AND value = ?',
-            [$next, self::SYSTEM_TENANT, self::PURGE_CLAIM, $claim],
+            [$next, self::SYSTEM_TENANT, $resource, $claim],
             [0 => ParameterType::INTEGER, 3 => ParameterType::INTEGER],
         ) === 1 ? $next : null;
     }
@@ -936,11 +936,11 @@ final readonly class DoctrineCrmStore implements CrmStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function releasePurge(int $claim): void
+    public function releasePurge(int $claim, string $resource = self::PURGE_CLAIM): void
     {
         $this->connection()->executeStatement(
             'UPDATE ' . $this->table(Counter::class) . ' SET value = 0 WHERE tenant_id = ? AND resource = ? AND value = ?',
-            [self::SYSTEM_TENANT, self::PURGE_CLAIM, $claim],
+            [self::SYSTEM_TENANT, $resource, $claim],
             [2 => ParameterType::INTEGER],
         );
     }

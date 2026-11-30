@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastSettings" table="crm_forecast_settings">
+        <id name="tenantId" column="tenant_id" type="string" length="128"><generator strategy="NONE"/></id>
+        <field name="fiscalStartMonth" column="fiscal_start_month" type="smallint"><options><option name="default">1</option></options></field>
+        <field name="reasonRequired" column="reason_required" type="boolean"><options><option name="default">0</option></options></field>
+        <field name="snapshotYears" column="snapshot_years" type="smallint"><options><option name="default">5</option></options></field>
+        <field name="timeZone" column="time_zone" type="string" length="64" nullable="true"/>
+        <field name="version" column="version" type="integer" version="true"><options><option name="default">1</option></options></field>
+        <field name="updatedById" column="updated_by_id" type="string" length="128" nullable="true"/>
+        <field name="updatedAt" column="updated_at" type="nowo_crm_utc_datetime_micro"/>
+    </entity>
+</doctrine-mapping>

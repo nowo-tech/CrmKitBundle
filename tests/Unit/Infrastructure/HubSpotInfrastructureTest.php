@@ -416,7 +416,7 @@ final class HubSpotInfrastructureTest extends TestCase
 
     public function testTheMessengerParts(): void
     {
-        $clock = new MockClock('2026-11-23 10:00:00');
+        $clock = new MockClock(new DateTimeImmutable('2026-11-23 10:00:00'));
         $bus   = new class implements MessageBusInterface {
             /** @var list<Envelope> */
             public array $sent = [];

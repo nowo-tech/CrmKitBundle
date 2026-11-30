@@ -1,5 +1,7 @@
 # CRM kit, phase A (companies and contacts). Domain NowoCrmKitBundle. Parameters are %wrapped%.
 nav:
+    forecast: "Forecast"
+    goals: "Goals"
     templates: 'Templates'
     funnels: 'Funnels'
     deals: 'Deals'
@@ -426,6 +428,24 @@ import:
         deal_not_imported: 'Its deal was not imported.'
         deal_hidden: 'You may not change its deal.'
         line_item_refused: 'Its deal refused it (another currency, too large a total or too many line items).'
+        # 0.17.0 (T061): HubSpot teams (the goal targets import is G-2, later).
+        forecast:
+            label: "Teams"
+            help: "The owners' teams, mapped to your teams. With the read scope settings.users.teams.read every team member is listed."
+            teams: "Teams"
+            teams_caption: "Teams"
+            team_head: "HubSpot team"
+            team_label: "Team “%name%” (%count% members)"
+            team_skip: "Do not map"
+            team_create: "New team with this name"
+            team_option: "%name%"
+            off: "Not imported: the forecast is switched off."
+            team_skipped: "Team not mapped (skipped)."
+            team_unknown: "The chosen team no longer exists."
+            team_name_invalid: "The HubSpot team name cannot be a team name."
+            team_provision_denied: "Your team service refused this change."
+            team_membership_not_applied: "Members not added: no team service is configured (mapping only)."
+            owner_unmatched: "Some HubSpot members match no CRM user and were not added."
     steps: 'Import steps'
     step:
         file: 'File'
@@ -530,6 +550,12 @@ search:
     see_all: 'See all %count%'
 flash:
     conflict:
+        # 0.17.0: forecast and goals.
+        crm_forecast_stale: "Someone changed this forecast at the same moment. Check the current value and try again."
+        crm_forecast_not_open: "This deal is won, lost or in the trash: its forecast category cannot change."
+        crm_forecast_period_closed: "This deal falls in a closed period: reopen the period to change its category."
+        crm_goal_stale: "Someone changed this goal at the same moment. Check it and save again."
+        crm_goal_period_closed: "The period of this goal is closed: reopen it to change its goals."
         crm_quote_number_taken: "This series gave a number that is already used. Change the series format."
         crm_quote_locked: "This quote was sent and cannot change any more: revise it to make a new version."
         crm_quote_send_unavailable: "Quotes cannot be sent: no PDF renderer or mail sender is installed, or the PDF could not be made. Try again later."
@@ -545,6 +571,17 @@ flash:
         crm_settings_stale: Someone changed the settings at the same moment. Check them and save again.
         crm_write_conflict: 'Another change of the same data arrived at the same moment. Try again.'
 error:
+    # 0.17.0: forecast and goals.
+    forecast_period: "This period is not valid: use 2026-11, 2026-Q1 or FY2026, of a period kind offered."
+    forecast_closed_target: "Closed comes only from won deals: choose another category."
+    forecast_reason_required: "Give a reason for the change."
+    forecast_stage_closed: "Only open stages take a forecast category."
+    forecast_period_running: "This period has not ended yet: it can be closed once it is over."
+    forecast_time_zone: "Use a time zone such as Europe/Madrid."
+    goal_metric: "This metric is not available."
+    goal_assignee: "Choose a person or a team of this organisation."
+    goal_team_gone: "The team of this goal no longer exists: the goal can only be deleted."
+    goal_exists: "A goal for this metric, assignee, period, funnel and currency already exists."
     number_format_chars: "Use only A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" and the tokens."
     number_format_token: "Unknown token: use {YYYY}, {YY}, {MM} or {NUM} / {NUM:n}."
     number_format_counter: "Use exactly one counter {NUM} or {NUM:n}."
@@ -627,6 +664,9 @@ error:
     line_items_limit: 'A deal holds at most 200 line items.'
     amount_from_items: 'This deal takes its amount from its line items: change the line items instead.'
     hubspot_catalog_off: 'The catalogue is switched off.'
+    hubspot_teams_off: "Importing teams is not switched on."
+    hubspot_team_create: "Creating teams needs a CRM manager and a team service configured by the host."
+    hubspot_team_provision_failed: "The team service did not answer: the import paused. Continue it later."
     discount_currency_changed: 'The currency changed: give the discount again in the new currency.'
 role:
     customer: 'Customer'
@@ -1169,3 +1209,269 @@ quote:
         done_rejected: "Thank you: your answer to quote %number% was recorded."
         gone: "This link is not available."
         limited: "Too many requests. Wait a few minutes and try again."
+# 0.17.0: the ReportKit report types (crm_forecast, crm_goals, crm_activity).
+report_kit:
+    crm_forecast:
+        title: "CRM forecast"
+        description: "Forecast categories per rep and team for a period, against the goals."
+        section: "Forecast"
+    crm_goals:
+        title: "CRM goals"
+        description: "Goals of a period with their progress."
+        section: "Goals"
+    crm_activity:
+        title: "CRM activity"
+        description: "Calls, meetings and e-mails logged per person in a window."
+        section: "Activities"
+    param:
+        kind: "Period"
+        offset: "Periods from the current one"
+        scope: "Scope"
+        currency: "Currency"
+        metric: "Metric"
+        assignee: "Assignee"
+        scope_me: "Me"
+        scope_teams: "My teams"
+        scope_all: "Everyone"
+        metric_all: "Every metric"
+        metric_won_amount: "Won amount"
+        metric_deals_created: "Deals created"
+        metric_activities_logged: "Activities logged"
+        metric_tickets_closed: "Tickets closed"
+        assignee_all: "People and teams"
+        assignee_actor: "People"
+        assignee_team: "Teams"
+    col:
+        line: "Line"
+        kind: "Kind"
+        count: "%category% (deals)"
+        amount: "%category% (amount)"
+        weighted: "Weighted"
+        attainment: "Attainment (%)"
+        assignee: "Assignee"
+        metric: "Metric"
+        name: "Name"
+        target: "Target"
+        attained: "Attained"
+        pace: "Pace"
+        person: "Person"
+        total: "Total"
+    category:
+        closed: "Closed"
+        commit: "Commit"
+        best_case: "Best case"
+        pipeline: "Pipeline"
+    scope:
+        rep: "Person"
+        team: "Team"
+        tenant: "Total"
+    line:
+        total: "Total"
+        unassigned: "Unassigned"
+    metric:
+        won_amount: "Won amount"
+        deals_created: "Deals created"
+        activities_logged: "Activities logged"
+        tickets_closed: "Tickets closed"
+    pace:
+        ahead: "Ahead"
+        on_track: "On track"
+        behind: "Behind"
+    kind:
+        call: "Calls"
+        meeting: "Meetings"
+        email: "E-mails"
+    filters:
+        period: "Period %period% (%from% to %to%), boundaries in the tenant's time zone %zone%"
+        forecast: "scope %scope%, currency %currency%"
+        goals: "%metric%, %assignee%"
+        window: "%from% to %to%, days in the tenant's time zone %zone%"
+    unavailable:
+        none: "Not available."
+        checker: "Not available: actor access checker not configured."
+    amounts_hidden: "Amounts are hidden: counts and percentages only."
+    team_gone: "Team no longer exists"
+# 0.17.0: the forecast and goal pages (UI).
+forecast:
+    title: "Forecast"
+    caption: "Forecast of %period%"
+    zone_line: "Times in %zone%; fiscal year from %month%."
+    period_label: "%key% (%from% – %to%)"
+    period_nav: "Period"
+    previous: "Previous period"
+    next: "Next period"
+    current: "Current period"
+    scope_nav: "Whose forecast"
+    scope:
+        me: "Me"
+        teams: "My teams"
+        all: "Everyone"
+    kind:
+        month: "Month"
+        quarter: "Quarter"
+        year: "Fiscal year"
+    month:
+        '1': "January"
+        '2': "February"
+        '3': "March"
+        '4': "April"
+        '5': "May"
+        '6': "June"
+        '7': "July"
+        '8': "August"
+        '9': "September"
+        '10': "October"
+        '11': "November"
+        '12': "December"
+    category:
+        pipeline: "Pipeline"
+        best_case: "Best case"
+        commit: "Commit"
+        closed: "Closed (won)"
+        omitted: "Omitted"
+    source:
+        stage: "From stage"
+        override: "Set by hand"
+        outcome: "From the outcome (won)"
+        set_by: "Set by %name% on %date%"
+    col:
+        line: "Rep or team"
+        weighted: "Weighted"
+        goal: "Goal"
+        attainment: "Attainment"
+        gap: "Gap to goal"
+        source: "Source"
+    cell: "%count% · %amount%"
+    goal_set: "Goal set"
+    team_line: "%team% · %count% members"
+    total: "Total"
+    unassigned: "No owner"
+    status:
+        closed: "Closed"
+    closed_by: "Closed on %date% by %name%."
+    closed_at: "Closed on %date%."
+    amounts_hidden: "Amounts are hidden: you see counts and percentages only."
+    too_small: "%team%: too small to show team figures."
+    hidden_deals: "%count% deals you cannot open are counted but not listed."
+    no_close_date: "%count% open deals without a close date"
+    overdue: "%count% open deals with a past close date"
+    not_in_forecast: "Not in the forecast"
+    empty: "Nothing to forecast in this period"
+    empty_hint: "Deals expected to close in the period, and deals won in it, appear here."
+    pager: "Pages"
+    first_page: "First page"
+    filter:
+        kind: "Period"
+        category: "Category"
+        currency: "Currency"
+        first_currency: "Most used currency"
+    deals:
+        title: "%category% · %line%"
+        period: "Period %period%"
+        back: "Back to the forecast"
+        empty: "No deal in this cell."
+    override:
+        title: "Forecast category"
+        intro: "Choose the category this deal counts in, or let its stage decide."
+        category: "Category"
+        from_stage: "From the stage (no override)"
+        reason: "Reason (optional)"
+        reason_required: "Reason"
+        change: "Change category"
+        saved: "The forecast category was saved."
+    history:
+        title: "Forecast history"
+        open: "History"
+        empty: "No change yet."
+        older: "Older changes"
+        close: "Close"
+        system: "The system"
+        set: "set to %category%"
+        cleared: "back to the stage's category"
+        effective: "%before% → %after%"
+    deal:
+        title: "Forecast"
+    close:
+        open: "Close period"
+        title: "Close %period%"
+        intro: "Closing freezes the figures and the goals of this period; changes of its deals' categories are refused until it is reopened."
+        submit: "Close period"
+        done: "Period %period% is closed."
+    reopen:
+        title: "Reopen period"
+        confirm: "Reopen this period? Its figures become live again and its goals can change."
+        done: "Period %period% is open again."
+    mapping:
+        open: "Forecast categories"
+        card: "Forecast categories"
+        card_intro: "Choose the forecast category each open stage gives its deals."
+        title: "Forecast categories of %funnel%"
+        intro: "The category each open stage gives its deals unless someone changes it. Won deals are always closed."
+        none: "This funnel has no open stage."
+        default: "Pipeline (default)"
+        saved: "The forecast categories were saved."
+    settings:
+        title: "Forecast"
+        fiscal_start_month: "Fiscal year starts in"
+        fiscal_help: "Changing it does not move existing goals or closed periods."
+        time_zone: "Time zone"
+        default_zone: "Default of the installation"
+        set_by_host: "Set by the host application."
+        reason_required: "A reason is required to change a deal's category"
+        snapshot_years: "Years the figures of closed periods are kept (1-10)"
+        saved: "The forecast settings were saved."
+        fiscal_changed: "The fiscal start changed. Open quarter and year goals keep their dates: check them on the Goals page."
+goal:
+    title: "Goals"
+    new: "New goal"
+    edit: "Edit goal"
+    delete: "Delete"
+    delete_confirm: "Delete this goal?"
+    created: "The goal was created."
+    saved: "The goal was saved."
+    deleted: "The goal was deleted."
+    empty: "No goal in this period"
+    empty_hint: "Goals set for you or your teams appear here."
+    empty_hint_manager: "Create a goal for a person or a team."
+    col:
+        goal: "Goal"
+        assignee: "For"
+        target: "Target"
+        progress: "Progress"
+        pace: "Pace"
+    metric:
+        won_amount: "Won amount"
+        deals_created: "Deals created"
+        activities_logged: "Activities logged"
+        tickets_closed: "Tickets closed"
+    assignee:
+        actor: "A person"
+        team: "A team"
+    filter:
+        any_metric: "Any metric"
+        any_assignee: "People and teams"
+        any_team: "Any team"
+    form:
+        period_kind: "Kind of period"
+        name: "Name (optional)"
+        metric: "Metric"
+        assignee_kind: "Assigned to"
+        actor: "Person"
+        team: "Team"
+        pick_actor: "Choose a person"
+        pick_team: "Choose a team"
+        period_key: "Period"
+        period_key_help: "2026-11 for a month, 2026-Q1 for a quarter, FY2026 for a fiscal year."
+        amount: "Target amount"
+        currency: "Currency"
+        count: "Target count"
+    team_gone: "Team no longer exists"
+    team_gone_hint: "Not counted: the team no longer exists. Delete the goal."
+    no_progress: "Progress not shown"
+    progress_label: "%attained% · %percent%"
+    final: "Final"
+    other_currency: "%count% won deals in other currencies are not counted."
+    pace:
+        ahead: "Ahead"
+        on_track: "On track"
+        behind: "Behind"

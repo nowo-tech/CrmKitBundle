@@ -45,6 +45,19 @@ final class AreaTabIconsTest extends CrmTestCase
         self::assertCount(7, $icons);
     }
 
+    /**
+     * 0.17.0: with `forecast.enabled` the Forecast and Goals tabs carry their icons, overridable as the others.
+     */
+    public function testTheForecastAndGoalsTabs(): void
+    {
+        $this->bootWithUiKit(['pipeline' => ['enabled' => true], 'forecast' => ['enabled' => true], 'ui' => ['tab_icons' => ['goals' => 'tabler:flag']]], self::TABLER);
+        $this->actAs('ana', 'view');
+        $icons = $this->icons($this->tabs('/crm/companies'));
+        self::assertSame('ti ti-chart-line', $icons['Forecast']);
+        self::assertSame('ti ti-flag', $icons['Goals']);
+        self::assertSame(['Companies', 'Contacts', 'Deals', 'Forecast', 'Goals'], array_keys($icons));
+    }
+
     public function testEachTabKeepsItsLabelAsTheAccessibleName(): void
     {
         // The markup is the same in every tab style: data-tab-style (text | icon-text | icon) on the host's <html>

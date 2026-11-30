@@ -31,10 +31,11 @@ final class ApiContractTest extends TestCase
     {
         $tools = [];
         foreach (CrmApiOperation::cases() as $operation) {
-            self::assertSame($operation->quotes() ? '0.16.0' : ($operation->catalog() ? '0.14.0' : '0.3.0'), $operation->since());
+            self::assertSame($operation->forecast() ? '0.17.0' : ($operation->quotes() ? '0.16.0' : ($operation->catalog() ? '0.14.0' : '0.3.0')), $operation->since());
             self::assertTrue($operation->idempotent());
             if ($operation->kind() === CrmApiOperation::KIND_DESTRUCTIVE) {
-                self::assertSame(CrmApiCapability::Trash, $operation->capability());
+                // 0.17.0: goal.delete is destructive under manage_goals + the destructive tick.
+                self::assertSame($operation === CrmApiOperation::GoalDelete ? CrmApiCapability::ManageGoals : CrmApiCapability::Trash, $operation->capability());
             }
             foreach ($operation->codes() as $code) {
                 self::assertMatchesRegularExpression(CrmApiCode::PATTERN, $code);
@@ -49,7 +50,7 @@ final class ApiContractTest extends TestCase
                 $tools[$tool] = true;
             }
         }
-        self::assertCount(41, $tools);
+        self::assertCount(52, $tools);
         foreach (CrmApiCode::STATUS as $code => $status) {
             self::assertMatchesRegularExpression(CrmApiCode::PATTERN, $code);
             self::assertArrayHasKey($code, CrmApiCode::MESSAGES);

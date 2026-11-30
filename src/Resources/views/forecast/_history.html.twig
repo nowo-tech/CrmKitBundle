@@ -1,0 +1,32 @@
+{#
+  A deal's forecast history as the fragment of the remote dialog (0.17.0, R-1 readers only): newest first, 50 per
+  page, who (or the system), what (set to ‹category› / back to the stage's), the effective category before and after,
+  the reason; "Older changes" loads the next page into the same dialog (sealed cursor). Reasons and names are
+  untrusted. Variables: items, next, first (URLs or null), dialog (the dialog id), deal.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+{%- set _b = 'NowoCrmKitBundle' -%}
+<div data-testid="crm-forecast-history">
+    {% if items is empty %}
+        <p data-testid="crm-forecast-history-empty">{{ 'forecast.history.empty'|trans({}, _d) }}</p>
+    {% else %}
+        <ol class="crm-kit-forecast-history">
+        {% for item in items %}
+            <li data-testid="crm-forecast-change" data-via="{{ item.via }}">
+                <time datetime="{{ item.iso }}">{{ item.at }}</time> · {{ item.actor }} · {{ item.what }}
+                <br><small>{{ 'forecast.history.effective'|trans({'%before%': item.before, '%after%': item.after}, _d) }}{% if item.via != 'web' %} · {{ 'deal.history.via'|trans({'%via%': item.via}, _d) }}{% endif %}</small>
+                {% if item.reason %}<p class="crm-kit-pre" data-testid="crm-forecast-change-reason">{{ item.reason }}</p>{% endif %}
+            </li>
+        {% endfor %}
+        </ol>
+    {% endif %}
+    {% if next or first %}
+        <nav class="{{ nowo_ui_class('toolbar', _b) }}" aria-label="{{ 'forecast.pager'|trans({}, _d) }}">
+            {% if first %}<a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ first }}" {{ nowo_ui_html_attrs(nowo_ui_remote_form_opener(dialog, 'forecast.history.title'|trans({}, _d), false, first)) }} data-testid="crm-forecast-history-first">{{ 'forecast.first_page'|trans({}, _d) }}</a>{% endif %}
+            {% if next %}<a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ next }}" {{ nowo_ui_html_attrs(nowo_ui_remote_form_opener(dialog, 'forecast.history.title'|trans({}, _d), false, next)) }} data-testid="crm-forecast-history-next">{{ 'forecast.history.older'|trans({}, _d) }}</a>{% endif %}
+        </nav>
+    {% endif %}
+    <div class="{{ nowo_ui_class('form_actions', _b) }}" data-nowo-ui-dialog-actions>
+        <button type="button" class="{{ nowo_ui_class('btn_secondary', _b) }}" data-nowo-ui-dialog-close data-testid="crm-forecast-history-close">{{ 'forecast.history.close'|trans({}, _d) }}</button>
+    </div>
+</div>

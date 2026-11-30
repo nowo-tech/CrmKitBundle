@@ -214,7 +214,7 @@ final readonly class RecordController
                 } catch (ConflictException $e) {
                     if ($dialog instanceof RemoteDialogResponder && $dialog->isDialog($request)) {
                         // In the dialog the message stays next to the typed form (a 422 is re-rendered in place).
-                        $form->addError(new FormError($this->ui->trans('flash.conflict.' . $e->errorCode)));
+                        $form->addError(new FormError($this->ui->trans('flash.conflict.' . $e->errorCode))); // @igor-ignore - the form is built for this request; nothing is kept on the service
 
                         return $this->createDialog($subject, $form, $dialog, Response::HTTP_UNPROCESSABLE_ENTITY);
                     }

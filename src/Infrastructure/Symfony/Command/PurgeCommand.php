@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Command;
 
 use InvalidArgumentException;
 use Nowo\CrmKitBundle\Api\Port\CrmApiIdempotencyStoreInterface;
+use Nowo\CrmKitBundle\Application\Forecast\ForecastHousekeeping;
 use Nowo\CrmKitBundle\Application\Quote\QuoteHousekeeping;
 use Nowo\CrmKitBundle\Application\RecordPurger;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
@@ -28,7 +29,7 @@ final class PurgeCommand extends Command
     /**
      * Wires the purger.
      */
-    public function __construct(private readonly RecordPurger $purger, private readonly ?CrmApiIdempotencyStoreInterface $idempotency = null, private readonly ?ClockInterface $clock = null, private readonly ?QuoteHousekeeping $quotes = null)
+    public function __construct(private readonly RecordPurger $purger, private readonly ?CrmApiIdempotencyStoreInterface $idempotency = null, private readonly ?ClockInterface $clock = null, private readonly ?QuoteHousekeeping $quotes = null, private readonly ?ForecastHousekeeping $forecast = null)
     {
         parent::__construct();
     }
@@ -63,6 +64,10 @@ final class PurgeCommand extends Command
             // 0.16.0: sent quotes past their validity date become expired, the public link's rate windows are forgotten, the
             // answers past `quotes.answer_evidence_retention_days` are redacted.
             $output->writeln(sprintf('expired quotes: %d, redacted quote answers: %d', $this->quotes->sweep($only), $this->quotes->redact($only)));
+        }
+        if ($this->forecast instanceof ForecastHousekeeping && $input->getOption('dry-run') !== true) {
+            // 0.17.0: forecast history past timeline_years, snapshots and goals of periods ended snapshot_years ago.
+            $output->writeln(sprintf('forecast rows: %d', $this->forecast->purge($only)));
         }
         // 0.11.0: the logged activities past the timeline's retention, only when some were deleted (the line is unchanged otherwise).
         $output->writeln(sprintf('records: %d, merge tombstones: %d, timeline entries: %d, import rows: %d, merge traces: %d, deals: %d', $counts['records'], $counts['tombstones'], $counts['activities'], $counts['import_rows'], $counts['merges'], $counts['deals']) . ($counts['engagements'] > 0 ? sprintf(', logged activities: %d', $counts['engagements']) : ''));

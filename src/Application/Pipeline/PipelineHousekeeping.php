@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Application\Pipeline;
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Application\Catalog\Port\CatalogStoreInterface;
 use Nowo\CrmKitBundle\Application\Engagement\EngagementHousekeeping;
+use Nowo\CrmKitBundle\Application\Forecast\Port\ForecastStoreInterface;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\PlanCounter;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
@@ -49,7 +50,7 @@ final readonly class PipelineHousekeeping
      * Wires the collaborators. **(0.14.0)** `$catalog` with `catalog.enabled`: a purged deal's line items and totals go
      * with it.
      */
-    public function __construct(private PipelineStoreInterface $store, private CrmStoreInterface $crm, private PlanCounter $counter, private ?EngagementHousekeeping $engagements = null, private ?CatalogStoreInterface $catalog = null, private ?QuoteStoreInterface $quotes = null)
+    public function __construct(private PipelineStoreInterface $store, private CrmStoreInterface $crm, private PlanCounter $counter, private ?EngagementHousekeeping $engagements = null, private ?CatalogStoreInterface $catalog = null, private ?QuoteStoreInterface $quotes = null, private ?ForecastStoreInterface $forecast = null)
     {
     }
 
@@ -68,6 +69,8 @@ final readonly class PipelineHousekeeping
         $this->catalog?->deleteDealRows($tenant, $deal->getId());
         // 0.16.0: its quotes with their lines, documents, links and answers (kept with the deal: Q-254-10).
         $this->quotes?->deleteDealRows($tenant, $deal->getId());
+        // 0.17.0: its forecast override and override history (reasons included).
+        $this->forecast?->deleteDealRows($tenant, $deal->getId());
         $this->crm->remove($deal); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
     }
 
@@ -76,6 +79,10 @@ final readonly class PipelineHousekeeping
      */
     public function forgetRecord(TenantRef $tenant, SubjectType $type, string $id): void
     {
+        if ($type === SubjectType::Contact) {
+            // 0.17.0 (contract update 30/11): free-text forecast reasons of the contact's deals may name the person.
+            $this->forecast?->blankContactDealReasons($tenant, $id);
+        }
         $this->store->unlinkDeals($tenant, $type, $id);
         $this->store->deleteItemRows($tenant, $type, $id);
     }

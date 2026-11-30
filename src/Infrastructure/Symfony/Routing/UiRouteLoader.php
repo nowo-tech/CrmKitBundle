@@ -9,6 +9,9 @@ use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastUi;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\GoalController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineAdminController;
@@ -25,7 +28,8 @@ use function rtrim;
 
 /**
  * Route loader `nowo_crm_kit_ui` (contract section 11.1), only when `ui.enabled` (REQ-UI-001: routes are opt-in); the
- * funnel pages (0.3.0) only with `pipeline.enabled` too. The
+ * funnel pages (0.3.0) only with `pipeline.enabled` too; the forecast and goal pages (0.17.0) only with
+ * `forecast.enabled`. The
  * host imports it with its prefix: `{resource: ., type: nowo_crm_kit_ui}`. Route names `nowo_crm_kit_*`.
  */
 final class UiRouteLoader extends Loader
@@ -42,7 +46,7 @@ final class UiRouteLoader extends Loader
     /**
      * Wires the settings.
      */
-    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false, private readonly bool $quotes = false)
+    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false, private readonly bool $quotes = false, private readonly bool $forecast = false)
     {
         parent::__construct();
     }
@@ -113,6 +117,9 @@ final class UiRouteLoader extends Loader
         if ($this->pipeline && $this->catalog && $this->quotes) {
             $this->quotes($routes, $base, $id);
         }
+        if ($this->pipeline && $this->forecast) {
+            $this->forecast($routes, $base, $id);
+        }
         if ($this->activities) {
             $this->activities($routes, $base, $id, $seg);
         }
@@ -153,6 +160,31 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'stage_new', $base . '/admin/funnels/{id}/stages/new', $f . 'stageNew', ['GET', 'POST'], $id);
         $this->add($routes, 'stage_edit', $base . '/admin/stages/{id}', $f . 'stage', ['GET', 'POST'], $id);
         $this->add($routes, 'stage_move', $base . '/admin/stages/{id}/move/{direction}', $f . 'moveStage', ['POST'], $id + ['direction' => 'up|down']);
+    }
+
+    /**
+     * The forecast and the goals (0.17.0, `forecast.enabled` with `pipeline.enabled`; contract §13.1): the forecast page
+     * and its drill-down, a deal's override and history dialogs, period close / reopen (`kind` and `version` in the
+     * query), the goals page with its dialogs and delete, and the stage mapping of a deal funnel.
+     *
+     * @param array<string, string> $id
+     */
+    private function forecast(RouteCollection $routes, string $base, array $id): void
+    {
+        $c   = ForecastController::class . '::';
+        $g   = GoalController::class . '::';
+        $key = ['key' => ForecastUi::KEY_REQUIREMENT];
+        $this->add($routes, 'forecast', $base . '/forecast', $c . 'forecast', ['GET']);
+        $this->add($routes, 'forecast_deals', $base . '/forecast/deals', $c . 'deals', ['GET']);
+        $this->add($routes, 'forecast_close', $base . '/forecast/periods/{key}/close', $c . 'close', ['GET', 'POST'], $key);
+        $this->add($routes, 'forecast_reopen', $base . '/forecast/periods/{key}/reopen', $c . 'reopen', ['POST'], $key);
+        $this->add($routes, 'forecast_override', $base . '/deals/{id}/forecast', $c . 'override', ['GET', 'POST'], $id);
+        $this->add($routes, 'forecast_history', $base . '/deals/{id}/forecast/history', $c . 'history', ['GET'], $id);
+        $this->add($routes, 'goals', $base . '/goals', $g . 'list', ['GET']);
+        $this->add($routes, 'goal_new', $base . '/goals/new', $g . 'create', ['GET', 'POST']);
+        $this->add($routes, 'goal_edit', $base . '/goals/{id}/edit', $g . 'edit', ['GET', 'POST'], $id);
+        $this->add($routes, 'goal_delete', $base . '/goals/{id}/delete', $g . 'delete', ['POST'], $id);
+        $this->add($routes, 'funnel_forecast', $base . '/admin/funnels/{id}/forecast', $c . 'mapping', ['GET', 'POST'], $id);
     }
 
     /**

@@ -4,17 +4,27 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler;
 
+use Closure;
 use LogicException;
+use Nowo\CrmKitBundle\Application\Forecast\ForecastReader;
+use Nowo\CrmKitBundle\Application\Forecast\ForecastSupport;
+use Nowo\CrmKitBundle\Application\Forecast\GoalReader;
 use Nowo\CrmKitBundle\Application\Quote\Port\QuoteLinkThrottleInterface;
 use Nowo\CrmKitBundle\Application\Quote\QuoteService;
 use Nowo\CrmKitBundle\Bridge\DoctrineEncrypt\DoctrineEncryptCrmSecretBox;
 use Nowo\CrmKitBundle\Bridge\MailKit\MailKitCrmMailSender;
 use Nowo\CrmKitBundle\Bridge\NotifyKit\NotifyKitCrmNotifier;
 use Nowo\CrmKitBundle\Bridge\OutboundUrlGuard\GuardedHubSpotRequestOptions;
+use Nowo\CrmKitBundle\Bridge\ReportKit\CrmActivityReportType;
+use Nowo\CrmKitBundle\Bridge\ReportKit\CrmForecastReportType;
+use Nowo\CrmKitBundle\Bridge\ReportKit\CrmGoalsReportType;
+use Nowo\CrmKitBundle\Bridge\ReportKit\CrmReportSubjectResolverInterface;
+use Nowo\CrmKitBundle\Bridge\ReportKit\DefaultCrmReportSubjectResolver;
 use Nowo\CrmKitBundle\Bridge\ReportKit\ReportKitCrmBrandProvider;
 use Nowo\CrmKitBundle\Bridge\ReportKit\ReportKitQuoteRenderer;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\CrmTaskBoardUserResolverInterface;
 use Nowo\CrmKitBundle\Bridge\TaskBoard\TaskBoardCrmTaskPort;
+use Nowo\CrmKitBundle\Bridge\TaskBoard\TaskBoardCrmTeamDirectory;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorDirectoryInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmActorEmailLookupInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmAuditSinkInterface;
@@ -37,6 +47,8 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\ServiceDefiniti
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\CrmKitEvents;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Http\ConflictFallbackListener;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\RateLimiterQuoteLinkThrottle;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Port\SingleTenantResolver;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmActorResolverInterface;
 use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistry;
 use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistryInterface;
 use Nowo\MailKitBundle\Mailer\MailHeaders;
@@ -44,8 +56,11 @@ use Nowo\NotifyKitBundle\Contract\NotifierInterface;
 use Nowo\OutboundUrlGuardBundle\Guard\OutboundUrlGuard;
 use Nowo\ReportKitBundle\Contract\PdfDocumentRendererInterface;
 use Nowo\ReportKitBundle\Contract\ReportBrandResolverInterface;
+use Nowo\ReportKitBundle\Contract\ReportTypeInterface;
 use Nowo\TaskBoardBundle\Api\Operation\TaskApiReadOperations;
 use Nowo\TaskBoardBundle\Api\Operation\TaskApiTaskOperations;
+use Nowo\TaskBoardBundle\Entity\Team;
+use Nowo\TaskBoardBundle\Repository\TeamMemberRepositoryInterface;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -129,6 +144,10 @@ final class CrmPortsPass implements CompilerPassInterface
         }
         if ($container->hasParameter($p . 'quotes.enabled') && $container->getParameter($p . 'quotes.enabled') === true && $container->has(QuoteService::class)) {
             $this->quotes($container);
+        }
+        $this->teamDirectory($container);
+        if ($container->hasParameter($p . 'forecast.report_kit') && $container->getParameter($p . 'forecast.report_kit') === true && $container->has(ForecastReader::class) && interface_exists(ReportTypeInterface::class)) {
+            $this->reportTypes($container);
         }
         if ($container->getParameter($p . 'import.messenger.enabled') === true && !$container->has('messenger.default_bus')) {
             throw new LogicException('nowo_crm_kit.import.messenger.enabled needs symfony/messenger with a default bus (framework.messenger).');
@@ -305,6 +324,75 @@ final class CrmPortsPass implements CompilerPassInterface
         if (!is_string($class) || !in_array($class, DoctrineEncryptCrmSecretBox::AUTHENTICATED, true)) {
             throw new LogicException('nowo_crm_kit.secrets.doctrine_encrypt: the DoctrineEncrypt profile "' . $name . '" must use the Halite or Defuse encryptor, not ' . (is_string($class) ? $class : 'an unknown class') . ' (define your own DoctrineEncryptCrmSecretBox service with allowCustom: true for another authenticated encryptor).');
         }
+    }
+
+    /**
+     * The TaskBoard team directory (0.17.0, F-1, Q-G-1 (a)): `nowo_crm_kit.bridge.task_board.team_directory` is defined
+     * when TaskBoard's teams are installed (its team member repository registered) and a
+     * {@see CrmTaskBoardUserResolverInterface} service exists. Naming it in `teams.directory` fails the build without
+     * them, and with a tenant resolver other than the default `SingleTenantResolver`: TaskBoard's teams have no tenant.
+     */
+    private function teamDirectory(ContainerBuilder $container): void
+    {
+        $p         = ServiceDefinitions::P;
+        $named     = $container->hasParameter($p . 'teams.directory') && $container->getParameter($p . 'teams.directory') === TaskBoardCrmTeamDirectory::SERVICE;
+        $installed = class_exists(Team::class) && interface_exists(TeamMemberRepositoryInterface::class) && $container->has(TeamMemberRepositoryInterface::class) && $container->has('doctrine');
+        if ($named && !$this->singleTenant($container)) {
+            throw new LogicException('nowo_crm_kit.teams.directory: ' . TaskBoardCrmTeamDirectory::SERVICE . ' (TaskBoard teams) needs the default single-tenant resolver: TaskBoard teams have no tenant, so every tenant would see every team. Implement CrmTeamDirectoryInterface for a multi-tenant host.');
+        }
+        if (!$installed || !$container->has(CrmTaskBoardUserResolverInterface::class)) {
+            if ($named) {
+                throw new LogicException('nowo_crm_kit.teams.directory: ' . TaskBoardCrmTeamDirectory::SERVICE . ' needs nowo-tech/task-board-bundle (its teams) and a service ' . CrmTaskBoardUserResolverInterface::class . ' (the TaskBoard user of a CRM actor).');
+            }
+
+            return;
+        }
+        $container->setDefinition(TaskBoardCrmTeamDirectory::SERVICE, (new Definition(TaskBoardCrmTeamDirectory::class))->setArguments([
+            new Reference('doctrine'),
+            new Reference(TeamMemberRepositoryInterface::class),
+            new Reference(CrmTaskBoardUserResolverInterface::class),
+            (new Definition(Closure::class))->setFactory([Closure::class, 'fromCallable'])->setArguments([[new Reference(CrmActorResolverInterface::class), 'idOf']]),
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]))->setPublic(true);
+    }
+
+    /**
+     * The ReportKit types (0.17.0, FR-073, §13.3): `crm_forecast` and `crm_goals`, and `crm_activity` with
+     * `activities.enabled`, while `forecast.enabled` and `forecast.report_kit` and ReportKit (^0.3) is installed. The
+     * subject resolver is the host's service of {@see CrmReportSubjectResolverInterface}, else the default one, which
+     * refuses every request with a non-default tenant resolver (B-14: logged at the build).
+     */
+    private function reportTypes(ContainerBuilder $container): void
+    {
+        $p = ServiceDefinitions::P;
+        if (!$container->has(CrmReportSubjectResolverInterface::class)) {
+            $single = $this->singleTenant($container);
+            if (!$single) {
+                $container->log($this, 'nowo_crm_kit: the CRM report types (crm_forecast, crm_goals, crm_activity) refuse every request: the tenant resolver is not the default single-tenant one and no ' . CrmReportSubjectResolverInterface::class . ' service maps ReportKit owners and contexts to tenants and actors. Register one.');
+            }
+            $container->setDefinition(CrmReportSubjectResolverInterface::class, (new Definition(DefaultCrmReportSubjectResolver::class))->setArguments([$single]));
+        }
+        $common = [new Reference('translator'), new Reference(CrmReportSubjectResolverInterface::class), new Reference($p . 'actor_access_checker')];
+        $types  = [
+            CrmForecastReportType::class => [...$common, new Reference(ForecastReader::class)],
+            CrmGoalsReportType::class    => [...$common, new Reference(ForecastSupport::class), new Reference(GoalReader::class)],
+        ];
+        if ($container->hasParameter($p . 'activities.enabled') && $container->getParameter($p . 'activities.enabled') === true) {
+            $types[CrmActivityReportType::class] = [...$common, new Reference(ForecastSupport::class)];
+        }
+        foreach ($types as $class => $arguments) {
+            $container->setDefinition($class, (new Definition($class))->setArguments($arguments)->addTag(ReportTypeInterface::TAG)->setPublic(true));
+        }
+    }
+
+    /**
+     * Whether the kit's tenant resolver is the default `SingleTenantResolver`.
+     */
+    private function singleTenant(ContainerBuilder $container): bool
+    {
+        $class = $container->getParameterBag()->resolveValue($container->findDefinition(CrmTenantResolverInterface::class)->getClass());
+
+        return $class === SingleTenantResolver::class;
     }
 
     /**

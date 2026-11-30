@@ -38,6 +38,26 @@ final class TranslationCatalogueTest extends TestCase
      */
     private const ALLOWED_IDENTICAL = [
         'de' => [
+            // 0.17.0: forecast and goal pages (the same word in this language).
+            'forecast.month.4',
+            'forecast.month.8',
+            'forecast.month.9',
+            'forecast.month.11',
+            'forecast.category.pipeline',
+            'forecast.category.commit',
+            'goal.form.name',
+            'goal.form.actor',
+            'goal.form.team',
+            // 0.17.0: report types and HubSpot teams.
+            'import.hubspot.forecast.label',
+            'import.hubspot.forecast.teams',
+            'import.hubspot.forecast.teams_caption',
+            'report_kit.param.assignee_team',
+            'report_kit.col.name',
+            'report_kit.col.person',
+            'report_kit.category.pipeline',
+            'report_kit.scope.rep',
+            'report_kit.scope.team',
             'quote.send.to_name',
             'quote.status_label',
             'stats.csv.mrr',
@@ -99,6 +119,14 @@ final class TranslationCatalogueTest extends TestCase
             'type.deal',
         ],
         'es' => [
+            // 0.17.0: forecast and goal pages (the same word in this language).
+            'forecast.category.pipeline',
+            'forecast.total',
+            'goal.final',
+            // 0.17.0: report types and HubSpot teams.
+            'report_kit.col.total',
+            'report_kit.scope.tenant',
+            'report_kit.line.total',
             'quote.gross',
             'stats.csv.mrr',
             'stats.csv.arr',
@@ -115,6 +143,16 @@ final class TranslationCatalogueTest extends TestCase
             'value.no',
         ],
         'fr' => [
+            // 0.17.0: forecast and goal pages (the same word in this language).
+            'forecast.category.pipeline',
+            'forecast.total',
+            'forecast.pager',
+            // 0.17.0: report types and HubSpot teams.
+            'report_kit.col.total',
+            'report_kit.category.pipeline',
+            'report_kit.scope.tenant',
+            'report_kit.line.total',
+            'report_kit.kind.email',
             'quote.revision',
             'quote.issued',
             'quote.send.message',
@@ -166,6 +204,12 @@ final class TranslationCatalogueTest extends TestCase
             'type.contact',
         ],
         'it' => [
+            // 0.17.0: forecast and goal pages (the same word in this language).
+            'forecast.category.pipeline',
+            'goal.form.team',
+            // 0.17.0: report types and HubSpot teams.
+            'report_kit.category.pipeline',
+            'report_kit.scope.team',
             'stats.csv.mrr',
             'stats.csv.arr',
             'product.form.sku',
@@ -189,6 +233,16 @@ final class TranslationCatalogueTest extends TestCase
             'value.no',
         ],
         'nl' => [
+            // 0.17.0: forecast and goal pages (the same word in this language).
+            'forecast.category.pipeline',
+            'goal.form.team',
+            // 0.17.0: report types and HubSpot teams.
+            'import.hubspot.forecast.label',
+            'import.hubspot.forecast.teams',
+            'import.hubspot.forecast.teams_caption',
+            'report_kit.param.assignee_team',
+            'report_kit.scope.team',
+            'report_kit.kind.email',
             'quote.status_label',
             'stats.csv.mrr',
             'stats.csv.arr',
@@ -248,6 +302,15 @@ final class TranslationCatalogueTest extends TestCase
             'type.deal',
         ],
         'pt' => [
+            // 0.17.0: forecast and goal pages (the same word in this language).
+            'forecast.category.pipeline',
+            'forecast.total',
+            'goal.final',
+            // 0.17.0: report types and HubSpot teams.
+            'report_kit.col.total',
+            'report_kit.scope.tenant',
+            'report_kit.line.total',
+            'report_kit.kind.email',
             'quote.gross',
             'stats.csv.mrr',
             'stats.csv.arr',

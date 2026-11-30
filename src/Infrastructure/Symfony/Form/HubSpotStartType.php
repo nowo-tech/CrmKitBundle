@@ -38,8 +38,9 @@ final class HubSpotStartType extends AbstractType
         $this->withBuilder($builder, function () use ($options): void {
             $activities = is_array($options['activities']) ? $options['activities'] : [];
             $catalog    = is_array($options['catalog']) ? $options['catalog'] : [];
+            $forecast   = is_array($options['forecast']) ? $options['forecast'] : [];
             // 0.12.0: with engagements on offer, an import may read engagements only (onto records of an earlier run).
-            $this->addTypedField('objects', ChoiceType::class, ['label' => 'import.hubspot.form.objects', 'help' => 'import.hubspot.form.objects_help', 'multiple' => true, 'expanded' => true, 'required' => $activities === [] && $catalog === [], 'choices' => ['import.hubspot.object.companies' => 'companies', 'import.hubspot.object.contacts' => 'contacts'], 'constraints' => $activities === [] && $catalog === [] ? [new Count(min: 1)] : []]);
+            $this->addTypedField('objects', ChoiceType::class, ['label' => 'import.hubspot.form.objects', 'help' => 'import.hubspot.form.objects_help', 'multiple' => true, 'expanded' => true, 'required' => $activities === [] && $catalog === [] && $forecast === [], 'choices' => ['import.hubspot.object.companies' => 'companies', 'import.hubspot.object.contacts' => 'contacts'], 'constraints' => $activities === [] && $catalog === [] && $forecast === [] ? [new Count(min: 1)] : []]);
             if ($activities !== []) {
                 $choices = [];
                 foreach ($activities as $activity) {
@@ -55,6 +56,14 @@ final class HubSpotStartType extends AbstractType
                 }
                 $this->addTypedField('catalog', ChoiceType::class, ['label' => 'import.hubspot.form.catalog', 'help' => 'import.hubspot.form.catalog_help', 'multiple' => true, 'expanded' => true, 'required' => false, 'choices' => $choices]);
             }
+            if ($forecast !== []) {
+                // 0.17.0 (T061): the HubSpot teams (forecast.enabled, import.hubspot.teams).
+                $choices = [];
+                foreach ($forecast as $kind) {
+                    $choices['import.hubspot.forecast.' . (is_string($kind) ? $kind : '')] = is_string($kind) ? $kind : '';
+                }
+                $this->addTypedField('forecast', ChoiceType::class, ['label' => 'import.hubspot.forecast.label', 'help' => 'import.hubspot.forecast.help', 'multiple' => true, 'expanded' => true, 'required' => false, 'choices' => $choices]);
+            }
             if ($options['lists'] !== []) {
                 $this->addTypedField('lists', ChoiceType::class, ['label' => 'import.hubspot.form.lists', 'help' => 'import.hubspot.form.lists_help', 'multiple' => true, 'expanded' => true, 'required' => false, 'choices' => $options['lists'], 'choice_translation_domain' => false, 'constraints' => [new Count(max: 50)]]);
             }
@@ -64,7 +73,8 @@ final class HubSpotStartType extends AbstractType
 
     /**
      * Array data, CSRF token `nowo_crm_kit_hubspot_start`; `lists`: list name => list id; `activities` (0.12.0): the
-     * engagement kinds on offer; `catalog` (0.14.0): the catalogue objects on offer.
+     * engagement kinds on offer; `catalog` (0.14.0): the catalogue objects on offer; `forecast` (0.17.0): `teams` when on
+     * offer.
      */
     public function configureOptions(OptionsResolver $resolver): void
     {
@@ -77,9 +87,11 @@ final class HubSpotStartType extends AbstractType
             'lists'              => [],
             'activities'         => [],
             'catalog'            => [],
+            'forecast'           => [],
         ]);
         $resolver->setAllowedTypes('activities', 'string[]');
         $resolver->setAllowedTypes('catalog', 'string[]');
+        $resolver->setAllowedTypes('forecast', 'string[]');
     }
 
     /**

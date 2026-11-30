@@ -20,6 +20,9 @@
 - [Activities and mentions (0.11.0)](#activities-and-mentions-0110)
 - [E-mail templates and Write e-mail (0.13.0)](#e-mail-templates-and-write-e-mail-0130)
 - [Activities written by jobs and private activities (0.15.0)](#activities-written-by-jobs-and-private-activities-0150)
+- [Forecast and goals (0.17.0)](#forecast-and-goals-0170)
+- [Quotes and the public answer link (0.16.0)](#quotes-and-the-public-answer-link-0160)
+- [Product catalogue and line items (0.14.0)](#product-catalogue-and-line-items-0140)
 
 ## Status and scope
 
@@ -73,6 +76,7 @@ purposes (contract section 6.8) with the same model: no new permission, deny by 
 | Tag and field administration, settings, purge from the trash, another person's note | `manage` | `canManageSettings` (`settings_roles`) |
 | GDPR erasure | `erase` | `canErase` (`erase_roles`) |
 | (later phases) Amounts and totals / sending circulars | `amounts_view` / `campaigns_send` | `canViewAmounts` (`amounts_roles`) / `canSendCampaigns` (`campaigns_roles`) |
+| (0.17.0) Every forecast line, team and tenant total / the managed teams' lines (with `TeamRole::Manager`) / goals and, with `forecast_view`, period close | `forecast_view` / `forecast_view_team` / `goals_manage` | `CrmKitForecastAccessCheckerInterface`: `canViewForecast` / `canViewTeamForecast` / `canManageGoals` (`forecast_view_roles` / `forecast_view_team_roles` / `goals_manage_roles`); **false** for any other checker unless `security.forecast_fallback: manage` |
 
 Every area also needs `canAccess`. A check on one record then goes through `CrmResourceAccessChecker` and the
 `nowo_crm_kit.record_access_check` event (a listener's deny wins). With `security.resource_scoping`, every read that
@@ -333,6 +337,62 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
 - A host with `nowo_crm_kit.record_access_check` listeners implements `activities.audience`; without it the container
   build logs a warning.
 - Mention notifications carry no record name and no note text.
+
+## Forecast and goals (0.17.0)
+
+- **Fail closed (B-1).** `forecast_view`, `forecast_view_team` and `goals_manage` are false unless a checker grants
+  them: the area checker through `CrmKitForecastAccessCheckerInterface`, unattended work (report builds) through the
+  explicit-actor port. A host checker without the interface gets false for all three; only
+  `security.forecast_fallback: manage` maps them to `manage`, and the container build then logs a warning naming the
+  checker class. Nothing new falls back to an existing permission otherwise.
+- **Null tenant key (R-4).** The kit always passes the tenant key to the three methods; the default checker and the
+  kit's own adapters answer false for a null key. A host checker should do the same: the kit never relies on a null
+  answer meaning "every tenant".
+- **Deal forecast read rule (R-1).** A deal's category, override, author, reasons and history are shown only to the
+  deal's owner, a manager of the owner's teams with `forecast_view_team`, and people with `forecast_view`. Everyone
+  else who may view the deal sees "from stage" on the deal page; `deal.forecast.get` answers `category: null,
+  restricted: true`, `deal.forecast.history` and the history dialog answer 403, the MCP tools the same.
+- **Member aggregates (R-2, R-3).** Plain members see their own teams' totals and team goals as an aggregate only,
+  for teams with at least `teams.member_aggregates_min_size` members (default 3; 0 = never), including the team lines
+  of a closed period's snapshot (the member count frozen at close). The aggregates are never drill-down links;
+  `forecast.deals` and `/forecast/deals` with a team scope refuse a plain member (403).
+- **Residual differencing risk.** The minimum size stops reading one colleague's figures off a two-person team, but
+  not differencing: a member of two overlapping teams, or one who compares a team's figures across periods or
+  snapshots while a colleague joins or leaves, may still infer an individual's figures. The kit keeps no membership
+  history and does not try to prevent it; set the minimum higher, or to 0 (never), if that is a risk for you.
+- **Amounts.** Sums, weighted values, money targets, attained values and gaps need `amounts_view` (pages, API, MCP,
+  reports); without it counts and percentages only.
+- **Tenant isolation (B-7).** Stage mappings and overrides are keyed by `(tenant_id, stage_id)` /
+  `(tenant_id, deal_id)`; every id from a request is compared exactly (binary collations, `===` in PHP); a deal,
+  stage, goal or period of another tenant (or a look-alike id) is a 404 and nothing is written. The team directory's
+  answers are re-checked byte for byte against the requested refs and foreign refs dropped; `teamsByRefs()` validates
+  every team goal's team.
+- **TaskBoard teams.** TaskBoard's teams have no tenant: the TaskBoard directory works only with the default
+  single-tenant resolver; any other resolver fails the build. The default report subject resolver likewise refuses
+  every request on a multi-tenant host (B-14), so a project context is never read as a tenant.
+- **`teams.list` (R-6).** The operation exposes every team name of the tenant to any token or person with `read`;
+  Beacon accepts this knowingly. Restrict it with your own checker or leave `api.http` off if team names are
+  sensitive for you.
+- **Team names.** Names are free text and may contain a person's name ("Ana's team"). Pages always show the
+  directory's current name; the name frozen in a snapshot (`crm_forecast_snapshot.label`, team lines only, never a
+  person's name field) is history, shown only for a team the directory no longer returns, and deleted with the tenant
+  purge (`purgeTenant()`).
+- **System APIs.** `teamRemoved()` and `purgeTenant()` have no actor and no permission check: call them from trusted
+  server-side code only (never a page, an API endpoint or an agent tool).
+- **Periods and API tokens.** `forecast.period.close` / `.reopen` are not offered to agents and are in no default token
+  capability: a token needs a `manage` grant that lists them, and the person `goals_manage` and `forecast_view`.
+- **GDPR: performance data of employees.** Forecast lines, overrides with their reasons and goal attainment per person
+  are performance data of employees: the host (the employer) chooses their legal basis and covers them in its staff
+  privacy notice (Beacon: a LegalKit text update, T064). The kit
+  shows no ranking of reps to people without `forecast_view` and has no leaderboard. A person's export lists the new
+  kinds with `details`; anonymisation deletes the person's own goals and rep snapshot lines, sets `anonymised` in the
+  other actor columns and blanks the reasons the person wrote (`gdpr.keep_member_reasons: true` keeps them); team and
+  tenant lines stay. Override rows and history (with their reasons) are deleted with the deal's purge.
+  No new table holds contact data. Team membership is host data (its export and erasure are the host's).
+- **Retention.** History older than the tenant's `timeline_years`, snapshots and goals of periods that ended more than
+  `snapshot_years` ago are purged by `nowo:crm-kit:purge` (counts only audited); the HubSpot team map goes with the
+  connection.
+- **Audit.** `crm.forecast.*` and `crm.goal.*` entries carry ids, kinds and counts only, never reasons or names.
 
 ## Quotes and the public answer link (0.16.0)
 

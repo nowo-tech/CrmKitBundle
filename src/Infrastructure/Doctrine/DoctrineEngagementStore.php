@@ -279,6 +279,20 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function deleteAttendeesOf(TenantRef $tenant, array $engagementIds): void
+    {
+        // An empty list expands to `IN (NULL)`, which deletes nothing; the callers never pass one.
+        $em = $this->em();
+        $em->getConnection()->executeStatement(
+            'DELETE FROM ' . $em->getClassMetadata(EngagementAttendee::class)->getTableName() . ' WHERE tenant_id = ? AND engagement_id IN (?)',
+            [$tenant->value, $engagementIds],
+            [ParameterType::STRING, ArrayParameterType::STRING],
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function attendeeRowsOfContact(TenantRef $tenant, string $contactId): array
     {
         $rows = $this->em()->getRepository(EngagementAttendee::class)->findBy(['tenantId' => $tenant->value, 'contactId' => $contactId], ['id' => 'ASC']);

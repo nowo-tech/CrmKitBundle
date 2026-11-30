@@ -1,0 +1,25 @@
+{#
+  The Forecast row of a deal page (0.17.0, `forecast.enabled`): the category badge with its source ("from stage",
+  "set by ‹name› on ‹date›", "from the outcome"), the reason, Change and History (both on demand in
+  crm-forecast-dialog). R-1: restricted ⇒ "from stage" only. Names and reasons are untrusted. Variables: forecast (see
+  ForecastDealBlock::deal()), bundle.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+{%- set _b = bundle -%}
+<section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-deal-forecast"{% if forecast.restricted %} data-restricted="1"{% endif %}>
+    <div class="{{ nowo_ui_class('card_body', _b) }}">
+        <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'forecast.deal.title'|trans({}, _d) }}</h2>
+        <p>
+            {% if forecast.category %}<span class="{{ nowo_ui_class(forecast.category.value == 'commit' or forecast.category.value == 'closed' ? 'badge_success' : (forecast.category.value == 'omitted' ? 'badge' : 'badge_primary'), _b) }}" data-testid="crm-deal-forecast-category" data-category="{{ forecast.category.value }}">{{ forecast.category.label }}</span> · {% endif %}
+            <span data-testid="crm-deal-forecast-source">{{ forecast.source }}</span>
+        </p>
+        {% if forecast.reason|default(null) %}<p class="crm-kit-pre" data-testid="crm-deal-forecast-reason">{{ forecast.reason }}</p>{% endif %}
+        {% if forecast.change or forecast.history %}
+            <div class="{{ nowo_ui_class('toolbar', _b) }}">
+                {% if forecast.change %}{{ include(nowo_ui_partial('action', _b), {action: forecast.change, context: 'toolbar', bundle: _b}) }}{% endif %}
+                {% if forecast.history %}{{ include(nowo_ui_partial('action', _b), {action: forecast.history, context: 'toolbar', bundle: _b}) }}{% endif %}
+            </div>
+        {% endif %}
+    </div>
+</section>
+{{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: forecast.crm_dialog}, false) }}

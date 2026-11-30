@@ -6,9 +6,11 @@ namespace Nowo\CrmKitBundle\Application\Pipeline;
 
 use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
 use Nowo\CrmKitBundle\Application\CrmContext;
+use Nowo\CrmKitBundle\Application\Pipeline\Port\DealOutcomeHookInterface;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\WriteSupport;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
+use Nowo\CrmKitBundle\Domain\Enum\DealStatus;
 use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
@@ -45,6 +47,7 @@ final readonly class PipelineSupport
         public WriteSupport $support,
         public PipelineStoreInterface $store,
         public array $lostReasons = ['price', 'timing', 'competitor', 'no_decision', 'other'],
+        public ?DealOutcomeHookInterface $outcomes = null,
     ) {
     }
 
@@ -53,7 +56,17 @@ final readonly class PipelineSupport
      */
     public function as(CrmCallerInterface $caller): self
     {
-        return new self($this->support->as($caller), $this->store, $this->lostReasons);
+        return new self($this->support->as($caller), $this->store, $this->lostReasons, $this->outcomes);
+    }
+
+    /**
+     * 0.17.0: tells the forecast (when on) that a locked deal just moved from `$from` to won or lost (Q-G-8).
+     */
+    public function moved(CrmContext $context, Deal $deal, DealStatus $from): void
+    {
+        if ($from !== $deal->getStatus() && ($deal->getStatus() === DealStatus::Won || $deal->getStatus() === DealStatus::Lost)) {
+            $this->outcomes?->closed($context, $deal, $from);
+        }
     }
 
     /**

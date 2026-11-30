@@ -32,6 +32,7 @@ final readonly class PrincipalCallerFactory implements CrmApiCallerFactoryInterf
         private ScopedRecordVisibility $visibility,
         private CrmActorDirectoryInterface $directory,
         private ?CrmActorResolverInterface $actors = null,
+        private bool $forecastFallback = false,
     ) {
     }
 
@@ -47,6 +48,6 @@ final readonly class PrincipalCallerFactory implements CrmApiCallerFactoryInterf
             $self    = $profile instanceof ActorProfile && $profile->ref->value === $id ? $profile : new ActorProfile($principal->actor, $id);
         }
 
-        return new PrincipalCaller($principal, $tenant, $this->areas, $this->resources, $this->visibility, $self, $hooks);
+        return new PrincipalCaller($principal, $tenant, $this->areas, $this->resources, $this->visibility, $self, $hooks, $this->forecastFallback);
     }
 }

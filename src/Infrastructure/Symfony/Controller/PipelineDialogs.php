@@ -117,6 +117,17 @@ final readonly class PipelineDialogs
     }
 
     /**
+     * A dialog without a form (0.17.0: a paged list such as a deal's forecast history): `$fragment` for a dialog
+     * request, else the full `$page`; both receive `$context` and `dialog` (the dialog id); `Vary: X-Nowo-Dialog`.
+     *
+     * @param array<string, mixed> $context
+     */
+    public function content(Request $request, string $fragment, string $page, array $context): Response
+    {
+        return $this->vary($this->ui->render($this->isDialog($request) ? $fragment : $page, $context + ['dialog' => $this->dialogId]));
+    }
+
+    /**
      * The answer of a saved form: 204 + `X-Nowo-Redirect` in the dialog, else the 303 of the page (the flash is
      * already set; the page the browser lands on shows it).
      *

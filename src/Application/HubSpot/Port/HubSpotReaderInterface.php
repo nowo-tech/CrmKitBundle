@@ -16,6 +16,7 @@ use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotList;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotOwnerPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotProperty;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotTeam;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotTokenInfo;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotAccountId;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotCursor;
@@ -142,4 +143,14 @@ interface HubSpotReaderInterface
      * @throws HubSpotException
      */
     public function members(HubSpotToken $token, HubSpotObjectId $list, ?HubSpotCursor $after, int $limit): HubSpotIdPage;
+
+    /**
+     * The account's teams with their members' user ids (0.17.0, `GET /settings/v3/users/teams`; scope
+     * `settings.users.teams.read`): at most 500 teams and 1 000 users per team.
+     *
+     * @throws HubSpotException
+     *
+     * @return list<HubSpotTeam>
+     */
+    public function teams(HubSpotToken $token): array;
 }

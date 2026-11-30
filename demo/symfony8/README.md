@@ -16,5 +16,13 @@ fake credential `demo-hubspot-key`; the token is sealed with a random key the en
 http://localhost:8262/crm/import/hubspot/connect from the address bar and it lands on the companies list with the
 import modal open on that step.
 
+0.17.0: **Forecast** and **Goals** (pipeline and forecast on). `src/Crm/DemoTeams.php` is the team directory: *Sales
+North* (Ada manages, Mia and Ana are members) and *Sales South* (Mia manages, Ana is a member; two members, below the
+default minimum of three, so Ana sees "too small to show team figures" there). `admin` sees every line, closes periods
+and manages goals; `mia` sees her own line and Sales South's members; `ana` her own line and Sales North's totals. The
+demo seeds nothing: create a funnel and a deal with an expected close date in the current month, then change its
+forecast category from the deal page (*Forecast* row → *Change*, *History*) and add a goal from **Goals → New goal**.
+The time zone and fiscal start month are on the Settings page (Europe/Madrid by default here).
+
 `make test-e2e` runs the Playwright suite against the running demo; `make demo-screenshots` refreshes the README
 screenshots.

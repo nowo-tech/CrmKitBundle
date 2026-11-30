@@ -66,13 +66,13 @@ class ForecastPeriodState
     /** The first day. */
     public function getStartsOn(): DateImmutable
     {
-        return DateImmutable::of($this->startsOn);
+        return new DateImmutable($this->startsOn->format('Y-m-d'));
     }
 
     /** The day after the last. */
     public function getEndsOn(): DateImmutable
     {
-        return DateImmutable::of($this->endsOn);
+        return new DateImmutable($this->endsOn->format('Y-m-d'));
     }
 
     /** Open or closed. */

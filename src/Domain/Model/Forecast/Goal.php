@@ -105,7 +105,7 @@ class Goal
     /** The period as stored. */
     public function getPeriod(): ForecastPeriod
     {
-        return new ForecastPeriod($this->periodKind, $this->periodKey, DateImmutable::of($this->startsOn), DateImmutable::of($this->endsOn));
+        return new ForecastPeriod($this->periodKind, $this->periodKey, new DateImmutable($this->startsOn->format('Y-m-d')), new DateImmutable($this->endsOn->format('Y-m-d')));
     }
 
     /** The funnel (`''`: any funnel). */

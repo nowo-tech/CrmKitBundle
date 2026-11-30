@@ -167,11 +167,9 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
      */
     public function dealForecast(TenantRef $tenant, string $dealId, bool $lock = false): ?DealForecast
     {
-        if ($lock && !$this->exists(DealForecast::class, 'tenant_id = ? AND deal_id = ?', [$tenant->value, $dealId])) {
-            // ZFE-L2: no `FOR UPDATE` on a missing key (two first overrides of adjacent deals would deadlock on the
-            // gap); the deal row (locked by the caller) serialises them, the primary key refuses a racing insert.
-            return null;
-        }
+        // ZFE-v-L1: with `$lock` always a locking read by the exact primary key (a current read), never a plain probe:
+        // the won / lost hook must see an override that committed while its unit waited on the deal. The override
+        // itself probes first (ForecastService::override()) so that a first override never locks a missing key.
         $query = $this->em()->createQueryBuilder()->select('f')->from(DealForecast::class, 'f')->where('f.tenantId = :tenant')->andWhere('f.dealId = :deal')
             ->setParameter('tenant', $tenant->value)->setParameter('deal', $dealId)->getQuery();
         if ($lock) {

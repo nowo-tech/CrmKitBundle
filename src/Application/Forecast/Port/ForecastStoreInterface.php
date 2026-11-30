@@ -58,8 +58,9 @@ interface ForecastStoreInterface
     public function lockStage(TenantRef $tenant, string $stageId): ?Stage;
 
     /**
-     * A deal's override row (`$lock`: `FOR UPDATE`, refreshed, when it exists; a missing row is not locked, ZFE-L2: the
-     * caller holds the deal row, and the primary key refuses a racing insert).
+     * A deal's override row (`$lock`: `FOR UPDATE` by the exact primary key, refreshed: a current read, ZFE-v-L1; on a
+     * missing key MySQL / MariaDB also lock the gap, so a caller that can tell a missing row from a plain read probes
+     * first, as the override does).
      */
     public function dealForecast(TenantRef $tenant, string $dealId, bool $lock = false): ?DealForecast;
 

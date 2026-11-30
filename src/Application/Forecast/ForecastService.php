@@ -128,7 +128,10 @@ final readonly class ForecastService implements ForecastServiceInterface
             if ($deal->getStatus() !== DealStatus::Open || $deal->isTrashed()) {
                 throw new ConflictException(ConflictException::FORECAST_NOT_OPEN, $dealId);
             }
-            $row     = $f->store->dealForecast($context->tenant, $deal->getId(), true);
+            // ZFE-L2: a plain probe first, so a first override never locks a missing key (a gap lock that deadlocks
+            // two first overrides of adjacent deals). A row committed after this unit's snapshot is missed only to be
+            // refused by the primary key on insert (one more run sees it); an existing row is locked by its key.
+            $row     = $f->store->dealForecast($context->tenant, $deal->getId()) instanceof DealForecast ? $f->store->dealForecast($context->tenant, $deal->getId(), true) : null;
             $mapping = $f->store->stageForecast($context->tenant, $deal->getStageId());
             if (($row?->getVersion() ?? 0) !== $expectedVersion) {
                 throw new ConflictException(ConflictException::FORECAST_STALE, $dealId);

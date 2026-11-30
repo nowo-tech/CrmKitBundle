@@ -5,28 +5,41 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
 use ArrayObject;
+use Nowo\CrmKitBundle\Application\Catalog\LineItemInput;
+use Nowo\CrmKitBundle\Application\Catalog\LineItemService;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastService;
 use Nowo\CrmKitBundle\Application\Forecast\GoalService;
 use Nowo\CrmKitBundle\Application\Forecast\Port\ForecastStoreInterface;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
+use Nowo\CrmKitBundle\Application\Quote\QuoteAnswers;
+use Nowo\CrmKitBundle\Application\Quote\QuoteInput;
+use Nowo\CrmKitBundle\Application\Quote\QuoteSendInput;
+use Nowo\CrmKitBundle\Application\Quote\QuoteService;
 use Nowo\CrmKitBundle\Domain\Enum\ForecastCategory;
 use Nowo\CrmKitBundle\Domain\Enum\GoalMetric;
 use Nowo\CrmKitBundle\Domain\Enum\PeriodKind;
+use Nowo\CrmKitBundle\Domain\Enum\QuoteDecision;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Port\CrmTeamLifecycleInterface;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\DealForecastView;
 use Nowo\CrmKitBundle\Domain\Service\GoalInput;
+use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
 use Nowo\CrmKitBundle\Domain\Value\FiscalCalendar;
 use Nowo\CrmKitBundle\Domain\Value\ForecastPeriod;
+use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
+use Nowo\CrmKitBundle\Domain\Value\Quantity;
+use Nowo\CrmKitBundle\Domain\Value\TaxRate;
 use Nowo\CrmKitBundle\Domain\Value\TeamRef;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Domain\Value\TimeZoneId;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTransactionRunner;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestCalendar;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestContext;
+use Nowo\CrmKitBundle\Tests\Fixtures\TestQuoteRenderer;
+use Nowo\CrmKitBundle\Tests\Fixtures\TestQuoteSender;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestServices;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestTeams;
 use Nowo\CrmKitBundle\Tests\Integration\Kernel\Host;
@@ -35,6 +48,7 @@ use Nowo\TransactionDoctrine\WriteUnit\ConcurrencyConflict;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\Process\Process;
 
 use function array_keys;
@@ -54,7 +68,7 @@ use const PHP_BINARY;
  * Phase G (0.17.0, §14, REQ-RUNTIME-003; two connections on MySQL / MariaDB / PostgreSQL, skipped on SQLite): an
  * override racing a period close (either committed first and in the snapshot, or waiting and refused), two overrides
  * of one deal, an override racing the deal's move to won, two goal creates with one key, goal creates at the limit,
- * two closes, and an HTTP write waiting on a lock (409 CONFLICT_001 + Retry-After + X-Conflict-Code, the connection
+ * two closes, the close / override racing probes of audits ZFE and ZFE-v, and an HTTP write waiting on a lock (409 CONFLICT_001 + Retry-After + X-Conflict-Code, the connection
  * usable after).
  */
 final class ForecastRaceTest extends ForecastTestCase
@@ -147,6 +161,43 @@ final class ForecastRaceTest extends ForecastTestCase
         self::assertSame(1, $this->service(CrmTeamLifecycleInterface::class)->teamRemoved(new TenantRef('acme'), new TeamRef('pair')));
         $this->assertClosedDuringTheWait($closer, $started);
         self::assertSame([1, 0], [$this->int('SELECT COUNT(*) FROM nowo_crm_goal WHERE id = ?', [$october->id]), $this->int('SELECT COUNT(*) FROM nowo_crm_goal WHERE id = ?', [$november->id])]);
+    }
+
+    /**
+     * Audit ZFE-v-L1: a customer's quote accept reads the link before it locks the deal (its read view is fixed),
+     * then waits on the deal while an override of it commits. The won deal's hook reads the override row with a
+     * locking read by its key, so it drops the override and writes the `system` history row (Q-G-8).
+     */
+    public function testAQuoteAcceptWaitingOnAnOverrideThatCommitsDropsIt(): void
+    {
+        if (!self::serverDatabase()) {
+            $this->addToAssertionCount(1); // two connections need a database server
+
+            return;
+        }
+        $this->boot(['catalog' => ['enabled' => true], 'quotes' => ['enabled' => true, 'document_renderer' => 'test.quote_renderer', 'mail_sender' => 'test.quote_sender']], static function (ServicesConfigurator $s): void {
+            $s->set('test.quote_renderer', TestQuoteRenderer::class)->public();
+            $s->set('test.quote_sender', TestQuoteSender::class)->public();
+        });
+        $this->actAs('ana', 'view', 'edit', 'manage', 'amounts_view', 'quotes_send', 'forecast_view', 'goals_manage');
+        [, $deal] = $this->deal('2026-11-20');
+        $this->service(LineItemService::class)->add($deal, new LineItemInput(null, 'Seat', new Quantity(10000), new MinorMoney(1000, 'EUR'), null, TaxRate::parse('21'), null, ['name', 'quantity', 'unit_price', 'tax_rate']));
+        $quotes = $this->service(QuoteService::class);
+        self::assertTrue($quotes->send($quotes->create($deal, new QuoteInput()), new QuoteSendInput(new EmailAddress('buyer@example.test'), 'Buyer'))->mailed);
+        $sender = $this->kernel->getContainer()->get('test.quote_sender');
+        self::assertInstanceOf(TestQuoteSender::class, $sender);
+        $other   = $this->closeWhileWaiting('QuoteLink', $deal, 1500, 'race-deal-override.php');
+        $started = microtime(true);
+        self::assertTrue($this->service(QuoteAnswers::class)->answer($sender->token(), QuoteDecision::Accepted, 'Bea Buyer', null, true, '203.0.113.7', 'UA'));
+        $waited = microtime(true) - $started;
+        self::assertSame([], $this->ctx()->onLoad, 'the hook ran inside the accept unit');
+        $process = $other[0] ?? self::fail('the other session did not start');
+        self::assertSame(0, $process->wait(), $process->getErrorOutput());
+        self::assertSame("locked\ncommitted\n", $process->getOutput());
+        self::assertGreaterThan(1.0, $waited, 'the accept waited on the overriding session');
+        self::assertSame('won', $this->text('SELECT status FROM nowo_crm_deal WHERE id = ?', [$deal]));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_deal_forecast WHERE deal_id = ?', [$deal]), 'the won deal keeps no override');
+        self::assertSame(1, $this->int("SELECT COUNT(*) FROM nowo_crm_forecast_change WHERE deal_id = ? AND via = 'system' AND from_override = 'commit'", [$deal]));
     }
 
     public function testTwoOverridesOfOneDeal(): void
@@ -388,12 +439,13 @@ final class ForecastRaceTest extends ForecastTestCase
 
     /**
      * Arms a hook on the next load of `$entity` inside a write unit (a load outside a unit arms it again). It starts
-     * another session (tests/Fixtures/race-period-closer.php) that closes the period and holds its row for `$holdMs`
-     * before committing: our unit, whose read view the load fixed, then waits on that row and resumes after the commit.
+     * another session (tests/Fixtures/`$script`: race-period-closer.php closes the period `$key`,
+     * race-deal-override.php overrides the deal `$key`) that holds its row for `$holdMs` before committing: our unit,
+     * whose read view the load fixed, then waits on that row and resumes after the commit.
      *
      * @return ArrayObject<int, Process> the other session's process, once started
      */
-    private function closeWhileWaiting(string $entity, string $periodKey, int $holdMs = 1500): ArrayObject
+    private function closeWhileWaiting(string $entity, string $key, int $holdMs = 1500, string $script = 'race-period-closer.php'): ArrayObject
     {
         $this->em()->clear();
         $connection = $this->connection();
@@ -401,17 +453,17 @@ final class ForecastRaceTest extends ForecastTestCase
         self::assertIsString($url);
         /** @var ArrayObject<int, Process> $closer */
         $closer = new ArrayObject();
-        $hook   = function () use (&$hook, $closer, $connection, $entity, $url, $periodKey, $holdMs): void {
+        $hook   = function () use (&$hook, $closer, $connection, $entity, $url, $key, $holdMs, $script): void {
             if (!$connection->isTransactionActive()) {
                 $this->ctx()->onLoad[$entity] = $hook;
 
                 return;
             }
-            $process = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/race-period-closer.php', $url, 'acme', $periodKey, (string) $holdMs]);
+            $process = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/' . $script, $url, 'acme', $key, (string) $holdMs]);
             $process->setTimeout(30);
             $process->start();
             $process->waitUntil(static fn (string $type, string $output): bool => str_contains($output, "\n"));
-            self::assertSame("locked\n", $process->getOutput(), 'the other session holds the period row');
+            self::assertSame("locked\n", $process->getOutput(), 'the other session holds the row');
             $closer[0] = $process;
         };
         $this->ctx()->onLoad[$entity] = $hook;

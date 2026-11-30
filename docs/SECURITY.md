@@ -21,6 +21,8 @@
 - [E-mail templates and Write e-mail (0.13.0)](#e-mail-templates-and-write-e-mail-0130)
 - [Activities written by jobs and private activities (0.15.0)](#activities-written-by-jobs-and-private-activities-0150)
 - [Forecast and goals (0.17.0)](#forecast-and-goals-0170)
+- [Quotes and the public answer link (0.16.0)](#quotes-and-the-public-answer-link-0160)
+- [Product catalogue and line items (0.14.0)](#product-catalogue-and-line-items-0140)
 
 ## Status and scope
 

@@ -17,7 +17,7 @@
   directory for single-tenant hosts
 - [x] T061 HubSpot goals and owners' teams (optional scopes, team map, provisioner)
 - [x] GDPR kinds, export details, reason blanking, retention; commands `forecast:close-due`, `forecast:purge-tenant`
-- [ ] Tests: unit, functional per profile, budgets, concurrency, worker, four database engines (in progress)
+- [x] Tests: unit, functional per profile, budgets, concurrency, worker, four database engines (CI green, 100 % lines)
 - [x] Docs: CHANGELOG, UPGRADING, CONFIGURATION, USAGE, SECURITY, CONCURRENCY, CONTRACT §32, ROADMAP, code inventory
 - [ ] HubSpot goal property names confirmed on a sandbox (`HubSpotGoalProperties`, unverified)
 - [ ] Pre-tag REQ-SEC-004 audit

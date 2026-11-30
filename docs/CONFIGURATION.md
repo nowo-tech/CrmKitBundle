@@ -20,6 +20,7 @@
   - [Area tab icons](#area-tab-icons)
 - [Activities (0.11.0)](#activities-0110)
 - [E-mail templates (0.13.0)](#e-mail-templates-0130)
+- [Product catalogue (0.14.0)](#product-catalogue-0140)
 - [Quotes (0.16.0)](#quotes-0160)
 - [Forecast, goals and teams (0.17.0)](#forecast-goals-and-teams-0170)
 - [Later phases](#later-phases)

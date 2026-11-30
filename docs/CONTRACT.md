@@ -121,6 +121,10 @@ Read for this contract (2026-11-18):
 - [28. Addendum: e-mail templates (A-2, 0.13.0)](#28-addendum-e-mail-templates-a-2-0130)
 - [29. Addendum: product catalogue and line items (C-1, 0.14.0)](#29-addendum-product-catalogue-and-line-items-c-1-0140)
 - [30. Addendum: quotes (C-2, 0.16.0)](#30-addendum-quotes-c-2-0160)
+  - [30.1 Revision after Beacon's review (2026-11-29)](#301-revision-after-beacons-review-2026-11-29)
+  - [30.2 Owner decisions relayed by Beacon (2026-11-29): number format and evidence retention per organisation](#302-owner-decisions-relayed-by-beacon-2026-11-29-number-format-and-evidence-retention-per-organisation)
+  - [30.3 Owner refinement D-20261129-19: a series catalogue per organisation](#303-owner-refinement-d-20261129-19-a-series-catalogue-per-organisation)
+  - [30.4 Owner decision D-20261129-24: series also group quotes](#304-owner-decision-d-20261129-24-series-also-group-quotes)
 - [31. Addendum: article suggester port (FR-081, 0.16.0)](#31-addendum-article-suggester-port-fr-081-0160)
 - [32. Addendum: forecast, goals and teams (G, 0.17.0)](#32-addendum-forecast-goals-and-teams-g-0170)
 

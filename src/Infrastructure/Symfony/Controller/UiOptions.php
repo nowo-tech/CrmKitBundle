@@ -43,6 +43,8 @@ final readonly class UiOptions
         'funnels'   => 'tabler:filter',
         'templates' => 'tabler:mail',
         'products'  => 'tabler:package',
+        'forecast'  => 'tabler:chart-line',
+        'goals'     => 'tabler:target',
     ];
 
     /**

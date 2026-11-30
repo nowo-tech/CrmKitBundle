@@ -1,0 +1,34 @@
+{#
+  The deals of one forecast cell (0.17.0): UiKit list scaffold with the category, funnel and currency filters, rows
+  per page, the row menu (*Change category*, on demand in crm-forecast-dialog) and a keyset pager (sealed cursors).
+  Hidden deals are counted, never listed. Variables: page (ListPage; rows: title, title_href, owner, amount,
+  category, source, close), hidden (int), next / first (URLs or null), crm_dialog. Titles are untrusted.
+#}
+{% extends '@NowoUiKit/page/list.html.twig' %}
+
+{% block nowo_ui_list_after %}
+    {%- set _d = 'NowoCrmKitBundle' -%}
+    {%- set _b = page.bundle -%}
+    {% if hidden > 0 %}<p data-testid="crm-forecast-deals-hidden">{{ 'forecast.hidden_deals'|trans({'%count%': hidden}, _d) }}</p>{% endif %}
+    {% if next or first %}
+        <nav class="{{ nowo_ui_class('toolbar', _b) }}" aria-label="{{ 'forecast.pager'|trans({}, _d) }}">
+            {% if first %}<a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ first }}" data-testid="crm-forecast-deals-first">{{ 'forecast.first_page'|trans({}, _d) }}</a>{% endif %}
+            {% if next %}<a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ next }}" rel="next" data-testid="crm-forecast-deals-next">{{ 'list.next'|trans({}, _d) }}</a>{% endif %}
+        </nav>
+    {% endif %}
+    {{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: crm_dialog|default(null)}, false) }}
+{% endblock %}
+
+{% block nowo_ui_list_row %}
+    {%- set _b = page.bundle -%}
+    {% for column in page.columns %}
+        {%- set _value = row[column.key]|default(null) -%}
+        {%- set _blank = _value is null or _value is same as('') -%}
+        {%- set _label = column.label is null ? column.key : column.label|nowo_ui_trans -%}
+        {% if column.key == 'title' %}
+            <th scope="row" class="{{ nowo_ui_class('table_cell', _b) }}" data-label="{{ _label }}" data-nowo-ui-phone="primary"><a href="{{ row.title_href }}">{{ _value }}</a></th>
+        {% else %}
+            <td class="{{ nowo_ui_class('table_cell', _b) }}{{ _blank ? ' ' ~ nowo_ui_class('table_cell_muted', _b) }} nowo-ui-cell--{{ column.align }}" data-label="{{ _label }}"{% if column.priority and column.priority > 1 %} data-nowo-ui-priority="{{ column.priority }}"{% endif %}>{{ _blank ? '—' : _value }}</td>
+        {% endif %}
+    {% endfor %}
+{% endblock %}

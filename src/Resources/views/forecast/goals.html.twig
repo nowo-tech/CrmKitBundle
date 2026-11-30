@@ -1,0 +1,55 @@
+{#
+  The goals of a period (0.17.0): UiKit list scaffold (phone layout as cards) with the period picker, the filters and
+  each goal's progress as a native <progress> (UiKit `progress` partial) with the pace while the period runs. A goal
+  read without its progress shows its target only (B-15); a goal whose team is gone says so and offers Delete only
+  (B-6). Variables: page (ListPage; rows: name, assignee, target, progress ({value, percent, attained, other, final}
+  or null), pace, pace_key), period (ForecastPeriod), previous / next (URLs), more / first (keyset URLs or null),
+  crm_dialog. Names are untrusted.
+#}
+{% extends '@NowoUiKit/page/list.html.twig' %}
+
+{% block nowo_ui_content %}
+    {%- set _d = 'NowoCrmKitBundle' -%}
+    {%- set _b = page.bundle -%}
+    <nav class="{{ nowo_ui_class('toolbar', _b) }}" aria-label="{{ 'forecast.period_nav'|trans({}, _d) }}" data-testid="crm-goals-period">
+        <a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ previous }}" rel="prev" data-testid="crm-goals-previous">{{ 'forecast.previous'|trans({}, _d) }}</a>
+        <a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ next }}" rel="next" data-testid="crm-goals-next">{{ 'forecast.next'|trans({}, _d) }}</a>
+    </nav>
+    {{ parent() }}
+    {% if more or first %}
+        <nav class="{{ nowo_ui_class('toolbar', _b) }}" aria-label="{{ 'forecast.pager'|trans({}, _d) }}">
+            {% if first %}<a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ first }}" data-testid="crm-goals-first">{{ 'forecast.first_page'|trans({}, _d) }}</a>{% endif %}
+            {% if more %}<a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ more }}" rel="next" data-testid="crm-goals-more">{{ 'list.next'|trans({}, _d) }}</a>{% endif %}
+        </nav>
+    {% endif %}
+    {{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: crm_dialog|default(null)}, false) }}
+{% endblock %}
+
+{% block nowo_ui_list_row %}
+    {%- set _d = 'NowoCrmKitBundle' -%}
+    {%- set _b = page.bundle -%}
+    {% for column in page.columns %}
+        {%- set _value = row[column.key]|default(null) -%}
+        {%- set _blank = _value is null or _value is same as('') -%}
+        {%- set _label = column.label is null ? column.key : column.label|nowo_ui_trans -%}
+        {% if column.key == 'name' %}
+            <th scope="row" class="{{ nowo_ui_class('table_cell', _b) }}" data-label="{{ _label }}" data-nowo-ui-phone="primary">{{ _value }}</th>
+        {% elseif column.key == 'progress' %}
+            <td class="{{ nowo_ui_class('table_cell', _b) }}" data-label="{{ _label }}" data-testid="crm-goal-progress">
+                {%- if _value is null -%}
+                    <span class="{{ nowo_ui_class('table_cell_muted', _b) }}" data-testid="crm-goal-no-progress">{{ (row.goal.teamGone ? 'goal.team_gone_hint' : 'goal.no_progress')|trans({}, _d) }}</span>
+                {%- else -%}
+                    {{ include(nowo_ui_partial('progress', _b), {value: _value.value, max: 10000, show_value: false, label: _value.attained ? 'goal.progress_label'|trans({'%attained%': _value.attained, '%percent%': _value.percent}, _d) : _value.percent, id: 'crm-goal-progress-' ~ row.id, bundle: _b}, false) }}
+                    {%- if _value.final %} <span class="{{ nowo_ui_class('badge', _b) }}">{{ 'goal.final'|trans({}, _d) }}</span>{% endif -%}
+                    {%- if _value.other > 0 %}<br><small data-testid="crm-goal-other-currency">{{ 'goal.other_currency'|trans({'%count%': _value.other}, _d) }}</small>{% endif -%}
+                {%- endif -%}
+            </td>
+        {% elseif column.key == 'pace' %}
+            <td class="{{ nowo_ui_class('table_cell', _b) }}{{ _blank ? ' ' ~ nowo_ui_class('table_cell_muted', _b) }}" data-label="{{ _label }}" data-nowo-ui-priority="2">
+                {%- if _blank -%}—{%- else -%}<span class="{{ nowo_ui_class(row.pace_key == 'behind' ? 'badge_warning' : (row.pace_key == 'ahead' ? 'badge_success' : 'badge'), _b) }}" data-testid="crm-goal-pace" data-pace="{{ row.pace_key }}">{{ _value }}</span>{%- endif -%}
+            </td>
+        {% else %}
+            <td class="{{ nowo_ui_class('table_cell', _b) }}{{ _blank ? ' ' ~ nowo_ui_class('table_cell_muted', _b) }} nowo-ui-cell--{{ column.align }}" data-label="{{ _label }}">{{ _blank ? '—' : _value }}</td>
+        {% endif %}
+    {% endfor %}
+{% endblock %}

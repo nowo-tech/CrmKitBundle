@@ -71,6 +71,7 @@ final readonly class PipelineAdminController
         private CrmAccess $access,
         private ?PipelineDialogs $dialogs = null,
         private ?CatalogDealBlock $catalog = null,
+        private bool $forecast = false,
     ) {
     }
 
@@ -213,6 +214,8 @@ final readonly class PipelineAdminController
                 'add'    => $add?->createView(),
                 // 0.14.0 (`catalog.enabled`): the "deal amount from line items" switch of a deal funnel.
                 'amount_source' => $this->catalog?->funnel($funnel),
+                // 0.17.0 (`forecast.enabled`): the link to the stage → forecast category mapping of a deal funnel.
+                'forecast_mapping' => $this->forecast && $funnel->kind === FunnelKind::Deal ? new Action('edit', UiSupport::label('forecast.mapping.open'), $this->ui->url('nowo_crm_kit_funnel_forecast', ['id' => $funnel->id]), variant: 'secondary', attributes: ['data-testid' => 'crm-funnel-forecast']) : null,
                 // 0.9.0 (`ui.pipeline_forms: dialog`): the "New stage" opener and the page's dialog shell.
                 'add_opener' => $dialogs?->opener('create', 'stage.add', 'nowo_crm_kit_stage_new', ['id' => $funnel->id], 'crm-stage-new', 'secondary'),
                 'crm_dialog' => $dialogs?->shell('stage.add'),

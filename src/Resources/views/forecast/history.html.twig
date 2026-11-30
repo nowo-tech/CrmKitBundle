@@ -1,0 +1,14 @@
+{#
+  A deal's forecast history as its own page (0.17.0): the no-JS fallback and the deep link of the history dialog;
+  same list as the fragment (`_history.html.twig`). Variables: page (ShowPage), items, next, first, dialog, deal.
+#}
+{% extends '@NowoUiKit/page/show.html.twig' %}
+
+{% block nowo_ui_show_after %}
+    {%- set _b = 'NowoCrmKitBundle' -%}
+    <section class="{{ nowo_ui_class('card', _b) }}">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            {{ include('@NowoCrmKit/forecast/_history.html.twig', {items: items, next: next, first: first, dialog: dialog, deal: deal}, false) }}
+        </div>
+    </section>
+{% endblock %}

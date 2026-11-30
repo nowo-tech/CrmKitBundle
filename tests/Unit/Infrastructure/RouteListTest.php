@@ -11,6 +11,7 @@ use ReflectionClass;
 use Symfony\Component\Routing\Attribute\Route as RouteAttribute;
 use Symfony\Component\Routing\RouteCollection;
 
+use function array_diff_key;
 use function class_exists;
 use function explode;
 use function implode;
@@ -88,6 +89,31 @@ final class RouteListTest extends TestCase
         self::assertCount(32, $routes);
         self::assertArrayNotHasKey('nowo_crm_kit_deals', $routes);
         self::assertSame('GET /crm', $routes['nowo_crm_kit_home']);
+    }
+
+    /**
+     * 0.17.0: the forecast and goal pages exist only with `forecast.enabled` (and the funnels).
+     */
+    public function testTheForecastRoutesOnlyWithTheSwitch(): void
+    {
+        $off = $this->describe((new UiRouteLoader(true, '/crm', true))->load('.'));
+        $on  = $this->describe((new UiRouteLoader(true, '/crm', true, forecast: true))->load('.'));
+        self::assertSame([
+            'nowo_crm_kit_forecast'          => 'GET /crm/forecast',
+            'nowo_crm_kit_forecast_deals'    => 'GET /crm/forecast/deals',
+            'nowo_crm_kit_forecast_close'    => 'GET|POST /crm/forecast/periods/{key}/close',
+            'nowo_crm_kit_forecast_reopen'   => 'POST /crm/forecast/periods/{key}/reopen',
+            'nowo_crm_kit_forecast_override' => 'GET|POST /crm/deals/{id}/forecast',
+            'nowo_crm_kit_forecast_history'  => 'GET /crm/deals/{id}/forecast/history',
+            'nowo_crm_kit_goals'             => 'GET /crm/goals',
+            'nowo_crm_kit_goal_new'          => 'GET|POST /crm/goals/new',
+            'nowo_crm_kit_goal_edit'         => 'GET|POST /crm/goals/{id}/edit',
+            'nowo_crm_kit_goal_delete'       => 'POST /crm/goals/{id}/delete',
+            'nowo_crm_kit_funnel_forecast'   => 'GET|POST /crm/admin/funnels/{id}/forecast',
+        ], array_diff_key($on, $off));
+        self::assertSame([], array_diff_key($off, $on));
+        $noFunnels = $this->describe((new UiRouteLoader(true, '/crm', false, forecast: true))->load('.'));
+        self::assertArrayNotHasKey('nowo_crm_kit_forecast', $noFunnels, 'no forecast without the funnels');
     }
 
     public function testTheApiRouteList(): void

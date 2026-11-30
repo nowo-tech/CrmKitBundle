@@ -3,7 +3,8 @@
   page (FormPage), funnel (FunnelView), stages (list of {stage, form, up, down}), add (FormView). 0.9.0, with
   `ui.pipeline_forms: dialog`: each stage's form and add are null; stages[].edit and add_opener (View\Action links to
   the forms' own pages) and crm_dialog (the page's remote form dialog, see pipeline/_dialog.html.twig). 0.14.0:
-  amount_source ({on, action} or null: the "deal amount from line items" switch).
+  amount_source ({on, action} or null: the "deal amount from line items" switch). 0.17.0: forecast_mapping (View\Action
+  to the stage → forecast category page of a deal funnel, or null).
 #}
 {% extends '@NowoUiKit/page/form.html.twig' %}
 
@@ -17,6 +18,15 @@
             <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'funnel.amount_source'|trans({}, _d) }}</h2>
             <p>{{ (amount_source.on ? 'funnel.amount_from_items_state_on' : 'funnel.amount_from_items_state_off')|trans({}, _d) }}</p>
             {{ include(nowo_ui_partial('action', _b), {action: amount_source.action, context: 'toolbar', bundle: _b}) }}
+        </div>
+    </section>
+    {% endif %}
+    {% if forecast_mapping|default(null) %}
+    <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-funnel-forecast-card">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'forecast.mapping.card'|trans({}, _d) }}</h2>
+            <p>{{ 'forecast.mapping.card_intro'|trans({}, _d) }}</p>
+            {{ include(nowo_ui_partial('action', _b), {action: forecast_mapping, context: 'toolbar', bundle: _b}) }}
         </div>
     </section>
     {% endif %}

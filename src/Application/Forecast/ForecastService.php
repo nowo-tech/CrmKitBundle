@@ -189,8 +189,10 @@ final readonly class ForecastService implements ForecastServiceInterface
             if ($row?->getCategory() === $category) {
                 return $row?->getVersion() ?? 0;
             }
-            if ($category === null && $row instanceof StageForecast) {
-                $f->pipeline->support->store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            if ($category === null) {
+                if ($row instanceof StageForecast) {
+                    $f->pipeline->support->store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+                }
                 $version = 0;
             } elseif ($row instanceof StageForecast) {
                 $row->change($category, $context->actor->value, $context->now);

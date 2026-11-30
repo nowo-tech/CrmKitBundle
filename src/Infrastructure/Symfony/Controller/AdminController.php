@@ -17,10 +17,13 @@ use Nowo\CrmKitBundle\Domain\Read\TagView;
 use Nowo\CrmKitBundle\Domain\Service\CrmReaderInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmSettingsInterface;
 use Nowo\CrmKitBundle\Domain\Service\FieldServiceInterface;
+use Nowo\CrmKitBundle\Domain\Service\ForecastServiceInterface;
+use Nowo\CrmKitBundle\Domain\Service\ForecastSettingsInput;
 use Nowo\CrmKitBundle\Domain\Service\TagServiceInterface;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\AdminFilterType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\FieldDefinitionType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastSettingsType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\SettingsType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\TagType;
 use Nowo\TransactionDoctrine\WriteUnit\AsWriteUnit;
@@ -78,6 +81,7 @@ final readonly class AdminController
         private CrmSettingsInterface $settings,
         private CrmAccess $access,
         private ?RemoteDialogResponder $dialog = null,
+        private ?ForecastServiceInterface $forecast = null,
     ) {
     }
 
@@ -383,11 +387,66 @@ final readonly class AdminController
                 }
             }
 
+            // 0.17.0 (`forecast.enabled`): the forecast fieldset, a form of its own on the same page.
+            $forecast = $this->forecast instanceof ForecastServiceInterface ? $this->forecastSettings($request, $this->forecast) : null;
+            if ($forecast instanceof Response) {
+                return $forecast;
+            }
+            if ($forecast !== null && $forecast['status'] !== Response::HTTP_OK) {
+                $status = $forecast['status'];
+            }
+
             return $this->ui->render('@NowoCrmKit/admin/settings.html.twig', [
                 'page'              => new FormPage(new PageHeader(UiSupport::label('settings.title'), UiSupport::label('settings.intro'), [], tabs: $this->ui->tabs('settings')), $form->createView(), UiSupport::label('form.save'), bundle: UiSupport::DOMAIN, layout: $this->ui->layout(), attributes: ['data-testid' => 'crm-settings']),
                 'crm_settings_full' => $this->ui->options->settingsFull(),
+                'forecast_settings' => $forecast['form'] ?? null,
             ], $status);
         });
+    }
+
+    /**
+     * The forecast fieldset of the settings page (0.17.0, `manage`): fiscal start month and time zone (read-only "set
+     * by the host" while the tenant calendar answers them), reason required, snapshot years; a changed fiscal start
+     * warns that the open quarter and year goals keep their dates (§10.4). The redirect after a save, else the view
+     * and the status (422 for an invalid submission).
+     *
+     * @return array{form: FormView, status: int}|Response
+     */
+    private function forecastSettings(Request $request, ForecastServiceInterface $forecast): Response|array
+    {
+        $current = $forecast->settings();
+        $form    = $this->ui->form(ForecastSettingsType::class, [
+            'fiscal_start_month' => $current->hostFiscal ? $current->fiscalStartInUse : $current->fiscalStartMonth,
+            'time_zone'          => $current->hostZone ? $current->zoneInUse->value : $current->timeZone,
+            'reason_required'    => $current->reasonRequired,
+            'snapshot_years'     => $current->snapshotYears,
+            'version'            => (string) $current->version,
+        ], ['host_zone' => $current->hostZone, 'host_fiscal' => $current->hostFiscal], 'crm_forecast_settings');
+        $form->handleRequest($request);
+        if (!$form->isSubmitted()) {
+            return ['form' => $form->createView(), 'status' => Response::HTTP_OK];
+        }
+        if ($form->isValid()) {
+            $month = $current->hostFiscal ? $current->fiscalStartMonth : $this->int($form, 'fiscal_start_month');
+            $zone  = $form->get('time_zone')->getData();
+            try {
+                $forecast->updateSettings(new ForecastSettingsInput($month, $current->hostZone ? $current->timeZone : (is_string($zone) && $zone !== '' ? $zone : null), $form->get('reason_required')->getData() === true, $this->int($form, 'snapshot_years')), $this->int($form, 'version'));
+                $this->ui->flash($request, 'success', 'forecast.settings.saved');
+                if (!$current->hostFiscal && $month !== $current->fiscalStartMonth) {
+                    $this->ui->flash($request, 'warning', 'forecast.settings.fiscal_changed');
+                }
+
+                return $this->ui->redirect('nowo_crm_kit_settings');
+            } catch (InvalidInputException $e) {
+                $this->ui->errors($form, $e);
+            } catch (ConflictException $e) {
+                $this->ui->flash($request, 'error', 'flash.conflict.' . $e->errorCode);
+
+                return $this->ui->redirect('nowo_crm_kit_settings');
+            }
+        }
+
+        return ['form' => $form->createView(), 'status' => Response::HTTP_UNPROCESSABLE_ENTITY];
     }
 
     /**

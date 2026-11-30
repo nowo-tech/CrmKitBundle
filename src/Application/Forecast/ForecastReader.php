@@ -153,9 +153,8 @@ final readonly class ForecastReader implements ForecastReaderInterface
             $running           = $period->isRunning($context->now, $zone);
             $lines             = [];
             $tooSmall          = [];
-            /** @param array<string, true>|null $owners */
-            $build             = function (ForecastScope $scope, ?array $owners, ?string $label, bool $drillable, ?int $size) use ($closed, $rows, $snaps, $currency, $amounts, $goals, $query, $period, $context, $zone, $running): ForecastLine {
-                return $this->line($scope, $owners, $label, $drillable, $size, $closed, $rows, $snaps, $currency, $amounts, $goals, $query->funnelId, $period, $context, $zone, $running);
+            $build = function (ForecastScope $scope, ?array $owners, ?string $label, bool $drillable, ?int $size) use ($closed, $rows, $snaps, $currency, $amounts, $goals, $query, $period, $context, $zone, $running): ForecastLine {
+                return $this->line($scope, $owners, $label, $drillable, $size, $closed, $rows, $snaps, $currency, $amounts, $goals, $query->funnelId, $period, $context, $zone, $running); // @phpstan-ignore argument.type (the owner sets are built above as array<string, true>)
             };
             $repIds = [];
             $own    = $context->actor->value;
@@ -352,6 +351,57 @@ final readonly class ForecastReader implements ForecastReaderInterface
 
             return $this->stateView($period, $f->store->periods($context->tenant, [$period->key])[$period->key] ?? null);
         });
+    }
+
+    /**
+     * The stage mappings of a funnel for its admin page (`manage`): category and version by stage id (a stage without
+     * a mapping is absent: version 0, `pipeline`).
+     *
+     * @throws AccessDeniedException|NotAvailableException
+     *
+     * @return array<string, array{category: ForecastCategory, version: int}>
+     *
+     * @internal the pages' read; not part of {@see ForecastReaderInterface}
+     */
+    public function stageMappings(string $funnelId): array
+    {
+        $f       = $this->forecast;
+        $context = $f->pipeline->support->access->context(CrmPermission::Manage);
+        if (!RecordId::isValid($funnelId)) {
+            throw new NotAvailableException();
+        }
+
+        return $f->pipeline->support->read(static function () use ($f, $context, $funnelId): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $out = [];
+            foreach ($f->store->stageForecasts($context->tenant, $funnelId) as $stageId => $mapping) {
+                $out[(string) $stageId] = ['category' => $mapping->getCategory(), 'version' => $mapping->getVersion()];
+            }
+
+            return $out;
+        });
+    }
+
+    /**
+     * The currencies a goal form offers (`view`): `forecast.default_currency` first when set, then the tenant's deal
+     * currencies, most frequent first.
+     *
+     * @throws NotAvailableException
+     *
+     * @return list<string>
+     *
+     * @internal the pages' read; not part of {@see ForecastReaderInterface}
+     */
+    public function currencies(): array
+    {
+        $f       = $this->forecast;
+        $context = $f->pipeline->support->access->context(CrmPermission::View);
+        $found   = $f->pipeline->support->read(static fn (): array => $f->store->dealCurrencies($context->tenant));
+        $out     = $f->defaultCurrency === null ? [] : [$f->defaultCurrency => true];
+        foreach ($found as $code) {
+            $out[$code] = true;
+        }
+
+        return array_map('strval', array_keys($out));
     }
 
     /**

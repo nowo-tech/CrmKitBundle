@@ -2,7 +2,8 @@
   Per-tenant settings (manage): retention periods. Variables: page (FormPage), crm_settings_full (bool).
   0.6.1, `ui.settings_width: full`: the form renders in the bundle's card at the full content width, like the lists
   and the other CRM forms, instead of the UiKit form panel (whose width is the host's form column). Same form, fields,
-  submit and data-testid.
+  submit and data-testid. 0.17.0 (`forecast.enabled`): forecast_settings (FormView or null), the forecast fieldset as
+  a second form of its own (`crm_forecast_settings`) under the first.
 #}
 {% extends '@NowoUiKit/page/form.html.twig' %}
 
@@ -13,5 +14,8 @@
         </div>
     {% else %}
         {{ parent() }}
+    {% endif %}
+    {% if forecast_settings|default(null) %}
+        {{ include('@NowoCrmKit/_form.html.twig', {form: forecast_settings, title: 'forecast.settings.title', submit: 'form.save', action: path('nowo_crm_kit_settings'), testid: 'crm-forecast-settings'}) }}
     {% endif %}
 {% endblock %}

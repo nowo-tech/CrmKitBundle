@@ -79,6 +79,10 @@ final readonly class PipelineHousekeeping
      */
     public function forgetRecord(TenantRef $tenant, SubjectType $type, string $id): void
     {
+        if ($type === SubjectType::Contact) {
+            // 0.17.0 (contract update 30/11): free-text forecast reasons of the contact's deals may name the person.
+            $this->forecast?->blankContactDealReasons($tenant, $id);
+        }
         $this->store->unlinkDeals($tenant, $type, $id);
         $this->store->deleteItemRows($tenant, $type, $id);
     }

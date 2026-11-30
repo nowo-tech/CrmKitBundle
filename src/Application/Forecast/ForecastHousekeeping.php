@@ -30,6 +30,12 @@ final readonly class ForecastHousekeeping
     /** Periods closed per tenant and run of the auto-close. */
     public const CLOSE_BATCH = 50;
 
+    /** The single-run claim of the auto-close in `crm_counter` (0.17.0, §14). */
+    public const CLAIM = '__forecast_close__';
+
+    /** Age after which an auto-close claim is taken over (the run that held it died). */
+    public const STALE_CLAIM_SECONDS = 3600;
+
     /**
      * Wires the collaborators (`$autoCloseAfterDays` null: the auto-close is off).
      */
@@ -80,25 +86,42 @@ final readonly class ForecastHousekeeping
 
     /**
      * Closes, as the system, the open periods that ended at least `auto_close_after_days` ago; the periods closed (0
-     * when the auto-close is off). A period another run closes first is skipped (idempotent close).
+     * when the auto-close is off), or null when another run holds the single-run claim (`__forecast_close__` in
+     * `crm_counter`, taken with `FOR UPDATE SKIP LOCKED` like the retention purge's; §14). The claim is refreshed
+     * before each period and freed at the end; a run whose claim was taken over stops. Each close is idempotent.
      */
-    public function closeDue(?TenantRef $only = null): int
+    public function closeDue(?TenantRef $only = null): ?int
     {
         if ($this->autoCloseAfterDays === null) {
             return 0;
         }
+        $now   = $this->clock->now()->getTimestamp();
+        $claim = $now;
+        if (!$this->runner->write(fn (): bool => $this->crm->claimPurge($now, $now - self::STALE_CLAIM_SECONDS, self::CLAIM))) {
+            return null;
+        }
         $before = DateImmutable::of($this->clock->now()->setTimezone(new DateTimeZone('UTC'))->sub(new DateInterval('P' . $this->autoCloseAfterDays . 'D')));
         $closed = 0;
-        foreach ($this->tenantsOf($only) as $tenant) {
-            foreach ($this->runner->read(fn (): array => $this->store->dueOpenPeriods($tenant, $before, self::CLOSE_BATCH)) as $state) {
-                try {
-                    $this->service->closeAsSystem($tenant, $state->getPeriodKind(), $state->getPeriodKey());
-                    ++$closed;
-                } catch (Throwable $e) {
-                    // One period that cannot close (a lock, an unreachable directory) never stops the others.
-                    $this->logger?->warning('nowo_crm_kit: the auto-close of a forecast period failed: {error}', ['error' => $e::class]);
+        try {
+            foreach ($this->tenantsOf($only) as $tenant) {
+                foreach ($this->runner->read(fn (): array => $this->store->dueOpenPeriods($tenant, $before, self::CLOSE_BATCH)) as $state) {
+                    $next = $this->runner->write(fn (): ?int => $this->crm->refreshPurge($claim, $this->clock->now()->getTimestamp(), self::CLAIM));
+                    if ($next === null) {
+                        // Another run took the claim over (this one looked dead): it carries on.
+                        return $closed;
+                    }
+                    $claim = $next;
+                    try {
+                        $this->service->closeAsSystem($tenant, $state->getPeriodKind(), $state->getPeriodKey());
+                        ++$closed;
+                    } catch (Throwable $e) {
+                        // One period that cannot close (a lock, an unreachable directory) never stops the others.
+                        $this->logger?->warning('nowo_crm_kit: the auto-close of a forecast period failed: {error}', ['error' => $e::class]);
+                    }
                 }
             }
+        } finally {
+            $this->runner->write(fn () => $this->crm->releasePurge($claim, self::CLAIM));
         }
 
         return $closed;

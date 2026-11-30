@@ -140,7 +140,7 @@ final class GoalUiTest extends ForecastTestCase
         self::assertCount(3, $page->filter('[data-testid="crm-goal-no-progress"]'));
         self::assertCount(1, $page->filter('[data-testid="crm-goal-new"]'));
         self::assertCount(2, $page->filter('[data-testid="crm-goal-edit-open"]'), 'the money goal needs amounts_view');
-        self::assertCount(1, $page->filter('select[name="team"]'), 'the team filter');
+        self::assertCount(0, $page->filter('select[name="team"]'), 'no team goal shown: no team filter (its choices are the teams of the goals shown, no directory call, §13.1)');
 
         // Keyset pages: 12 goals of December, 10 per page.
         $page = $this->page('/crm/goals?kind=month&key=2026-12&per_page=10');

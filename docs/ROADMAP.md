@@ -526,8 +526,6 @@ created, README only).
   - The HubSpot goal property names to confirm on a sandbox account (`hs_assignee_user_id`, `hs_assignee_team_id`,
     `hs_kpi_type` and the type values in `HubSpotGoalProperties`); until then unknown goal types are skipped.
   - ReportKit funnel and team filters on `crm_forecast` / `crm_goals` once ReportKit offers free-text parameters.
-  - `teams.record_visibility` (team managers see their members' records with resource scoping): the key exists, the
-    listener does not yet.
   - The `crm_sla` report type ships with D-1.
 
 ### Block H — knowledge base (WikiBundle `published_spaces`; CrmKit bridge in 0.20.0)

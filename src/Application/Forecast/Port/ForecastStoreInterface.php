@@ -206,6 +206,13 @@ interface ForecastStoreInterface
     /** Blanks the reasons of a deal's override and history (an anonymised deal); how many rows. */
     public function blankDealReasons(TenantRef $tenant, string $dealId): int;
 
+    /**
+     * Blanks the override and history reasons of the deals linked to a contact being erased (contract update 30/11):
+     * the deals locked `FOR UPDATE` in id order (current read), then their forecast rows; categories, dates and actors
+     * stay. Idempotent; how many rows changed.
+     */
+    public function blankContactDealReasons(TenantRef $tenant, string $contactId): int;
+
     /** Deletes up to a batch of history rows older than `$before`; how many. */
     public function purgeChanges(TenantRef $tenant, DateTimeImmutable $before): int;
 

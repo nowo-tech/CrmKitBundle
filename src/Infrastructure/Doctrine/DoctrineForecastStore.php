@@ -655,6 +655,24 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function blankContactDealReasons(TenantRef $tenant, string $contactId): int
+    {
+        $c    = $this->connection();
+        $lock = $c->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
+        $rows = $c->fetchAllAssociative('SELECT id, tenant_id, contact_id FROM ' . $this->table(Deal::class) . ' WHERE tenant_id = ? AND contact_id = ? ORDER BY id' . $lock, [$tenant->value, $contactId]);
+        $n    = 0;
+        foreach ($rows as $row) {
+            if ($row['tenant_id'] === $tenant->value && $row['contact_id'] === $contactId && is_string($row['id'])) {
+                $n += $this->blankDealReasons($tenant, $row['id']);
+            }
+        }
+
+        return $n;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function purgeChanges(TenantRef $tenant, DateTimeImmutable $before): int
     {
         $table = $this->table(ForecastChange::class);

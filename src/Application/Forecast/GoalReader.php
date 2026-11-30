@@ -115,7 +115,7 @@ final readonly class GoalReader implements GoalReaderInterface
             $views = $this->views($context, $calendar, $rows, $memberships, $managed, $members, $all, $manager);
             $last  = $rows === [] ? null : $rows[count($rows) - 1];
 
-            return new GoalPage($views, $more && $last instanceof Goal ? $last->getId() : null);
+            return new GoalPage($views, $more && $last instanceof Goal ? $last->getId() : null, $period, $calendar->shift($period, -1)->key, $calendar->shift($period, 1)->key);
         });
     }
 

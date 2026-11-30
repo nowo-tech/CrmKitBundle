@@ -897,13 +897,13 @@ directory and calendar:
 
 | Request | Calendar | `teams()` | `teamsOf()` | `membersOf()` | `teamsByRefs()` |
 | --- | --- | --- | --- | --- | --- |
-| Forecast page, scope *Me* | 1 | 0 | 1 (member aggregates) | ≤ 1 (own teams, for the min-size rule) | ≤ ⌈shown teams / 100⌉ (labels only; contract update 30/11) |
+| Forecast page, scope *Me* | 1 | 0 | 1 (member aggregates) | ≤ ⌈own teams / 100⌉ (normally 1; the port takes ≤ 100 refs per call) (own teams, for the min-size rule) | ≤ ⌈shown teams / 100⌉ (labels only; contract update 30/11) |
 | Forecast page, scope *My teams* | 1 | 0 | 1 | ⌈managed teams / 100⌉ | ≤ ⌈shown teams / 100⌉ (labels only; contract update 30/11) |
 | Forecast page, scope *Everyone* | 1 | 1 | 1 | ⌈teams / 100⌉ | 0 |
 | Drill-down (team cell) | 1 | 0 | 1 | 1 | 1 |
 | Goals page | 1 | 0 | 1 | ⌈shown teams / 100⌉ | ⌈team goals' teams / 100⌉ |
 | Goal create / update (team) | 1 | 0 | 0 | 0 | 1 |
-| Override (manager rule) and the R-1 read rule (deal forecast row, history, `deal.forecast.get` / `.history`) | 1 | 0 | 1 (the actor) + 1 (the owner, only when the actor is not the owner, lacks `manage` / `forecast_view`, holds `forecast_view_team` and manages a team; the two answers are intersected; contract update 30/11) | 0 | 0 |
+| Override (manager rule) and the R-1 read rule (deal forecast row, history, `deal.forecast.get` / `.history`; every directory method takes the tenant and the kit always passes the current one: an owner the directory does not know in the tenant — `teamsOf()` answers `[]` — never gives manager access; contract update 30/11) | 1 | 0 | 1 (the actor) + 1 (the owner, only when the actor is not the owner, lacks `manage` / `forecast_view`, holds `forecast_view_team` and manages a team; the two answers are intersected; contract update 30/11) | 0 | 0 |
 | Period close | 1 | 1 | 0 | ⌈teams / 100⌉ (chunks of 100) | 1 per chunk of team goals (labels) |
 
 Team aggregates shown to plain members (Q-G-13, B-3) are **never drill-down links** (R-2); the drill-down route and
@@ -992,10 +992,14 @@ override, and asserts no crossed figures and flat memory.
 
 ## 15. GDPR: export, erasure, retention
 
-- **Contacts.** No new table holds contact data (deal ids, categories, figures). A contact's export and erasure are
-  unchanged. Override reasons are free text written by members about a deal; they are blanked when the deal is
-  anonymised (0.15.0 deal anonymisation) and deleted with the deal's purge (override row and history rows deleted by
-  deal id in the purge batch).
+- **Contacts.** No new table holds contact data (deal ids, categories, figures). Override reasons are free text
+  written by members about a deal and may name the customer. **Contract update 30/11:** the kit has no deal
+  anonymisation flow (0.15.0 anonymises person references only), so an anonymised deal counts as a purged one: the
+  deal's purge deletes its override row and history rows by deal id in the purge batch. In addition, a **contact's
+  erasure** (`CrmPersonalDataInterface::erase()`, and the purge of a trashed contact) blanks the current override
+  reason and the history reasons of every deal linked to that contact, in the erasure's write unit, current tenant
+  only: the linked deals are locked `FOR UPDATE` in id order after the contact (records before children), then their
+  forecast rows are updated; categories, numbers, dates and actors stay; a second run changes nothing.
 - **Members (host persons; employee performance data).** `CrmActorPersonalDataInterface` (CONTRACT §16.5) gains the
   kinds `forecast_override` (`overridden_by_id`), `forecast_change` (`actor_id`), `forecast_period` (`closed_by_id`,
   `reopened_by_id`), `forecast_settings` / `stage_forecast` (`updated_by_id`), `goal_assignee`, `goal_author`

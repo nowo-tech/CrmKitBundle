@@ -154,12 +154,17 @@ no change with it off.
 - Stage mappings and overrides are keyed by tenant and id (B-7); directory answers re-checked byte for byte;
   TaskBoard teams and the default report subject resolver refused on multi-tenant hosts.
 - `teams.list` exposes the tenant's team names to any `read` token (R-6, accepted by Beacon).
+- **GDPR (contract update 30/11).** Erasing a contact (`CrmPersonalDataInterface::erase()`, and the purge of a trashed
+  contact) blanks the forecast override reason and the history reasons of the deals linked to it, in the erasure's
+  write unit, current tenant only (categories, dates and actors stay; idempotent): free text about a customer may name
+  them. A deal's own purge deletes its forecast rows. A member's anonymisation marks the HubSpot references of the
+  person's deleted goals as tombstones, so a re-import never brings them back.
 
 ### Not in this release
 
 - Forecast submissions, currency conversion, custom periods, HubSpot hash-based manual-edit protection (a re-import
   overwrites a manual goal edit whenever HubSpot's value differs), the confirmed HubSpot goal property names,
-  ReportKit funnel and team filters, the `teams.record_visibility` listener, `crm_sla` (D-1).
+  ReportKit funnel and team filters, `crm_sla` (D-1).
 
 ## [0.16.2] - 2026-11-30
 

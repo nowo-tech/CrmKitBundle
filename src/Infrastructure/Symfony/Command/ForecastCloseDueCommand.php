@@ -46,7 +46,8 @@ final class ForecastCloseDueCommand extends Command
 
             return Command::INVALID;
         }
-        $output->writeln(sprintf('forecast periods closed: %d', $this->housekeeping->closeDue($only)));
+        $closed = $this->housekeeping->closeDue($only);
+        $output->writeln($closed === null ? 'Another auto-close is running; nothing done.' : sprintf('forecast periods closed: %d', $closed));
 
         return Command::SUCCESS;
     }

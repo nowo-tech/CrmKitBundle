@@ -245,6 +245,7 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\RecordPartsController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\TemplateController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\UiOptions;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\UiSupport;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\CrmKitEvents;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\AdminFilterType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\AffiliationType;
@@ -321,6 +322,7 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmResourceAccessChecker;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\IdentifierActorResolver;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\ScopedRecordVisibility;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\SecurityCrmAccessChecker;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\TeamRecordVisibilityListener;
 use Nowo\CrmKitBundle\NowoCrmKitBundle;
 use Nowo\TransactionDoctrine\ConnectionRepairer;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponseFormatterInterface;
@@ -589,6 +591,11 @@ final class ServiceDefinitions
         $s->alias(CrmTeamDirectoryInterface::class, is_string($teams['directory'] ?? null) && $teams['directory'] !== '' ? $teams['directory'] : NullCrmTeamDirectory::class)->public();
         $s->set(TeamReader::class)->args([service(CrmAccess::class), service(CrmTeamDirectoryInterface::class)])->public();
         $s->alias(CrmTeamReaderInterface::class, TeamReader::class)->public();
+        if (($teams['record_visibility'] ?? false) === true && is_array($config['security'] ?? null) && ($config['security']['resource_scoping'] ?? false) === true) {
+            // 0.17.0 (FR-070): team managers also see the records their members own.
+            $s->set(TeamRecordVisibilityListener::class)->args([service(CrmTeamDirectoryInterface::class)])
+                ->tag('kernel.event_listener', ['event' => CrmKitEvents::RECORD_VISIBILITY, 'method' => 'onVisibility']);
+        }
         $forecastOn = self::forecastOn($config);
         if ($pipeline) {
             self::pipeline($container, $activities, $catalog, $quotesOn, $forecastOn);

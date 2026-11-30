@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Controller;
 
+use LogicException;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastReader;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelReader;
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
@@ -21,7 +22,9 @@ use Nowo\CrmKitBundle\Domain\Service\GoalInput;
 use Nowo\CrmKitBundle\Domain\Service\GoalQuery;
 use Nowo\CrmKitBundle\Domain\Service\GoalReaderInterface;
 use Nowo\CrmKitBundle\Domain\Service\GoalServiceInterface;
+use Nowo\CrmKitBundle\Domain\Value\ExactId;
 use Nowo\CrmKitBundle\Domain\Value\FiscalCalendar;
+use Nowo\CrmKitBundle\Domain\Value\ForecastPeriod;
 use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\GoalFilterType;
@@ -86,19 +89,29 @@ final readonly class GoalController
         return $ui->guard(function () use ($request, $ui): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $q        = $request->query->all();
             $kind     = $this->f->kind($q);
-            $calendar = $this->calendar();
-            $period   = $calendar->byKey($kind, ForecastUi::key($kind, $q) ?? '') ?? $calendar->current($kind, $this->f->now());
+            $key      = ForecastUi::key($kind, $q);
             $metrics  = $this->metricChoices();
             $metric   = is_string($q['metric'] ?? null) && in_array($q['metric'], $metrics, true) ? GoalMetric::from($q['metric']) : null;
             $assignee = GoalAssigneeKind::tryFrom(is_string($q['assignee'] ?? null) ? $q['assignee'] : '');
             $manager  = $ui->can(CrmPermission::GoalsManage);
-            $teams    = $manager || $ui->can(CrmPermission::ForecastView) ? $this->teamChoices() : [];
-            $team     = is_string($q['team'] ?? null) && in_array($q['team'], $teams, true) ? $q['team'] : null;
-            $perPage  = $ui->options->perPage($q['per_page'] ?? null, $ui->pageSize);
-            $filter   = ['kind' => $kind->value, 'key' => $period->key, 'metric' => $metric?->value, 'assignee' => $assignee?->value, 'team' => $team, 'per_page' => $perPage];
-            $after    = $this->f->open('goals', $filter, $q['after'] ?? null);
-            $page     = $this->reader->goals(new GoalQuery($kind, $period->key, $metric, $assignee, $team, $after, $perPage));
-            $filters  = $ui->form(GoalFilterType::class, ['kind' => $kind->value, 'key' => $period->key, 'metric' => $metric?->value, 'assignee' => $assignee?->value, 'team' => $team], ['kinds' => $this->f->kinds(), 'metrics' => $metrics, 'teams' => $teams, 'per_page' => $ui->filterPerPage()], '');
+            // §13.1 budget: no directory call for the filter; the team is any exact id (the reader lists its goals only
+            // when the viewer reads them), the choices are the teams of the goals shown.
+            $team    = is_string($q['team'] ?? null) && ExactId::isValid($q['team']) && ($manager || $ui->can(CrmPermission::ForecastView)) ? $q['team'] : null;
+            $perPage = $ui->options->perPage($q['per_page'] ?? null, $ui->pageSize);
+            $filter  = ['kind' => $kind->value, 'key' => $key, 'metric' => $metric?->value, 'assignee' => $assignee?->value, 'team' => $team, 'per_page' => $perPage];
+            $after   = $this->f->open('goals', $filter, $q['after'] ?? null);
+            $page    = $this->reader->goals(new GoalQuery($kind, $key !== null && ForecastPeriod::keyOf($kind, $key) ? $key : null, $metric, $assignee, $team, $after, $perPage));
+            $period  = $page->period ?? throw new LogicException('The goals page names its period.');
+            $teams   = [];
+            foreach ($page->items as $goal) {
+                if ($goal->assigneeKind === GoalAssigneeKind::Team && $goal->assigneeLabel !== null) {
+                    $teams[$goal->assigneeLabel . (isset($teams[$goal->assigneeLabel]) ? ' (' . $goal->assigneeId . ')' : '')] = $goal->assigneeId;
+                }
+            }
+            if ($team !== null && !in_array($team, $teams, true)) {
+                $teams[$team] = $team;
+            }
+            $filters = $ui->form(GoalFilterType::class, ['kind' => $kind->value, 'key' => $period->key, 'metric' => $metric?->value, 'assignee' => $assignee?->value, 'team' => $team], ['kinds' => $this->f->kinds(), 'metrics' => $metrics, 'teams' => $teams, 'per_page' => $ui->filterPerPage()], '');
             $filters->handleRequest($request);
             $token = $ui->actionToken();
             $rows  = [];
@@ -132,8 +145,8 @@ final readonly class GoalController
                     rowAttributes: static fn (mixed $row): array => is_array($row) && is_string($row['id'] ?? null) ? ['data-testid' => 'crm-goal', 'data-goal' => $row['id']] : [],
                 ),
                 'period'     => $period,
-                'previous'   => $ui->url('nowo_crm_kit_goals', ['key' => $calendar->shift($period, -1)->key] + $base),
-                'next'       => $ui->url('nowo_crm_kit_goals', ['key' => $calendar->shift($period, 1)->key] + $base),
+                'previous'   => $ui->url('nowo_crm_kit_goals', ['key' => $page->previousKey] + $base),
+                'next'       => $ui->url('nowo_crm_kit_goals', ['key' => $page->nextKey] + $base),
                 'more'       => $page->next === null ? null : $ui->url('nowo_crm_kit_goals', ['after' => $this->f->seal('goals', $filter, $page->next)] + $request->query->all()),
                 'first'      => $after === null ? null : $ui->url('nowo_crm_kit_goals', ['after' => null] + $request->query->all()),
                 'crm_dialog' => $manager ? $this->dialogs->shell('goal.new') : null,

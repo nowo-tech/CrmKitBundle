@@ -30,6 +30,9 @@ final class TestTeams implements CrmTeamDirectoryInterface
     /** @var array<string, int> */
     public array $calls = ['teams' => 0, 'teamsOf' => 0, 'membersOf' => 0, 'teamsByRefs' => 0];
 
+    /** @var list<string> the tenant of every call, in order (the kit always passes the current tenant) */
+    public array $tenants = [];
+
     /** @var list<string> team ids answered by every lookup whatever was asked (hostile host) */
     public array $extra = [];
 
@@ -54,6 +57,7 @@ final class TestTeams implements CrmTeamDirectoryInterface
     public function teams(TenantRef $tenant): array
     {
         ++$this->calls['teams'];
+        $this->tenants[] = $tenant->value;
         $out = [];
         foreach ($this->teams[$tenant->value] ?? [] as $id => $name) {
             $out[] = new CrmTeam(new TeamRef((string) $id), new TeamName($name));
@@ -65,6 +69,7 @@ final class TestTeams implements CrmTeamDirectoryInterface
     public function teamsOf(TenantRef $tenant, ActorRef $actor): array
     {
         ++$this->calls['teamsOf'];
+        $this->tenants[] = $tenant->value;
         $out = [];
         foreach ($this->members[$tenant->value] ?? [] as $team => $members) {
             if (isset($members[$actor->value])) {
@@ -78,6 +83,7 @@ final class TestTeams implements CrmTeamDirectoryInterface
     public function membersOf(TenantRef $tenant, array $teams): array
     {
         ++$this->calls['membersOf'];
+        $this->tenants[] = $tenant->value;
         $out = [];
         foreach ([...$teams, ...array_map(static fn (string $id): TeamRef => new TeamRef($id), $this->extra)] as $team) {
             $members = [];
@@ -93,6 +99,7 @@ final class TestTeams implements CrmTeamDirectoryInterface
     public function teamsByRefs(TenantRef $tenant, array $teams): array
     {
         ++$this->calls['teamsByRefs'];
+        $this->tenants[] = $tenant->value;
         $out = [];
         foreach ($teams as $team) {
             if (isset($this->teams[$tenant->value][$team->value])) {

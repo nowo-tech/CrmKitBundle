@@ -10,6 +10,7 @@ use Nowo\CrmKitBundle\Domain\Enum\ForecastScopeFilter;
 use Nowo\CrmKitBundle\Domain\Enum\ForecastScopeKind;
 use Nowo\CrmKitBundle\Domain\Enum\GoalMetric;
 use Nowo\CrmKitBundle\Domain\Enum\PeriodKind;
+use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Service\ForecastDealQuery;
 use Nowo\CrmKitBundle\Domain\Service\ForecastQuery;
 use Nowo\CrmKitBundle\Domain\Service\GoalInput;
@@ -20,6 +21,7 @@ use function array_fill;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function count;
 use function http_build_query;
@@ -121,6 +123,7 @@ final class ForecastBudgetTest extends ForecastTestCase
             ['boss', ['view', 'forecast_view_team'], '/crm/forecast/deals?kind=month&key=2026-10&scope=team&id=t001&category=pipeline', [1, 0, 1, 1, 1]],
             ['boss', ['view', 'edit', 'forecast_view_team'], '/crm/deals/' . $deal, [0, 0, 2, 0, 0]],
             ['boss', ['view', 'edit', 'forecast_view_team'], '/crm/deals/' . $deal . '/forecast/history', [0, 0, 2, 0, 0]],
+            ['ana', ['view', 'forecast_view'], '/crm/goals?kind=month&key=2026-10', [1, 0, 1, 1, 1]],
         ] as [$actor, $grants, $url, $expected]) {
             $this->as($actor, ...$grants);
             $this->assertCalls(function () use ($url): mixed {
@@ -130,10 +133,38 @@ final class ForecastBudgetTest extends ForecastTestCase
                 return null;
             }, $expected, 'page ' . $url);
         }
+        // Every directory call named the current tenant (contract update 30/11: the port always takes the tenant).
+        self::assertSame(['acme'], array_values(array_unique($teams->tenants)));
         // Period close: 1 calendar, 1 teams(), ⌈250 / 100⌉ = 3 membersOf, ⌈120 team goals / 100⌉ = 2 teamsByRefs.
         $this->salesManager();
         $this->assertCalls(fn (): mixed => $this->forecasts()->closePeriod(PeriodKind::Month, '2026-10'), [1, 1, 0, 3, 2], 'period close');
         self::assertSame(250, $this->int("SELECT COUNT(DISTINCT scope_id) FROM nowo_crm_forecast_snapshot WHERE scope_kind = 'team'"));
+    }
+
+    public function testAnOwnerOfAnotherTenantGivesNoManagerAccess(): void
+    {
+        $this->boot();
+        // `boss` manages t1 in acme; `stranger` is a member of t1 only in globex (Beacon: teamsOf() answers [] for a
+        // person outside the tenant), so in acme the intersection of teamsOf(boss) and teamsOf(stranger) is empty.
+        $this->teams()->add('acme', 't1', 'North', ['boss' => 'manager', 'leo' => 'member']);
+        $this->teams()->add('globex', 't1', 'North', ['boss' => 'manager', 'stranger' => 'member']);
+        $this->ctx()->owners['acme']['stranger'] = 'Stranger';
+        $this->salesManager();
+        $f       = $this->funnel();
+        $foreign = $this->dealOf($f['funnel'], 'stranger', '10.00', 'EUR', '2026-11-20');
+        $own     = $this->dealOf($f['funnel'], 'leo', '10.00', 'EUR', '2026-11-20');
+        $this->as('boss', 'view', 'edit', 'forecast_view_team');
+        $this->teams()->tenants = [];
+        self::assertTrue($this->forecastReader()->dealForecast($foreign)->restricted, 'no manager read rule for an owner outside the tenant');
+        try {
+            $this->forecasts()->override($foreign, ForecastCategory::Commit, null, 0);
+            self::fail('no manager override for an owner outside the tenant');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+        self::assertFalse($this->forecastReader()->dealForecast($own)->restricted, 'a member of the managed team in this tenant');
+        self::assertSame(['acme'], array_values(array_unique($this->teams()->tenants)));
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_deal_forecast'));
     }
 
     public function testQueryCountsWith2000DealsAnd50Reps(): void

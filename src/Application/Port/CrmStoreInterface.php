@@ -407,18 +407,19 @@ interface CrmStoreInterface
     /**
      * Claims the single run of the retention purge: the claim row locked without waiting (`FOR UPDATE SKIP LOCKED`;
      * a row locked by the batch of a running purge answers false at once), created when missing, then a conditional
-     * UPDATE: true when free or the claim is older than `$staleBefore` (unix times).
+     * UPDATE: true when free or the claim is older than `$staleBefore` (unix times). **(0.17.0)** `$resource` names
+     * another single-run claim (the forecast auto-close: `__forecast_close__`).
      */
-    public function claimPurge(int $now, int $staleBefore): bool;
+    public function claimPurge(int $now, int $staleBefore, string $resource = '__purge__'): bool;
 
     /**
      * Moves this run's claim from `$claim` to `max($now, $claim + 1)` (once per batch, so a long run is never taken
      * over): the new claim, or null when another run holds it now.
      */
-    public function refreshPurge(int $claim, int $now): ?int;
+    public function refreshPurge(int $claim, int $now, string $resource = '__purge__'): ?int;
 
     /** Frees the purge claim, only while it is still this run's (`value = $claim`). */
-    public function releasePurge(int $claim): void;
+    public function releasePurge(int $claim, string $resource = '__purge__'): void;
 
     /** Active records of the tenant. */
     public function countActive(TenantRef $tenant, SubjectType $type): int;

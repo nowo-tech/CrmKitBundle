@@ -152,7 +152,7 @@ nowo_crm_kit:
     teams:                         # 0.17.0: the host's teams (see "Forecast, goals and teams")
         directory: null            # CrmTeamDirectoryInterface service id; null = NullCrmTeamDirectory (no teams)
         provisioner: null          # CrmTeamProvisionerInterface service id (HubSpot teams import); null = map only
-        record_visibility: false   # reserved (0.17.0 registers no listener for it yet)
+        record_visibility: false   # with security.resource_scoping: team managers also see their members' records
         member_aggregates_min_size: 3   # 0..1000: team figures for plain members only from this size; 0 = never
     forecast:                      # 0.17.0 (phase G): forecast categories, period close, goals
         enabled: false             # needs pipeline.enabled; tables, services, routes, menu entries, report types
@@ -855,7 +855,7 @@ nowo_crm_kit:
 | --- | --- | --- |
 | `teams.directory` | `null` | Service id of your `CrmTeamDirectoryInterface` (rules: USAGE "Teams"); null = `NullCrmTeamDirectory` (no teams: reps and the tenant total only, team goals cannot be created). `nowo_crm_kit.bridge.task_board.team_directory` (TaskBoard teams, defined when TaskBoard's teams and a `CrmTaskBoardUserResolverInterface` service exist) only with the default single-tenant resolver: any other resolver fails the build |
 | `teams.provisioner` | `null` | Service id of your `CrmTeamProvisionerInterface`: the HubSpot teams import may create teams and add members (never removes); null = HubSpot teams are mapped to existing teams only |
-| `teams.record_visibility` | `false` | Reserved for "team managers also see their members' records" with `security.resource_scoping`; **0.17.0 registers no listener for it** (a host adds the members of the teams a person manages through its own `nowo_crm_kit.record_visibility` listener) |
+| `teams.record_visibility` | `false` | With `security.resource_scoping: true`: a person who is a `TeamRole::Manager` of directory teams also sees the records their members own (`TeamRecordVisibilityListener` on `nowo_crm_kit.record_visibility`; one `teamsOf()` and, for a manager, `membersOf()` per 100 managed teams on every dispatch: keep the directory cheap or cached on the host's side) |
 | `teams.member_aggregates_min_size` | `3` | 0..1000. Team totals and team goals are shown to plain members (no `forecast_view`, not the team's manager) only for teams with at least this many members; closed periods count the members frozen at the close; `0` = never. Residual risk: SECURITY "Forecast and goals" |
 | `forecast.enabled` | `false` | The forecast, goals and period close |
 | `forecast.calendar` | `null` | Service id of your `CrmTenantCalendarInterface` (time zone, fiscal start month per tenant); its non-null answers win over the settings page, whose fields then read "set by the host"; null = the kit settings only |

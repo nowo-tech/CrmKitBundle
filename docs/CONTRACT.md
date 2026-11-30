@@ -1623,7 +1623,6 @@ reviews B-1..B-15 and R-1..R-6 and the contract updates of 30/11:
   `updated_by`, `forecast_snapshot.rep`; export `details`; anonymisation deletes the person's goals and rep lines and
   blanks the person's reasons (`gdpr.keep_member_reasons`); retention by `timeline_years` and `snapshot_years`.
 - **Commands.** `nowo:crm-kit:forecast:close-due`, `nowo:crm-kit:forecast:purge-tenant`.
-- **Deviations.** The auto-close has no single-run claim (each period's close is idempotent; a failing period is
-  logged and skipped); `teams.record_visibility` has no listener yet; the HubSpot goals re-import keeps no hash
+- **Deviations.** The HubSpot goals re-import keeps no hash
   (a manual edit is overwritten when HubSpot's value differs); the ReportKit types have no funnel or team parameter
   (ReportKit ^0.3 has no free-text parameter).

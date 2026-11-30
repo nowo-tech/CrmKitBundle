@@ -1,5 +1,7 @@
 # CRM kit, fase A (aziende e contatti). Dominio NowoCrmKitBundle. I parametri sono racchiusi tra %.
 nav:
+    forecast: "Previsioni"
+    goals: "Obiettivi"
     templates: 'Modelli'
     funnels: 'Imbuti'
     deals: 'Trattative'
@@ -426,6 +428,30 @@ import:
         deal_not_imported: 'La sua trattativa non è stata importata.'
         deal_hidden: 'Non puoi modificare la sua trattativa.'
         line_item_refused: 'La sua trattativa l''ha rifiutata (altra valuta, totale troppo grande o troppe righe).'
+        # 0.17.0 (T061): goals and teams.
+        forecast:
+            label: "Obiettivi e team"
+            help: "I team dei proprietari (associati ai vostri team) e gli obiettivi. Gli obiettivi richiedono l'ambito di lettura crm.objects.goals.read; settings.users.teams.read elenca tutti i membri dei team."
+            teams: "Team"
+            goals: "Obiettivi"
+            teams_caption: "Team"
+            team_head: "Team HubSpot"
+            team_label: "Team «%name%» (%count% membri)"
+            team_skip: "Non associare"
+            team_create: "Nuovo team con questo nome"
+            team_option: "%name%"
+            off: "Non importato: la previsione è disattivata."
+            team_skipped: "Team non associato (saltato)."
+            team_unknown: "Il team scelto non esiste più."
+            team_name_invalid: "Il nome del team HubSpot non è un nome di team valido."
+            team_provision_denied: "Il vostro servizio team ha rifiutato questa modifica."
+            team_membership_not_applied: "Membri non aggiunti: nessun servizio team configurato (solo associazione)."
+            owner_unmatched: "Alcuni membri HubSpot non corrispondono a nessun utente del CRM e non sono stati aggiunti."
+            unsupported_goal_type: "Tipo di obiettivo non supportato: saltato."
+            unsupported_period: "Le date dell'obiettivo non sono esattamente un mese, un trimestre o un anno fiscale: saltato."
+            assignee_unmatched: "L'utente o il team dell'obiettivo non corrisponde a nessun utente del CRM o team associato."
+            goal_target_invalid: "Il valore obiettivo non è leggibile."
+            period_closed: "Il periodo dell'obiettivo è chiuso: lasciato invariato."
     steps: 'Passaggi dell''importazione'
     step:
         file: 'File'
@@ -530,6 +556,12 @@ search:
     see_all: 'Mostra tutti i %count%'
 flash:
     conflict:
+        # 0.17.0: forecast and goals.
+        crm_forecast_stale: "Qualcuno ha modificato questa previsione nello stesso momento. Controlla il valore attuale e riprova."
+        crm_forecast_not_open: "Questa trattativa è vinta, persa o nel cestino: la sua categoria di previsione non può cambiare."
+        crm_forecast_period_closed: "Questa trattativa cade in un periodo chiuso: riapri il periodo per cambiarne la categoria."
+        crm_goal_stale: "Qualcuno ha modificato questo obiettivo nello stesso momento. Controllalo e salva di nuovo."
+        crm_goal_period_closed: "Il periodo di questo obiettivo è chiuso: riaprilo per modificarne gli obiettivi."
         crm_quote_number_taken: "Questa serie ha dato un numero già usato. Cambia il formato della serie."
         crm_quote_locked: "Questo preventivo è stato inviato e non può più cambiare: creane una nuova versione."
         crm_quote_send_unavailable: "Non è possibile inviare preventivi: non è installato un generatore di PDF o un mittente e-mail, oppure il PDF non è stato creato. Riprova più tardi."
@@ -545,6 +577,17 @@ flash:
         crm_settings_stale: Qualcuno ha modificato le impostazioni nello stesso momento. Controllale e salva di nuovo.
         crm_write_conflict: 'Un''altra modifica degli stessi dati è arrivata nello stesso momento. Riprova.'
 error:
+    # 0.17.0: forecast and goals.
+    forecast_period: "Questo periodo non è valido: usa 2026-11, 2026-Q1 o FY2026, di un tipo di periodo offerto."
+    forecast_closed_target: "Chiuso deriva solo dalle trattative vinte: scegli un’altra categoria."
+    forecast_reason_required: "Indica un motivo per la modifica."
+    forecast_stage_closed: "Solo le fasi aperte hanno una categoria di previsione."
+    forecast_period_running: "Questo periodo non è ancora finito: potrà essere chiuso al termine."
+    forecast_time_zone: "Usa un fuso orario come Europe/Madrid."
+    goal_metric: "Questa metrica non è disponibile."
+    goal_assignee: "Scegli una persona o un team di questa organizzazione."
+    goal_team_gone: "Il team di questo obiettivo non esiste più: l’obiettivo può solo essere eliminato."
+    goal_exists: "Esiste già un obiettivo per questa metrica, assegnazione, periodo, pipeline e valuta."
     number_format_chars: "Usa solo A-Z, a-z, 0-9, \"/\", \".\", \"_\", \"-\" e i segnaposto."
     number_format_token: "Segnaposto sconosciuto: usa {YYYY}, {YY}, {MM} o {NUM} / {NUM:n}."
     number_format_counter: "Usa esattamente un contatore {NUM} o {NUM:n}."
@@ -627,6 +670,9 @@ error:
     line_items_limit: 'Una trattativa contiene al massimo 200 righe.'
     amount_from_items: 'L''importo di questa trattativa deriva dalle sue righe: modifica invece le righe.'
     hubspot_catalog_off: 'Il catalogo è disattivato.'
+    hubspot_goals_off: "L'importazione di obiettivi e team non è attiva."
+    hubspot_team_create: "Creare team richiede un gestore del CRM e un servizio team configurato dall'host."
+    hubspot_team_provision_failed: "Il servizio team non ha risposto: l'importazione è in pausa. Riprendila più tardi."
     discount_currency_changed: 'La valuta è cambiata: indica di nuovo lo sconto nella nuova valuta.'
 role:
     customer: 'Cliente'
@@ -1169,3 +1215,269 @@ quote:
         done_rejected: "Grazie: la tua risposta al preventivo %number% è stata registrata."
         gone: "Questo link non è disponibile."
         limited: "Troppe richieste. Attendi qualche minuto e riprova."
+# 0.17.0: the ReportKit report types (crm_forecast, crm_goals, crm_activity).
+report_kit:
+    crm_forecast:
+        title: "Previsione CRM"
+        description: "Categorie di previsione per venditore e team in un periodo, rispetto agli obiettivi."
+        section: "Previsione"
+    crm_goals:
+        title: "Obiettivi CRM"
+        description: "Obiettivi di un periodo con il loro avanzamento."
+        section: "Obiettivi"
+    crm_activity:
+        title: "Attività CRM"
+        description: "Chiamate, riunioni ed e-mail registrate per persona in un intervallo."
+        section: "Attività"
+    param:
+        kind: "Periodo"
+        offset: "Periodi da quello attuale"
+        scope: "Ambito"
+        currency: "Valuta"
+        metric: "Metrica"
+        assignee: "Assegnatario"
+        scope_me: "Io"
+        scope_teams: "I miei team"
+        scope_all: "Tutti"
+        metric_all: "Tutte le metriche"
+        metric_won_amount: "Importo vinto"
+        metric_deals_created: "Trattative create"
+        metric_activities_logged: "Attività registrate"
+        metric_tickets_closed: "Ticket chiusi"
+        assignee_all: "Persone e team"
+        assignee_actor: "Persone"
+        assignee_team: "Team"
+    col:
+        line: "Riga"
+        kind: "Tipo"
+        count: "%category% (trattative)"
+        amount: "%category% (importo)"
+        weighted: "Ponderato"
+        attainment: "Raggiungimento (%)"
+        assignee: "Assegnatario"
+        metric: "Metrica"
+        name: "Nome"
+        target: "Obiettivo"
+        attained: "Raggiunto"
+        pace: "Ritmo"
+        person: "Persona"
+        total: "Totale"
+    category:
+        closed: "Chiuso"
+        commit: "Impegno"
+        best_case: "Caso migliore"
+        pipeline: "Pipeline"
+    scope:
+        rep: "Persona"
+        team: "Team"
+        tenant: "Totale"
+    line:
+        total: "Totale"
+        unassigned: "Non assegnato"
+    metric:
+        won_amount: "Importo vinto"
+        deals_created: "Trattative create"
+        activities_logged: "Attività registrate"
+        tickets_closed: "Ticket chiusi"
+    pace:
+        ahead: "In anticipo"
+        on_track: "In linea"
+        behind: "In ritardo"
+    kind:
+        call: "Chiamate"
+        meeting: "Riunioni"
+        email: "E-mail"
+    filters:
+        period: "Periodo %period% (dal %from% al %to%), limiti nel fuso orario dell'organizzazione %zone%"
+        forecast: "ambito %scope%, valuta %currency%"
+        goals: "%metric%, %assignee%"
+        window: "Dal %from% al %to%, giorni nel fuso orario dell'organizzazione %zone%"
+    unavailable:
+        none: "Non disponibile."
+        checker: "Non disponibile: il controllo di accesso per persona non è configurato."
+    amounts_hidden: "Gli importi sono nascosti: solo conteggi e percentuali."
+    team_gone: "Il team non esiste più"
+# 0.17.0: the forecast and goal pages (UI).
+forecast:
+    title: "Previsioni"
+    caption: "Previsioni di %period%"
+    zone_line: "Orari in %zone%; anno fiscale da %month%."
+    period_label: "%key% (%from% – %to%)"
+    period_nav: "Periodo"
+    previous: "Periodo precedente"
+    next: "Periodo successivo"
+    current: "Periodo attuale"
+    scope_nav: "Previsioni di chi"
+    scope:
+        me: "Io"
+        teams: "I miei team"
+        all: "Tutti"
+    kind:
+        month: "Mese"
+        quarter: "Trimestre"
+        year: "Anno fiscale"
+    month:
+        '1': "gennaio"
+        '2': "febbraio"
+        '3': "marzo"
+        '4': "aprile"
+        '5': "maggio"
+        '6': "giugno"
+        '7': "luglio"
+        '8': "agosto"
+        '9': "settembre"
+        '10': "ottobre"
+        '11': "novembre"
+        '12': "dicembre"
+    category:
+        pipeline: "Pipeline"
+        best_case: "Caso migliore"
+        commit: "Impegno"
+        closed: "Chiuso (vinto)"
+        omitted: "Escluso"
+    source:
+        stage: "Dalla fase"
+        override: "Impostato a mano"
+        outcome: "Dall’esito (vinta)"
+        set_by: "Impostato da %name% il %date%"
+    col:
+        line: "Commerciale o team"
+        weighted: "Ponderato"
+        goal: "Obiettivo"
+        attainment: "Raggiungimento"
+        gap: "Distanza dall’obiettivo"
+        source: "Origine"
+    cell: "%count% · %amount%"
+    goal_set: "Obiettivo fissato"
+    team_line: "%team% · %count% membri"
+    total: "Totale"
+    unassigned: "Senza proprietario"
+    status:
+        closed: "Chiuso"
+    closed_by: "Chiuso il %date% da %name%."
+    closed_at: "Chiuso il %date%."
+    amounts_hidden: "Gli importi sono nascosti: vedi solo conteggi e percentuali."
+    too_small: "%team%: troppo piccolo per mostrare i dati del team."
+    hidden_deals: "%count% trattative che non puoi aprire sono contate ma non elencate."
+    no_close_date: "%count% trattative aperte senza data di chiusura"
+    overdue: "%count% trattative aperte con data di chiusura passata"
+    not_in_forecast: "Fuori dalle previsioni"
+    empty: "Niente da prevedere in questo periodo"
+    empty_hint: "Qui compaiono le trattative con chiusura prevista nel periodo e quelle vinte in esso."
+    pager: "Pagine"
+    first_page: "Prima pagina"
+    filter:
+        kind: "Periodo"
+        category: "Categoria"
+        currency: "Valuta"
+        first_currency: "Valuta più usata"
+    deals:
+        title: "%category% · %line%"
+        period: "Periodo %period%"
+        back: "Torna alle previsioni"
+        empty: "Nessuna trattativa in questa cella."
+    override:
+        title: "Categoria di previsione"
+        intro: "Scegli in quale categoria conta questa trattativa, o lascia decidere la sua fase."
+        category: "Categoria"
+        from_stage: "Dalla fase (nessuna modifica manuale)"
+        reason: "Motivo (facoltativo)"
+        reason_required: "Motivo"
+        change: "Cambia categoria"
+        saved: "La categoria di previsione è stata salvata."
+    history:
+        title: "Cronologia delle previsioni"
+        open: "Cronologia"
+        empty: "Ancora nessuna modifica."
+        older: "Modifiche precedenti"
+        close: "Chiudi"
+        system: "Il sistema"
+        set: "impostata su %category%"
+        cleared: "tornata alla categoria della fase"
+        effective: "%before% → %after%"
+    deal:
+        title: "Previsioni"
+    close:
+        open: "Chiudi periodo"
+        title: "Chiudi %period%"
+        intro: "La chiusura congela i dati e gli obiettivi di questo periodo; i cambi di categoria delle sue trattative sono rifiutati finché non viene riaperto."
+        submit: "Chiudi periodo"
+        done: "Il periodo %period% è chiuso."
+    reopen:
+        title: "Riapri periodo"
+        confirm: "Riaprire questo periodo? I suoi dati tornano a essere calcolati e i suoi obiettivi possono cambiare."
+        done: "Il periodo %period% è di nuovo aperto."
+    mapping:
+        open: "Categorie di previsione"
+        card: "Categorie di previsione"
+        card_intro: "Scegli la categoria di previsione che ogni fase aperta dà alle sue trattative."
+        title: "Categorie di previsione di %funnel%"
+        intro: "La categoria che ogni fase aperta dà alle sue trattative a meno che qualcuno la cambi. Le trattative vinte sono sempre chiuse."
+        none: "Questa pipeline non ha fasi aperte."
+        default: "Pipeline (predefinita)"
+        saved: "Le categorie di previsione sono state salvate."
+    settings:
+        title: "Previsioni"
+        fiscal_start_month: "L’anno fiscale inizia a"
+        fiscal_help: "Cambiarlo non sposta gli obiettivi esistenti né i periodi chiusi."
+        time_zone: "Fuso orario"
+        default_zone: "Predefinito dell’installazione"
+        set_by_host: "Impostato dall’applicazione ospite."
+        reason_required: "Richiedi un motivo per cambiare la categoria di una trattativa"
+        snapshot_years: "Anni di conservazione dei dati dei periodi chiusi (1-10)"
+        saved: "Le impostazioni delle previsioni sono state salvate."
+        fiscal_changed: "L’inizio dell’anno fiscale è cambiato. Gli obiettivi aperti di trimestre e anno mantengono le loro date: controllali nella pagina Obiettivi."
+goal:
+    title: "Obiettivi"
+    new: "Nuovo obiettivo"
+    edit: "Modifica obiettivo"
+    delete: "Elimina"
+    delete_confirm: "Eliminare questo obiettivo?"
+    created: "L’obiettivo è stato creato."
+    saved: "L’obiettivo è stato salvato."
+    deleted: "L’obiettivo è stato eliminato."
+    empty: "Nessun obiettivo in questo periodo"
+    empty_hint: "Qui compaiono gli obiettivi fissati per te o per i tuoi team."
+    empty_hint_manager: "Crea un obiettivo per una persona o un team."
+    col:
+        goal: "Obiettivo"
+        assignee: "Per"
+        target: "Traguardo"
+        progress: "Avanzamento"
+        pace: "Ritmo"
+    metric:
+        won_amount: "Importo vinto"
+        deals_created: "Trattative create"
+        activities_logged: "Attività registrate"
+        tickets_closed: "Ticket chiusi"
+    assignee:
+        actor: "Una persona"
+        team: "Un team"
+    filter:
+        any_metric: "Qualsiasi metrica"
+        any_assignee: "Persone e team"
+        any_team: "Qualsiasi team"
+    form:
+        period_kind: "Tipo di periodo"
+        name: "Nome (facoltativo)"
+        metric: "Metrica"
+        assignee_kind: "Assegnato a"
+        actor: "Persona"
+        team: "Team"
+        pick_actor: "Scegli una persona"
+        pick_team: "Scegli un team"
+        period_key: "Periodo"
+        period_key_help: "2026-11 per un mese, 2026-Q1 per un trimestre, FY2026 per un anno fiscale."
+        amount: "Importo traguardo"
+        currency: "Valuta"
+        count: "Quantità traguardo"
+    team_gone: "Il team non esiste più"
+    team_gone_hint: "Non conteggiato: il team non esiste più. Elimina l’obiettivo."
+    no_progress: "Avanzamento non visibile"
+    progress_label: "%attained% · %percent%"
+    final: "Definitivo"
+    other_currency: "%count% trattative vinte in altre valute non sono conteggiate."
+    pace:
+        ahead: "In anticipo"
+        on_track: "In linea"
+        behind: "In ritardo"

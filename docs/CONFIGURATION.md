@@ -151,7 +151,7 @@ nowo_crm_kit:
             prefix: /api           # routes under <prefix>/crm/v1
             authenticator: null    # a CrmApiAuthenticatorInterface service id; null = the firewall user + default_grant
             tenant_resolver: null  # a CrmApiTenantResolverInterface service id; null = the configured tenant resolver
-            default_grant: { level: view, amounts: false, consents: false, destructive: false }
+            default_grant: { level: view, amounts: false, consents: false, destructive: false, operations: [] }   # 0.17.0 operations: forecast.period.close, forecast.period.reopen (only when listed; level manage)
     quotes:    { enabled: false }  # phase C, quotes (0.5.0)
     invoices:  { enabled: false }  # phase D, invoices (0.6.0)
     portal:    { enabled: false }  # phase F, customer portal (0.7.0)
@@ -590,6 +590,10 @@ bundle's SearchKit groups and of the other nowo-tech bundles' tab icons:
 | `fields` | Custom fields | `tabler:forms` |
 | `settings` | Settings | `tabler:settings` |
 | `funnels` | Funnels (with `pipeline.enabled`) | `tabler:filter` |
+| `templates` | Templates (0.13.0, with `templates.enabled`) | `tabler:mail` |
+| `products` | Products (0.14.0, with `catalog.enabled`) | `tabler:package` |
+| `forecast` | Forecast (0.17.0, with `forecast.enabled`) | `tabler:chart-line` |
+| `goals` | Goals (0.17.0, with `forecast.enabled`) | `tabler:target` |
 
 UiKit draws a Tabler name with `nowo_ui_kit.icon_set: tabler-icons` (the Tabler webfont the host loads) or `ux_icon`
 (Symfony UX Icons with the Tabler set available, e.g. on-demand Iconify or locally imported icons). Any other icon set

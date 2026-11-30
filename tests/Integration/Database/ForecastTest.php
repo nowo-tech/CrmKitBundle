@@ -24,9 +24,9 @@ final class ForecastTest extends ForecastTestCase
     {
         $this->boot();
         $this->salesManager();
-        $f    = $this->funnel();
-        $a    = $this->dealOf($f['funnel'], 'ana', '100.00', 'EUR', '2026-11-20', 'A');
-        $b    = $this->dealOf($f['funnel'], 'leo', '50.50', 'EUR', '2026-11-25', 'B');
+        $f = $this->funnel();
+        $a = $this->dealOf($f['funnel'], 'ana', '100.00', 'EUR', '2026-11-20', 'A');
+        $b = $this->dealOf($f['funnel'], 'leo', '50.50', 'EUR', '2026-11-25', 'B');
         $this->dealOf($f['funnel'], 'ana', '10.00', 'EUR', '2026-12-02', 'C');
         $view = $this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, null, ForecastScopeFilter::All));
         self::assertSame('2026-11', $view->period->key);

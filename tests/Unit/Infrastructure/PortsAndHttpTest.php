@@ -136,9 +136,10 @@ final class PortsAndHttpTest extends TestCase
         $tokens->setToken(new UsernamePasswordToken($user, 'main', ['ROLE_CRM']));
         self::assertSame('ana', (new SecurityCrmAccessChecker($areas, $resource, $tokens))->currentActor()?->value);
         $map = static fn (SecurityCrmAccessChecker $c): array => array_map(static fn (CrmPermission $p): bool => $c->isGranted($p, $tenant), CrmPermission::cases());
-        // view edit manage amounts campaigns quotes_send create delete import export erase
-        self::assertSame([true, false, false, true, true, false, false, false, false, true, false], $map($checker));
-        self::assertSame([true, false, false, true, true, false, false, false, false, true, false], $map(new SecurityCrmAccessChecker(new class implements CrmKitAccessCheckerInterface {
+        // view edit manage amounts campaigns quotes_send create delete import export erase forecast_view forecast_view_team goals_manage
+        // (0.17.0: the default checker's forecast roles are ROLE_ADMIN; a checker without the forecast interface fails closed, B-1)
+        self::assertSame([true, false, false, true, true, false, false, false, false, true, false, false, false, false], $map($checker));
+        self::assertSame([true, false, false, true, true, false, false, false, false, true, false, false, false, false], $map(new SecurityCrmAccessChecker(new class implements CrmKitAccessCheckerInterface {
             public function canAccess(?object $user): bool
             {
                 return true;

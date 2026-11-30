@@ -194,6 +194,9 @@ interface ForecastStoreInterface
      */
     public function teamMaps(TenantRef $tenant, string $accountId): array;
 
+    /** 0.17.0 (T061): deletes the tenant's HubSpot team map rows (the connection was removed, §15); how many. */
+    public function deleteTeamMaps(TenantRef $tenant): int;
+
     /** Un-maps the team map rows pointing at a host team; how many. */
     public function unmapTeam(TenantRef $tenant, string $teamId): int;
 

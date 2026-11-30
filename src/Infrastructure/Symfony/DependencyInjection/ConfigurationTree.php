@@ -16,6 +16,7 @@ use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\NodeBuilder;
 use Symfony\Component\HttpClient\HttpClient;
 
+use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_unique;
@@ -179,7 +180,7 @@ final class ConfigurationTree
             ->scalarNode('per_page_row_class')->defaultNull()->info('0.10.2: extra CSS classes on the row of the compact "Rows per page" select (UiKit FilterField rowClass), e.g. a host pager class ("issue-filters__pager"). null = none.')
                 ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || preg_match('/^[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*$/D', $v) !== 1))->thenInvalid('ui.per_page_row_class holds CSS class names separated by single spaces; got %s.')->end()
             ->end()
-            ->arrayNode('tab_icons')->info('0.7.0: the icon of an area tab, by area (' . implode(', ', array_keys(UiOptions::DEFAULT_TAB_ICONS)) . '), merged over the built-in Tabler set (companies: tabler:building, contacts: tabler:users, deals: tabler:briefcase, tags: tabler:tags, fields: tabler:forms, settings: tabler:settings, funnels: tabler:filter; 0.13.0 templates: tabler:mail; 0.14.0 products: tabler:package). An icon name "[prefix:]name" as UiKit takes it; "" or null = no icon (the tab shows its label in every tab style). Name only the areas you change. Decoration only: the access checks decide which tabs show.')
+            ->arrayNode('tab_icons')->info('0.7.0: the icon of an area tab, by area (' . implode(', ', array_keys(UiOptions::DEFAULT_TAB_ICONS)) . '), merged over the built-in Tabler set (companies: tabler:building, contacts: tabler:users, deals: tabler:briefcase, tags: tabler:tags, fields: tabler:forms, settings: tabler:settings, funnels: tabler:filter; 0.13.0 templates: tabler:mail; 0.14.0 products: tabler:package; 0.17.0 forecast: tabler:chart-line, goals: tabler:target). An icon name "[prefix:]name" as UiKit takes it; "" or null = no icon (the tab shows its label in every tab style). Name only the areas you change. Decoration only: the access checks decide which tabs show.')
                 ->useAttributeAsKey('area')->normalizeKeys(false)
                 ->scalarPrototype()->end()
                 ->defaultValue([])
@@ -358,6 +359,11 @@ final class ConfigurationTree
         $grant->booleanNode('amounts')->defaultFalse()->end();
         $grant->booleanNode('consents')->defaultFalse()->end();
         $grant->booleanNode('destructive')->defaultFalse()->end();
+        // 0.17.0: operations outside the default token capabilities, granted only when listed (the period close / reopen).
+        $grant->arrayNode('operations')->info('0.17.0: operations a firewall user gets only when listed: forecast.period.close, forecast.period.reopen (also needs level manage).')
+            ->scalarPrototype()->end()->defaultValue([])
+            ->validate()->ifTrue(static fn (array $v): bool => array_filter($v, static fn (mixed $o): bool => !in_array($o, ['forecast.period.close', 'forecast.period.reopen'], true)) !== [])->thenInvalid('api.http.default_grant.operations lists only forecast.period.close and forecast.period.reopen.')->end()
+        ->end();
         $grant->end()->end();
         $http->end()->end();
         $api->end()->end();

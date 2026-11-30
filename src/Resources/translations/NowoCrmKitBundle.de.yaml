@@ -1,5 +1,7 @@
 # CRM-Kit, Phase A (Unternehmen und Kontakte). Domain NowoCrmKitBundle. Parameter stehen in %.
 nav:
+    forecast: "Prognose"
+    goals: "Ziele"
     templates: 'Vorlagen'
     funnels: 'Trichter'
     deals: 'Deals'
@@ -426,6 +428,30 @@ import:
         deal_not_imported: 'Ihre Verkaufschance wurde nicht importiert.'
         deal_hidden: 'Sie dürfen ihre Verkaufschance nicht ändern.'
         line_item_refused: 'Ihre Verkaufschance hat sie abgelehnt (andere Währung, zu große Summe oder zu viele Positionen).'
+        # 0.17.0 (T061): goals and teams.
+        forecast:
+            label: "Ziele und Teams"
+            help: "Die Teams der Besitzer (Ihren Teams zugeordnet) und die Ziele. Für Ziele ist der Lesebereich crm.objects.goals.read nötig; settings.users.teams.read listet alle Teammitglieder."
+            teams: "Teams"
+            goals: "Ziele"
+            teams_caption: "Teams"
+            team_head: "HubSpot-Team"
+            team_label: "Team „%name%“ (%count% Mitglieder)"
+            team_skip: "Nicht zuordnen"
+            team_create: "Neues Team mit diesem Namen"
+            team_option: "%name%"
+            off: "Nicht importiert: die Prognose ist ausgeschaltet."
+            team_skipped: "Team nicht zugeordnet (übersprungen)."
+            team_unknown: "Das gewählte Team existiert nicht mehr."
+            team_name_invalid: "Der Name des HubSpot-Teams ist kein gültiger Teamname."
+            team_provision_denied: "Ihr Team-Dienst hat diese Änderung abgelehnt."
+            team_membership_not_applied: "Mitglieder nicht hinzugefügt: kein Team-Dienst konfiguriert (nur Zuordnung)."
+            owner_unmatched: "Einige HubSpot-Mitglieder passen zu keinem CRM-Benutzer und wurden nicht hinzugefügt."
+            unsupported_goal_type: "Zieltyp nicht unterstützt: übersprungen."
+            unsupported_period: "Die Daten des Ziels entsprechen nicht genau einem Monat, Quartal oder Geschäftsjahr: übersprungen."
+            assignee_unmatched: "Benutzer oder Team des Ziels passen zu keinem CRM-Benutzer oder zugeordneten Team."
+            goal_target_invalid: "Der Zielwert kann nicht gelesen werden."
+            period_closed: "Der Zeitraum des Ziels ist abgeschlossen: unverändert gelassen."
     steps: 'Importschritte'
     step:
         file: 'Datei'
@@ -530,6 +556,12 @@ search:
     see_all: 'Alle %count% anzeigen'
 flash:
     conflict:
+        # 0.17.0: forecast and goals.
+        crm_forecast_stale: "Jemand hat diese Prognose im selben Moment geändert. Prüfe den aktuellen Wert und versuche es erneut."
+        crm_forecast_not_open: "Dieser Deal ist gewonnen, verloren oder im Papierkorb: Seine Prognosekategorie kann sich nicht ändern."
+        crm_forecast_period_closed: "Dieser Deal liegt in einem abgeschlossenen Zeitraum: Öffne den Zeitraum wieder, um seine Kategorie zu ändern."
+        crm_goal_stale: "Jemand hat dieses Ziel im selben Moment geändert. Prüfe es und speichere erneut."
+        crm_goal_period_closed: "Der Zeitraum dieses Ziels ist abgeschlossen: Öffne ihn wieder, um seine Ziele zu ändern."
         crm_quote_number_taken: "Diese Serie hat eine bereits vergebene Nummer erzeugt. Ändern Sie das Format der Serie."
         crm_quote_locked: "Dieses Angebot wurde gesendet und kann nicht mehr geändert werden: Erstellen Sie eine neue Version."
         crm_quote_send_unavailable: "Angebote können nicht gesendet werden: Es ist kein PDF-Renderer oder E-Mail-Versand installiert, oder das PDF konnte nicht erstellt werden. Versuchen Sie es später erneut."
@@ -545,6 +577,17 @@ flash:
         crm_settings_stale: Jemand hat die Einstellungen gleichzeitig geändert. Prüfen Sie sie und speichern Sie erneut.
         crm_write_conflict: 'Eine andere Änderung derselben Daten kam im selben Moment an. Versuchen Sie es erneut.'
 error:
+    # 0.17.0: forecast and goals.
+    forecast_period: "Dieser Zeitraum ist ungültig: Verwende 2026-11, 2026-Q1 oder FY2026 einer angebotenen Zeitraumart."
+    forecast_closed_target: "Abgeschlossen ergibt sich nur aus gewonnenen Deals: Wähle eine andere Kategorie."
+    forecast_reason_required: "Gib einen Grund für die Änderung an."
+    forecast_stage_closed: "Nur offene Phasen haben eine Prognosekategorie."
+    forecast_period_running: "Dieser Zeitraum ist noch nicht vorbei: Er kann nach seinem Ende abgeschlossen werden."
+    forecast_time_zone: "Verwende eine Zeitzone wie Europe/Madrid."
+    goal_metric: "Diese Kennzahl ist nicht verfügbar."
+    goal_assignee: "Wähle eine Person oder ein Team dieser Organisation."
+    goal_team_gone: "Das Team dieses Ziels gibt es nicht mehr: Das Ziel kann nur gelöscht werden."
+    goal_exists: "Für diese Kennzahl, Zuordnung, diesen Zeitraum, Trichter und diese Währung gibt es bereits ein Ziel."
     number_format_chars: "Nur A-Z, a-z, 0-9, „/“, „.“, „_“, „-“ und die Platzhalter verwenden."
     number_format_token: "Unbekannter Platzhalter: {YYYY}, {YY}, {MM} oder {NUM} / {NUM:n} verwenden."
     number_format_counter: "Genau einen Zähler {NUM} oder {NUM:n} verwenden."
@@ -627,6 +670,9 @@ error:
     line_items_limit: 'Eine Verkaufschance kann höchstens 200 Positionen enthalten.'
     amount_from_items: 'Der Betrag dieser Verkaufschance stammt aus ihren Positionen: Ändern Sie stattdessen die Positionen.'
     hubspot_catalog_off: 'Der Katalog ist ausgeschaltet.'
+    hubspot_goals_off: "Der Import von Zielen und Teams ist nicht eingeschaltet."
+    hubspot_team_create: "Zum Anlegen von Teams sind ein CRM-Manager und ein vom Host konfigurierter Team-Dienst nötig."
+    hubspot_team_provision_failed: "Der Team-Dienst hat nicht geantwortet: der Import pausiert. Setzen Sie ihn später fort."
     discount_currency_changed: 'Die Währung hat sich geändert: Geben Sie den Rabatt in der neuen Währung erneut an.'
 role:
     customer: 'Kunde'
@@ -1169,3 +1215,269 @@ quote:
         done_rejected: "Vielen Dank: Ihre Antwort auf Angebot %number% wurde gespeichert."
         gone: "Dieser Link ist nicht verfügbar."
         limited: "Zu viele Anfragen. Warten Sie einige Minuten und versuchen Sie es erneut."
+# 0.17.0: the ReportKit report types (crm_forecast, crm_goals, crm_activity).
+report_kit:
+    crm_forecast:
+        title: "CRM-Prognose"
+        description: "Prognosekategorien je Vertriebsmitarbeiter und Team für einen Zeitraum, im Vergleich zu den Zielen."
+        section: "Prognose"
+    crm_goals:
+        title: "CRM-Ziele"
+        description: "Ziele eines Zeitraums mit ihrem Fortschritt."
+        section: "Ziele"
+    crm_activity:
+        title: "CRM-Aktivität"
+        description: "Anrufe, Termine und E-Mails je Person in einem Zeitraum."
+        section: "Aktivitäten"
+    param:
+        kind: "Zeitraum"
+        offset: "Zeiträume ab dem aktuellen"
+        scope: "Umfang"
+        currency: "Währung"
+        metric: "Kennzahl"
+        assignee: "Zugewiesen an"
+        scope_me: "Ich"
+        scope_teams: "Meine Teams"
+        scope_all: "Alle"
+        metric_all: "Alle Kennzahlen"
+        metric_won_amount: "Gewonnener Betrag"
+        metric_deals_created: "Erstellte Deals"
+        metric_activities_logged: "Erfasste Aktivitäten"
+        metric_tickets_closed: "Geschlossene Tickets"
+        assignee_all: "Personen und Teams"
+        assignee_actor: "Personen"
+        assignee_team: "Teams"
+    col:
+        line: "Zeile"
+        kind: "Art"
+        count: "%category% (Deals)"
+        amount: "%category% (Betrag)"
+        weighted: "Gewichtet"
+        attainment: "Zielerreichung (%)"
+        assignee: "Zugewiesen an"
+        metric: "Kennzahl"
+        name: "Name"
+        target: "Ziel"
+        attained: "Erreicht"
+        pace: "Tempo"
+        person: "Person"
+        total: "Gesamt"
+    category:
+        closed: "Abgeschlossen"
+        commit: "Zusage"
+        best_case: "Bestenfalls"
+        pipeline: "Pipeline"
+    scope:
+        rep: "Person"
+        team: "Team"
+        tenant: "Gesamt"
+    line:
+        total: "Gesamt"
+        unassigned: "Nicht zugewiesen"
+    metric:
+        won_amount: "Gewonnener Betrag"
+        deals_created: "Erstellte Deals"
+        activities_logged: "Erfasste Aktivitäten"
+        tickets_closed: "Geschlossene Tickets"
+    pace:
+        ahead: "Voraus"
+        on_track: "Im Plan"
+        behind: "Im Rückstand"
+    kind:
+        call: "Anrufe"
+        meeting: "Termine"
+        email: "E-Mails"
+    filters:
+        period: "Zeitraum %period% (%from% bis %to%), Grenzen in der Zeitzone der Organisation %zone%"
+        forecast: "Umfang %scope%, Währung %currency%"
+        goals: "%metric%, %assignee%"
+        window: "%from% bis %to%, Tage in der Zeitzone der Organisation %zone%"
+    unavailable:
+        none: "Nicht verfügbar."
+        checker: "Nicht verfügbar: keine Zugriffsprüfung je Person konfiguriert."
+    amounts_hidden: "Beträge sind ausgeblendet: nur Anzahlen und Prozentwerte."
+    team_gone: "Team existiert nicht mehr"
+# 0.17.0: the forecast and goal pages (UI).
+forecast:
+    title: "Prognose"
+    caption: "Prognose für %period%"
+    zone_line: "Zeiten in %zone%; Geschäftsjahr ab %month%."
+    period_label: "%key% (%from% – %to%)"
+    period_nav: "Zeitraum"
+    previous: "Vorheriger Zeitraum"
+    next: "Nächster Zeitraum"
+    current: "Aktueller Zeitraum"
+    scope_nav: "Wessen Prognose"
+    scope:
+        me: "Ich"
+        teams: "Meine Teams"
+        all: "Alle"
+    kind:
+        month: "Monat"
+        quarter: "Quartal"
+        year: "Geschäftsjahr"
+    month:
+        '1': "Januar"
+        '2': "Februar"
+        '3': "März"
+        '4': "April"
+        '5': "Mai"
+        '6': "Juni"
+        '7': "Juli"
+        '8': "August"
+        '9': "September"
+        '10': "Oktober"
+        '11': "November"
+        '12': "Dezember"
+    category:
+        pipeline: "Pipeline"
+        best_case: "Best Case"
+        commit: "Commit"
+        closed: "Abgeschlossen (gewonnen)"
+        omitted: "Ausgelassen"
+    source:
+        stage: "Aus der Phase"
+        override: "Von Hand gesetzt"
+        outcome: "Aus dem Ergebnis (gewonnen)"
+        set_by: "Gesetzt von %name% am %date%"
+    col:
+        line: "Vertrieb oder Team"
+        weighted: "Gewichtet"
+        goal: "Ziel"
+        attainment: "Zielerreichung"
+        gap: "Abstand zum Ziel"
+        source: "Quelle"
+    cell: "%count% · %amount%"
+    goal_set: "Ziel gesetzt"
+    team_line: "%team% · %count% Mitglieder"
+    total: "Gesamt"
+    unassigned: "Ohne Verantwortliche"
+    status:
+        closed: "Abgeschlossen"
+    closed_by: "Abgeschlossen am %date% von %name%."
+    closed_at: "Abgeschlossen am %date%."
+    amounts_hidden: "Beträge sind ausgeblendet: Du siehst nur Anzahlen und Prozente."
+    too_small: "%team%: zu klein, um Teamzahlen zu zeigen."
+    hidden_deals: "%count% Deals, die du nicht öffnen kannst, werden gezählt, aber nicht aufgeführt."
+    no_close_date: "%count% offene Deals ohne Abschlussdatum"
+    overdue: "%count% offene Deals mit vergangenem Abschlussdatum"
+    not_in_forecast: "Nicht in der Prognose"
+    empty: "In diesem Zeitraum gibt es nichts zu prognostizieren"
+    empty_hint: "Hier erscheinen Deals mit erwartetem Abschluss im Zeitraum und die darin gewonnenen."
+    pager: "Seiten"
+    first_page: "Erste Seite"
+    filter:
+        kind: "Zeitraum"
+        category: "Kategorie"
+        currency: "Währung"
+        first_currency: "Häufigste Währung"
+    deals:
+        title: "%category% · %line%"
+        period: "Zeitraum %period%"
+        back: "Zurück zur Prognose"
+        empty: "Kein Deal in dieser Zelle."
+    override:
+        title: "Prognosekategorie"
+        intro: "Wähle, in welcher Kategorie dieser Deal zählt, oder lass seine Phase entscheiden."
+        category: "Kategorie"
+        from_stage: "Aus der Phase (keine manuelle Kategorie)"
+        reason: "Grund (optional)"
+        reason_required: "Grund"
+        change: "Kategorie ändern"
+        saved: "Die Prognosekategorie wurde gespeichert."
+    history:
+        title: "Prognoseverlauf"
+        open: "Verlauf"
+        empty: "Noch keine Änderung."
+        older: "Ältere Änderungen"
+        close: "Schließen"
+        system: "Das System"
+        set: "auf %category% gesetzt"
+        cleared: "zurück zur Kategorie der Phase"
+        effective: "%before% → %after%"
+    deal:
+        title: "Prognose"
+    close:
+        open: "Zeitraum abschließen"
+        title: "%period% abschließen"
+        intro: "Das Abschließen friert die Zahlen und Ziele dieses Zeitraums ein; Kategorieänderungen seiner Deals werden bis zur Wiedereröffnung abgelehnt."
+        submit: "Zeitraum abschließen"
+        done: "Der Zeitraum %period% ist abgeschlossen."
+    reopen:
+        title: "Zeitraum wieder öffnen"
+        confirm: "Diesen Zeitraum wieder öffnen? Seine Zahlen werden wieder live berechnet und seine Ziele können sich ändern."
+        done: "Der Zeitraum %period% ist wieder offen."
+    mapping:
+        open: "Prognosekategorien"
+        card: "Prognosekategorien"
+        card_intro: "Wähle die Prognosekategorie, die jede offene Phase ihren Deals gibt."
+        title: "Prognosekategorien von %funnel%"
+        intro: "Die Kategorie, die jede offene Phase ihren Deals gibt, sofern niemand sie ändert. Gewonnene Deals sind immer abgeschlossen."
+        none: "Dieser Trichter hat keine offene Phase."
+        default: "Pipeline (Standard)"
+        saved: "Die Prognosekategorien wurden gespeichert."
+    settings:
+        title: "Prognose"
+        fiscal_start_month: "Das Geschäftsjahr beginnt im"
+        fiscal_help: "Eine Änderung verschiebt weder bestehende Ziele noch abgeschlossene Zeiträume."
+        time_zone: "Zeitzone"
+        default_zone: "Standard der Installation"
+        set_by_host: "Von der Host-Anwendung festgelegt."
+        reason_required: "Für die Änderung der Kategorie eines Deals ist ein Grund nötig"
+        snapshot_years: "Jahre, die die Zahlen abgeschlossener Zeiträume aufbewahrt werden (1-10)"
+        saved: "Die Prognoseeinstellungen wurden gespeichert."
+        fiscal_changed: "Der Beginn des Geschäftsjahres hat sich geändert. Offene Quartals- und Jahresziele behalten ihre Daten: Prüfe sie auf der Seite Ziele."
+goal:
+    title: "Ziele"
+    new: "Neues Ziel"
+    edit: "Ziel bearbeiten"
+    delete: "Löschen"
+    delete_confirm: "Dieses Ziel löschen?"
+    created: "Das Ziel wurde angelegt."
+    saved: "Das Ziel wurde gespeichert."
+    deleted: "Das Ziel wurde gelöscht."
+    empty: "Kein Ziel in diesem Zeitraum"
+    empty_hint: "Hier erscheinen die Ziele für dich oder deine Teams."
+    empty_hint_manager: "Lege ein Ziel für eine Person oder ein Team an."
+    col:
+        goal: "Ziel"
+        assignee: "Für"
+        target: "Zielwert"
+        progress: "Fortschritt"
+        pace: "Tempo"
+    metric:
+        won_amount: "Gewonnener Betrag"
+        deals_created: "Angelegte Deals"
+        activities_logged: "Erfasste Aktivitäten"
+        tickets_closed: "Geschlossene Tickets"
+    assignee:
+        actor: "Eine Person"
+        team: "Ein Team"
+    filter:
+        any_metric: "Jede Kennzahl"
+        any_assignee: "Personen und Teams"
+        any_team: "Jedes Team"
+    form:
+        period_kind: "Art des Zeitraums"
+        name: "Name (optional)"
+        metric: "Kennzahl"
+        assignee_kind: "Zugeordnet an"
+        actor: "Person"
+        team: "Team"
+        pick_actor: "Person wählen"
+        pick_team: "Team wählen"
+        period_key: "Zeitraum"
+        period_key_help: "2026-11 für einen Monat, 2026-Q1 für ein Quartal, FY2026 für ein Geschäftsjahr."
+        amount: "Zielbetrag"
+        currency: "Währung"
+        count: "Zielanzahl"
+    team_gone: "Team gibt es nicht mehr"
+    team_gone_hint: "Nicht gezählt: Das Team gibt es nicht mehr. Lösche das Ziel."
+    no_progress: "Fortschritt nicht sichtbar"
+    progress_label: "%attained% · %percent%"
+    final: "Endgültig"
+    other_currency: "%count% gewonnene Deals in anderen Währungen werden nicht gezählt."
+    pace:
+        ahead: "Voraus"
+        on_track: "Im Plan"
+        behind: "Im Rückstand"

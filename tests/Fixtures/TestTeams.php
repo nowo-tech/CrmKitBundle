@@ -33,6 +33,9 @@ final class TestTeams implements CrmTeamDirectoryInterface
     /** @var list<string> team ids answered by every lookup whatever was asked (hostile host) */
     public array $extra = [];
 
+    /**
+     * @param array<string, string> $members actor => role
+     */
     public function add(string $tenant, string $id, string $name, array $members = []): self
     {
         $this->teams[$tenant][$id] = $name;

@@ -8,6 +8,7 @@ use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalog;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalogOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCursorCodec;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiDealOperations;
+use Nowo\CrmKitBundle\Api\Operation\CrmApiForecastOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiGuard;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiIdempotency;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiNextActionOperations;
@@ -59,6 +60,7 @@ use Nowo\CrmKitBundle\Application\HostLinkService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotCatalogWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotConnectionService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotEngagementWriter;
+use Nowo\CrmKitBundle\Application\HubSpot\HubSpotForecastWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotImportService;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotRecordWriter;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotRunner;
@@ -222,6 +224,10 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityRecordBlock;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogDealBlock;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastDealBlock;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastUi;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\GoalController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\HubSpotImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ImportController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\PipelineAdminController;
@@ -250,7 +256,13 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\EngagementType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\FeedFilterType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\FieldDefinitionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\FilterType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastFilterType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastMappingType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastOverrideType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastSettingsType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\FunnelType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\GoalFilterType;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\GoalType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\HostLinkType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\HubSpotConnectType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\HubSpotMappingType;
@@ -562,8 +574,8 @@ final class ServiceDefinitions
         $s->set(CountersRebuildCommand::class)->args([service(CrmStoreInterface::class), service(PlanCounter::class), service(TransactionRunnerInterface::class), $housekeeping])->tag('console.command');
 
         // HTTP.
-        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn, $quotesOn])->tag('routing.loader');
-        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn, $quotesOn])->tag('routing.loader');
+        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn, $quotesOn, self::forecastOn($config)])->tag('routing.loader');
+        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn, $quotesOn, self::forecastOn($config)])->tag('routing.loader');
         $s->set(PublicRouteLoader::class)->args([$quotesOn, param($p . 'quotes.public_path')])->tag('routing.loader');
         $s->set(DomainExceptionListener::class)->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 32]);
         if (interface_exists(ConflictResponseFormatterInterface::class)) {
@@ -599,7 +611,7 @@ final class ServiceDefinitions
             self::templates($container, $pipeline);
         }
         if ($hubspot) {
-            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline), $catalog);
+            self::hubspot($container, $config, self::hubspotActivities($activities, $pipeline), $catalog, self::hubspotGoals($config));
         }
         if ($messenger) {
             $s->set(ImportRunDispatcherInterface::class, MessengerImportRunDispatcher::class)->args([service('messenger.default_bus'), $clock]);
@@ -612,13 +624,13 @@ final class ServiceDefinitions
                 ->tag('kernel.event_listener', ['event' => self::WORKER_MESSAGE_FAILED, 'method' => 'clear', 'priority' => -2048]);
         }
         if ($api) {
-            self::api($container, $pipeline, $catalog, $quotesOn, self::forecastFallback($config));
+            self::api($container, $pipeline, $catalog, $quotesOn, self::forecastFallback($config), $forecastOn);
         }
         if ($ui) {
-            self::ui($container, self::tabIcons($config['ui']), $templates, $catalog);
+            self::ui($container, self::tabIcons($config['ui']), $templates, $catalog, $forecastOn);
         }
         if ($ui && $pipeline) {
-            self::pipelineUi($container, $catalog, $quotesOn);
+            self::pipelineUi($container, $catalog, $quotesOn, $forecastOn, $activities);
         }
         if ($ui && $activities) {
             self::activitiesUi($container, $mentions, $templates);
@@ -627,7 +639,7 @@ final class ServiceDefinitions
             self::templatesUi($container, $pipeline);
         }
         if ($ui && $hubspot) {
-            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline), $catalog ? [HubSpotCatalog::Product->value, HubSpotCatalog::LineItem->value] : []])->public()->tag('controller.service_arguments');
+            $s->set(HubSpotImportController::class)->args([service(UiSupport::class), service(HubSpotConnectionServiceInterface::class), service(HubSpotImportServiceInterface::class), service(ImportServiceInterface::class), param($p . 'import.sync_chunks'), self::hubspotActivities($activities, $pipeline), $catalog ? [HubSpotCatalog::Product->value, HubSpotCatalog::LineItem->value] : [], self::hubspotGoals($config) ? ['teams', 'goals'] : []])->public()->tag('controller.service_arguments');
             foreach ([HubSpotConnectType::class, HubSpotStartType::class, HubSpotMappingType::class] as $type) {
                 $s->set($type)->tag('form.type');
             }
@@ -674,6 +686,19 @@ final class ServiceDefinitions
     }
 
     /**
+     * Whether the HubSpot import offers goals and teams (0.17.0, T061): `import.hubspot.enabled`, `import.hubspot.goals`
+     * and `forecast.enabled` (with `pipeline.enabled`).
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function hubspotGoals(array $config): bool
+    {
+        $import = is_array($config['import'] ?? null) ? $config['import'] : [];
+
+        return self::hubspotOn($config) && self::forecastOn($config) && is_array($import['hubspot'] ?? null) && ($import['hubspot']['goals'] ?? true) === true;
+    }
+
+    /**
      * Whether `import.messenger.enabled` (0.10.0).
      *
      * @param array<string, mixed> $config
@@ -709,8 +734,9 @@ final class ServiceDefinitions
      * @param array<string, mixed> $config
      * @param list<string> $activities the engagement kinds imported
      * @param bool $catalog 0.14.0: `catalog.enabled` (products and line items imported)
+     * @param bool $goals 0.17.0: goals and teams imported ({@see self::hubspotGoals()})
      */
-    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = [], bool $catalog = false): void
+    private static function hubspot(ContainerConfigurator $container, array $config, array $activities = [], bool $catalog = false, bool $goals = false): void
     {
         $s       = $container->services();
         $p       = self::P;
@@ -737,6 +763,9 @@ final class ServiceDefinitions
         if ($catalog) {
             $s->set(HubSpotCatalogWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(CatalogStoreInterface::class), service(PipelineStoreInterface::class), service(LineItemTotals::class), service(HubSpotRecordWriter::class)]);
         }
+        if ($goals) {
+            $s->set(HubSpotForecastWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(ForecastSupport::class), service(CrmActorDirectoryInterface::class), service(CrmTeamProvisionerInterface::class)->nullOnInvalid()]);
+        }
         $s->set(HubSpotRunner::class)->args([
             service(WriteSupport::class),
             service(HubSpotStoreInterface::class),
@@ -753,10 +782,11 @@ final class ServiceDefinitions
             param($p . 'import.hubspot.rate_limit.max_retry_after'),
             service(HubSpotEngagementWriter::class),
             $catalog ? service(HubSpotCatalogWriter::class) : null,
+            $goals ? service(HubSpotForecastWriter::class) : null,
         ]);
-        $s->set(HubSpotConnectionService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(CrmSecretBoxInterface::class), param($p . 'import.hubspot.connect_rate_limit.limit'), param($p . 'import.hubspot.connect_rate_limit.interval'), service('logger')->nullOnInvalid()]);
+        $s->set(HubSpotConnectionService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(CrmSecretBoxInterface::class), param($p . 'import.hubspot.connect_rate_limit.limit'), param($p . 'import.hubspot.connect_rate_limit.interval'), service('logger')->nullOnInvalid(), self::forecastOn($config) ? service(ForecastStoreInterface::class) : null]);
         $s->alias(HubSpotConnectionServiceInterface::class, HubSpotConnectionService::class)->public();
-        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities, $catalog]);
+        $s->set(HubSpotImportService::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(HubSpotReaderInterface::class), service(HubSpotTokenOpener::class), param($p . 'import.messenger.enabled'), param($p . 'import.hubspot.browse_rate_limit.limit'), param($p . 'import.hubspot.browse_rate_limit.interval'), service('logger')->nullOnInvalid(), $activities, $catalog, $goals ? service(HubSpotForecastWriter::class) : null]);
         $s->alias(HubSpotImportServiceInterface::class, HubSpotImportService::class)->public();
         $s->set(SecretsRotateCommand::class)->args([service(HubSpotStoreInterface::class), service(CrmSecretBoxInterface::class), service(TransactionRunnerInterface::class), $clock, service('logger')->nullOnInvalid()])->tag('console.command');
     }
@@ -1039,7 +1069,7 @@ final class ServiceDefinitions
      * The API (0.3.0, only with `api.enabled`): the operations, the principal caller, the idempotency store and, with
      * `api.http.enabled`, the `/crm/v1` routes' controller and error listener.
      */
-    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false, bool $quotes = false, bool $forecastFallback = false): void
+    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false, bool $quotes = false, bool $forecastFallback = false, bool $forecast = false): void
     {
         $s = $container->services();
         $p = self::P;
@@ -1047,7 +1077,7 @@ final class ServiceDefinitions
         $s->alias(CrmApiIdempotencyStoreInterface::class, DoctrineCrmApiIdempotencyStore::class)->public();
         $s->set(PrincipalCallerFactory::class)->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service(ScopedRecordVisibility::class), service(CrmActorDirectoryInterface::class), service(CrmActorResolverInterface::class), $forecastFallback]);
         $s->alias(CrmApiCallerFactoryInterface::class, PrincipalCallerFactory::class)->public();
-        $s->set(CrmApiOperations::class)->args([$pipeline, $catalog, $quotes])->public();
+        $s->set(CrmApiOperations::class)->args([$pipeline, $catalog, $quotes, $forecast])->public();
         $s->set(CrmApiGuard::class)->args([service(CrmAccess::class), service(CrmApiCallerFactoryInterface::class), service(CrmApiOperations::class)]);
         $s->set(CrmApiIdempotency::class)->args([service(CrmApiIdempotencyStoreInterface::class), service($p . 'clock'), param($p . 'api.idempotency_ttl_seconds')]);
         $s->set(CrmApiWriter::class)->args([service(CrmApiGuard::class), service(CrmApiIdempotency::class)]);
@@ -1069,15 +1099,17 @@ final class ServiceDefinitions
         $s->set(CrmApiCatalogOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiCursorCodec::class), $cat, $pipe])->public();
         // 0.16.0: the quote operations (404 while the quotes are off).
         $s->set(CrmApiQuoteOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), $quotes ? service(DealReader::class) : null, $quotes ? service(QuoteReader::class) : null, $quotes ? service(QuoteService::class) : null])->public();
+        // 0.17.0: the forecast, goal and team operations (404 while the forecast is off).
+        $s->set(CrmApiForecastOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiCursorCodec::class), $forecast ? service(ForecastReader::class) : null, $forecast ? service(ForecastService::class) : null, $forecast ? service(GoalReader::class) : null, $forecast ? service(GoalService::class) : null, $forecast ? service(TeamReader::class) : null])->public();
         $s->set(CrmApiNextActionOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), $pipe])->public();
         $s->set(ApiPurgeIdempotencyCommand::class)->args([service(CrmApiIdempotencyStoreInterface::class), service($p . 'clock')])->tag('console.command');
 
         // HTTP (api.http.enabled): the routes come from the loader; the controller and the error listener are cheap.
-        $s->set(SecurityUserCrmApiAuthenticator::class)->args([service('security.token_storage')->nullOnInvalid(), ['level' => param($p . 'api.http.default_grant.level'), 'amounts' => param($p . 'api.http.default_grant.amounts'), 'consents' => param($p . 'api.http.default_grant.consents'), 'destructive' => param($p . 'api.http.default_grant.destructive')], service(CrmActorResolverInterface::class)]);
+        $s->set(SecurityUserCrmApiAuthenticator::class)->args([service('security.token_storage')->nullOnInvalid(), ['level' => param($p . 'api.http.default_grant.level'), 'amounts' => param($p . 'api.http.default_grant.amounts'), 'consents' => param($p . 'api.http.default_grant.consents'), 'destructive' => param($p . 'api.http.default_grant.destructive'), 'operations' => param($p . 'api.http.default_grant.operations')], service(CrmActorResolverInterface::class)]);
         $s->set(ConfiguredCrmApiTenantResolver::class)->args([service(CrmTenantResolverInterface::class)]);
         $s->alias(CrmApiAuthenticatorInterface::class, $p . 'api.authenticator');
         $s->alias(CrmApiTenantResolverInterface::class, $p . 'api.tenant_resolver');
-        $s->set(CrmApiController::class)->args([service(CrmApiAuthenticatorInterface::class), service(CrmApiTenantResolverInterface::class), service(CrmApiReadOperations::class), service(CrmApiRecordOperations::class), service(CrmApiRelationOperations::class), service(CrmApiDealOperations::class), service(CrmApiNextActionOperations::class), param($p . 'api.page_size'), service(CrmApiCatalogOperations::class), service(CrmApiQuoteOperations::class)])->public()->tag('controller.service_arguments');
+        $s->set(CrmApiController::class)->args([service(CrmApiAuthenticatorInterface::class), service(CrmApiTenantResolverInterface::class), service(CrmApiReadOperations::class), service(CrmApiRecordOperations::class), service(CrmApiRelationOperations::class), service(CrmApiDealOperations::class), service(CrmApiNextActionOperations::class), param($p . 'api.page_size'), service(CrmApiCatalogOperations::class), service(CrmApiQuoteOperations::class), service(CrmApiForecastOperations::class)])->public()->tag('controller.service_arguments');
         $s->set(CrmApiExceptionListener::class)->args([service('nowo_transaction_doctrine.conflict_response_policy'), service('logger')->nullOnInvalid()])
             ->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 128]);
     }
@@ -1085,12 +1117,26 @@ final class ServiceDefinitions
     /**
      * The funnel pages (0.3.0, with `ui.enabled` and `pipeline.enabled`).
      */
-    private static function pipelineUi(ContainerConfigurator $container, bool $catalog = false, bool $quotes = false): void
+    private static function pipelineUi(ContainerConfigurator $container, bool $catalog = false, bool $quotes = false, bool $forecast = false, bool $activities = false): void
     {
-        $s      = $container->services();
-        $p      = self::P;
-        $block  = null;
-        $quoted = null;
+        $s         = $container->services();
+        $p         = self::P;
+        $block     = null;
+        $quoted    = null;
+        $forecasts = null;
+        if ($forecast) {
+            // 0.17.0: the forecast and goal pages, the deal page's Forecast row and the funnel mapping; their forms and
+            // the history always open in their own dialog.
+            $s->set($p . 'forecast_dialogs', PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid(), true, ForecastController::DIALOG]);
+            $s->set(ForecastUi::class)->args([service(UiSupport::class), service(CrmApiCursorCodec::class), service(PipelineForms::class), service($p . 'clock'), param($p . 'forecast.periods')]);
+            $s->set(ForecastDealBlock::class)->args([service(ForecastUi::class), service(ForecastReaderInterface::class), service($p . 'forecast_dialogs')]);
+            $s->set(ForecastController::class)->args([service(ForecastUi::class), service(ForecastReader::class), service(ForecastServiceInterface::class), service(FunnelReader::class), service($p . 'forecast_dialogs')])->public()->tag('controller.service_arguments');
+            $s->set(GoalController::class)->args([service(ForecastUi::class), service(GoalReaderInterface::class), service(GoalServiceInterface::class), service(ForecastServiceInterface::class), service(ForecastReader::class), service(CrmTeamReaderInterface::class), service(FunnelReader::class), service($p . 'forecast_dialogs'), param($p . 'forecast.goals.metrics'), $activities])->public()->tag('controller.service_arguments');
+            foreach ([ForecastFilterType::class, ForecastOverrideType::class, ForecastMappingType::class, GoalFilterType::class, GoalType::class] as $type) {
+                $s->set($type)->tag('form.type');
+            }
+            $forecasts = service(ForecastDealBlock::class);
+        }
         if ($quotes) {
             // 0.16.0: the quote pages and the deal page's quotes section; their forms always open in their own dialog.
             $s->set($p . 'quote_dialogs', PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid(), true, QuoteController::DIALOG]);
@@ -1110,8 +1156,8 @@ final class ServiceDefinitions
             $block = service(CatalogDealBlock::class);
         }
         $s->set(PipelineForms::class)->args([service(RecordForms::class), service(CrmReaderInterface::class), param($p . 'pipeline.lost_reasons')]);
-        $s->set(PipelineController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(DealService::class), service(NextActionService::class), service(PartyStageService::class), service(PipelineForms::class), service(CrmAccess::class), service(CrmApiCursorCodec::class), service(PipelineDialogs::class), service(CrmReaderInterface::class), $block, $quoted])->public()->tag('controller.service_arguments');
-        $s->set(PipelineAdminController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(FunnelService::class), service(FunnelStatistics::class), service(PipelineForms::class), service(CrmAccess::class), service(PipelineDialogs::class), $block])->public()->tag('controller.service_arguments');
+        $s->set(PipelineController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(DealService::class), service(NextActionService::class), service(PartyStageService::class), service(PipelineForms::class), service(CrmAccess::class), service(CrmApiCursorCodec::class), service(PipelineDialogs::class), service(CrmReaderInterface::class), $block, $quoted, $forecasts])->public()->tag('controller.service_arguments');
+        $s->set(PipelineAdminController::class)->args([service(UiSupport::class), service(FunnelReader::class), service(FunnelService::class), service(FunnelStatistics::class), service(PipelineForms::class), service(CrmAccess::class), service(PipelineDialogs::class), $block, $forecast])->public()->tag('controller.service_arguments');
         $s->set(PipelineDialogs::class)->args([service(UiSupport::class), service(RemoteDialogResponder::class)->nullOnInvalid()]);
         $s->set(PipelineRecordBlock::class)->args([service(UiSupport::class), service(FunnelReader::class), service(DealReader::class), service(PartyStageService::class), service(NextActionService::class), service(PipelineForms::class), service(PipelineDialogs::class)]);
         foreach ([DealFilterType::class, DealType::class, FunnelType::class, StageType::class, StageMoveType::class, NextActionType::class, StatsFilterType::class, LifecycleType::class] as $type) {
@@ -1141,12 +1187,12 @@ final class ServiceDefinitions
      *
      * @param array<string, string|null> $tabIcons host overrides of the area tab icons
      */
-    private static function ui(ContainerConfigurator $container, array $tabIcons, bool $templates = false, bool $catalog = false): void
+    private static function ui(ContainerConfigurator $container, array $tabIcons, bool $templates = false, bool $catalog = false, bool $forecast = false): void
     {
         $s = $container->services();
         $p = self::P;
         $s->set(UiOptions::class)->args([param($p . 'ui.row_actions'), param($p . 'ui.header_actions'), param($p . 'ui.record_actions'), param($p . 'ui.record_tabs'), param($p . 'ui.filters_fold'), param($p . 'ui.filters_slot'), param($p . 'ui.list_tabs'), param($p . 'ui.admin_create'), param($p . 'ui.settings_width'), $tabIcons, param($p . 'ui.list_per_page'), param($p . 'ui.record_create'), param($p . 'ui.pipeline_forms'), ['companies' => param($p . 'ui.filters_more.companies'), 'contacts' => param($p . 'ui.filters_more.contacts'), 'deals' => param($p . 'ui.filters_more.deals')], param($p . 'ui.per_page_position'), param($p . 'ui.search_width'), param($p . 'ui.per_page_row_class')]);
-        $s->set(UiSupport::class)->args([service('twig'), service('router'), service('form.factory'), service(CrmKitGuard::class), service('translator'), service('security.csrf.token_manager'), param($p . 'ui.layout'), param($p . 'ui.page_size'), param($p . 'pipeline.enabled'), service(UiOptions::class), $templates, $catalog]);
+        $s->set(UiSupport::class)->args([service('twig'), service('router'), service('form.factory'), service(CrmKitGuard::class), service('translator'), service('security.csrf.token_manager'), param($p . 'ui.layout'), param($p . 'ui.page_size'), param($p . 'pipeline.enabled'), service(UiOptions::class), $templates, $catalog, $forecast]);
         $s->set(RecordForms::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), tagged_iterator(CrmHostObjectResolverInterface::HOST_OBJECT_TAG), param($p . 'gdpr.purposes'), service(PartyCatalogue::class)]);
         $s->set(RecordPage::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), service(CrmAccess::class), service(RecordForms::class), service(PipelineRecordBlock::class)->nullOnInvalid(), service(ActivityRecordBlock::class)->nullOnInvalid()]);
         $s->set(RecordController::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), service(RecordServiceInterface::class), service(MergeServiceInterface::class), service(CrmExporterInterface::class), service(RecordForms::class), service(RecordPage::class), service(ImportServiceInterface::class), service(RemoteDialogResponder::class)->nullOnInvalid(), param($p . 'import.hubspot.enabled')])->public()->tag('controller.service_arguments');
@@ -1158,7 +1204,10 @@ final class ServiceDefinitions
         foreach ([ActionType::class, AdminFilterType::class, AffiliationType::class, ConsentType::class, FieldDefinitionType::class, FilterType::class, HostLinkType::class, ImportConfirmType::class, ImportUploadType::class, MergePickType::class, MergeType::class, NoteType::class, RecordType::class, SettingsType::class, TagType::class, TagsAssignType::class] as $type) {
             $s->set($type)->tag('form.type');
         }
-        $s->set(AdminController::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), service(TagServiceInterface::class), service(FieldServiceInterface::class), service(CrmSettingsInterface::class), service(CrmAccess::class), service(RemoteDialogResponder::class)->nullOnInvalid()])->public()->tag('controller.service_arguments');
+        $s->set(AdminController::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), service(TagServiceInterface::class), service(FieldServiceInterface::class), service(CrmSettingsInterface::class), service(CrmAccess::class), service(RemoteDialogResponder::class)->nullOnInvalid(), $forecast ? service(ForecastServiceInterface::class) : null])->public()->tag('controller.service_arguments');
+        if ($forecast) {
+            $s->set(ForecastSettingsType::class)->tag('form.type');
+        }
     }
 
     /**

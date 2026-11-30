@@ -611,6 +611,14 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
     }
 
     /**
+     * {@inheritDoc} (Called by the HubSpot connection service only, which exists only with the HubSpot group mapped.)
+     */
+    public function deleteTeamMaps(TenantRef $tenant): int
+    {
+        return (int) $this->connection()->executeStatement('DELETE FROM ' . $this->table(TeamMap::class) . ' WHERE tenant_id = ? AND source = ?', [$tenant->value, ExternalRef::HUBSPOT]);
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function unmapTeam(TenantRef $tenant, string $teamId): int

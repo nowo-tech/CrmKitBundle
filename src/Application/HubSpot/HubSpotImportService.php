@@ -30,14 +30,17 @@ use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotList;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotProperty;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotPropertyView;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotSchemaView;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotTeam;
 use Nowo\CrmKitBundle\Domain\Read\TagView;
 use Nowo\CrmKitBundle\Domain\Service\HubSpotImportServiceInterface;
+use Nowo\CrmKitBundle\Domain\Value\CrmTeam;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotImportScope;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotMapping;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotObjectId;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotToken;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\TagName;
+use Nowo\CrmKitBundle\Domain\Value\TeamName;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Psr\Log\LoggerInterface;
 
@@ -73,6 +76,8 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
      * @param list<string> $activities 0.12.0: the engagement kinds the configuration imports (`notes`, `calls`,
      *                                 `meetings` with `activities.enabled`; `tasks` with `pipeline.enabled` too)
      * @param bool $catalog 0.14.0: `catalog.enabled` (products and line items may be imported)
+     * @param HubSpotForecastWriter|null $forecast 0.17.0: goals and teams may be imported (`forecast.enabled` and
+     *                                             `import.hubspot.goals`)
      */
     public function __construct(
         private WriteSupport $support,
@@ -85,6 +90,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
         private ?LoggerInterface $logger = null,
         private array $activities = [],
         private bool $catalog = false,
+        private ?HubSpotForecastWriter $forecast = null,
     ) {
     }
 
@@ -139,6 +145,15 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
         if ($scope->lists !== []) {
             $scopes[] = self::LISTS_SCOPE;
         }
+        if ($scope->teams || $scope->goals) {
+            // 0.17.0: goals and teams only with the forecast and import.hubspot.goals; goal targets need their scope.
+            if (!$this->forecast instanceof HubSpotForecastWriter) {
+                throw InvalidInputException::field('forecast', 'error.hubspot_goals_off');
+            }
+            if ($scope->goals) {
+                $scopes[] = HubSpotTeams::GOALS_SCOPE;
+            }
+        }
         foreach ($scopes as $needed) {
             if (!in_array($needed, $connection->getScopes(), true)) {
                 throw InvalidInputException::field('objects', 'error.hubspot_scope_missing');
@@ -150,7 +165,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             foreach ([...$scope->objects, ...$scope->activities, ...$scope->catalog] as $object) {
                 $total += $this->reader->count($token, $object);
             }
-            $currency = in_array(HubSpotCatalog::Product, $scope->catalog, true) ? $this->reader->currency($token) : null;
+            $currency = in_array(HubSpotCatalog::Product, $scope->catalog, true) || $scope->goals ? $this->reader->currency($token) : null;
             $kinds    = [];
             foreach ($scope->lists === [] ? [] : $this->reader->lists($token, $scope->lists) as $list) {
                 $kinds[$list->id->value] = $list->object;
@@ -183,7 +198,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             $import->startCursor($state->toArray());
             $import->choosePolicy($policy);
             $this->support->store->add($import); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
-            $this->support->audit($effects, $context, 'crm.hubspot.import_started', $scope->subjectType(), $id, ['objects' => count($scope->objects), 'activities' => count($scope->activities), 'catalog' => count($scope->catalog), 'lists' => count($scope->lists), 'rows' => $total]);
+            $this->support->audit($effects, $context, 'crm.hubspot.import_started', $scope->subjectType(), $id, ['objects' => count($scope->objects), 'activities' => count($scope->activities), 'catalog' => count($scope->catalog), 'lists' => count($scope->lists), 'rows' => $total, 'teams' => (int) $scope->teams, 'goals' => (int) $scope->goals]);
 
             return $id;
         });
@@ -194,13 +209,13 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
      */
     public function schema(string $importId): HubSpotSchemaView
     {
-        $context         = $this->support->access->context(CrmPermission::Import);
-        $import          = $this->support->read(fn (): Import => $this->import($context->tenant, $importId));
-        [, $token]       = $this->open($context, true);
-        $scope           = $this->scope($import);
-        $mapping         = $this->mapping($import);
-        [$fields, $tags] = $this->support->read(fn (): array => [$this->customKeys($context->tenant, $scope), array_map(static fn (Tag $t): TagView => new TagView($t->getId(), $t->getName(), $t->getColour(), $t->getVersion()), $this->support->store->tags($context->tenant))]);
-        $properties      = [];
+        $context              = $this->support->access->context(CrmPermission::Import);
+        $import               = $this->support->read(fn (): Import => $this->import($context->tenant, $importId));
+        [$connection, $token] = $this->open($context, true);
+        $scope                = $this->scope($import);
+        $mapping              = $this->mapping($import);
+        [$fields, $tags]      = $this->support->read(fn (): array => [$this->customKeys($context->tenant, $scope), array_map(static fn (Tag $t): TagView => new TagView($t->getId(), $t->getName(), $t->getColour(), $t->getVersion()), $this->support->store->tags($context->tenant))]);
+        $properties           = [];
 
         try {
             foreach ($scope->objects as $object) {
@@ -216,11 +231,13 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
             foreach ($scope->lists === [] ? [] : $this->reader->lists($token, $scope->lists) as $list) {
                 $lists[] = ['list' => $list, 'tag' => $mapping->lists[$list->id->value] ?? HubSpotMapping::CREATE];
             }
+            $hubTeams = $scope->teams && $this->forecast instanceof HubSpotForecastWriter ? HubSpotTeams::read($this->reader, $token, $connection->getScopes(), 100) : [];
         } catch (HubSpotException $e) {
             throw HubSpotErrors::input('mapping', $e);
         }
+        [$teams, $hostTeams, $canCreate] = $this->teamChoices($context, $connection, $hubTeams, $mapping);
 
-        return new HubSpotSchemaView($import->getId(), $properties, $lists, $tags, $import->getVersion());
+        return new HubSpotSchemaView($import->getId(), $properties, $lists, $tags, $import->getVersion(), $teams, $hostTeams, $canCreate);
     }
 
     /**
@@ -252,7 +269,11 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
                 throw InvalidInputException::field('mapping', 'import.error.mapping');
             }
         }
-        [, $token] = $this->open($context, true);
+        $forecast = $this->forecast;
+        if ($mapping->teams !== [] && (!$scope->teams || !$forecast instanceof HubSpotForecastWriter)) {
+            throw InvalidInputException::field('mapping', 'import.error.mapping');
+        }
+        [$connection, $token] = $this->open($context, true);
 
         try {
             foreach ($mapping->properties as $object => $map) {
@@ -263,6 +284,9 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
                         throw InvalidInputException::field('mapping', 'import.error.mapping');
                     }
                 }
+            }
+            if ($forecast instanceof HubSpotForecastWriter && $mapping->teams !== []) {
+                $this->checkTeams($context, $forecast, HubSpotTeams::read($this->reader, $token, $connection->getScopes(), 100), $mapping);
             }
         } catch (HubSpotException $e) {
             throw HubSpotErrors::input('mapping', $e);
@@ -285,7 +309,7 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
                 foreach ($mapping->lists as $list => $choice) {
                     $lists[(string) $list] = $this->tagOf($context, $state->account, (string) $list, $choice, $names[(string) $list] ?? null);
                 }
-                $resolved = new HubSpotMapping($mapping->properties, $lists);
+                $resolved = new HubSpotMapping($mapping->properties, $lists, $mapping->teams);
                 $token    = $this->support->id();
                 if (!$this->support->store->claimImport($context->tenant, $import->getId(), $expectedVersion, $token, json_encode($resolved->flat(), JSON_THROW_ON_ERROR), $policy->value, $context->now)) {
                     // Another confirm won: the tags created here roll back with this unit.
@@ -301,6 +325,80 @@ final readonly class HubSpotImportService implements HubSpotImportServiceInterfa
         } catch (DuplicateRowException $e) {
             // A tag of the same name, or the list's reference, was stored by another writer at the same moment.
             throw new ConflictException(ConflictException::WRITE_CONFLICT, null, $e);
+        }
+    }
+
+    /**
+     * The teams rows of the mapping step (0.17.0, §12.3): per HubSpot team the earlier choice of this account (its
+     * team map row), else the host team of the same name (`TeamName::key()`), else "create" (with a provisioner and
+     * `manage`) or "skip"; the host's teams (one `teams()` call) and whether "create" is offered.
+     *
+     * @param list<HubSpotTeam> $hubTeams
+     *
+     * @return array{list<array{team: HubSpotTeam, choice: string}>, list<CrmTeam>, bool}
+     */
+    private function teamChoices(CrmContext $context, HubSpotConnection $connection, array $hubTeams, HubSpotMapping $mapping): array
+    {
+        $forecast = $this->forecast;
+        if ($hubTeams === [] || !$forecast instanceof HubSpotForecastWriter) {
+            return [[], [], false];
+        }
+        $canCreate          = $forecast->canProvision() && $this->support->access->can(CrmPermission::Manage);
+        [$hostTeams, $maps] = $forecast->mappingData($context->tenant, $connection->getAccountId()->value);
+        $byId               = [];
+        $byKey              = [];
+        foreach ($hostTeams as $team) {
+            $byId[$team->ref->value] = true;
+            $byKey[$team->name->key()] ??= $team->ref->value;
+        }
+        $rows = [];
+        foreach ($hubTeams as $team) {
+            $choice = $mapping->teams[$team->id->value] ?? null;
+            $map    = $maps[$team->id->value] ?? null;
+            if ($choice === null && $map !== null) {
+                $host   = $map->getTeamId();
+                $choice = $host === null ? HubSpotMapping::SKIP : (isset($byId[$host]) ? HubSpotMapping::TEAM . $host : null);
+            }
+            if ($choice === null) {
+                try {
+                    $match = $byKey[(new TeamName($team->name))->key()] ?? null;
+                } catch (InvalidArgumentException) {
+                    $match = null;
+                }
+                $choice = $match !== null ? HubSpotMapping::TEAM . $match : ($canCreate ? HubSpotMapping::CREATE : HubSpotMapping::SKIP);
+            }
+            $rows[] = ['team' => $team, 'choice' => $choice];
+        }
+
+        return [$rows, $hostTeams, $canCreate];
+    }
+
+    /**
+     * Refuses team choices of teams HubSpot does not list, of host teams the directory does not return, and "create"
+     * without a provisioner or `manage` (0.17.0).
+     *
+     * @param list<HubSpotTeam> $hubTeams
+     *
+     * @throws InvalidInputException
+     */
+    private function checkTeams(CrmContext $context, HubSpotForecastWriter $forecast, array $hubTeams, HubSpotMapping $mapping): void
+    {
+        $listed = [];
+        foreach ($hubTeams as $team) {
+            $listed[$team->id->value] = true;
+        }
+        $hosts = [];
+        foreach ($forecast->mappingData($context->tenant, null)[0] as $team) {
+            $hosts[$team->ref->value] = true;
+        }
+        foreach ($mapping->teams as $team => $choice) {
+            $host = HubSpotMapping::hostTeam($choice);
+            if (!isset($listed[(string) $team]) || ($host !== null && !isset($hosts[$host]))) {
+                throw InvalidInputException::field('mapping', 'import.error.mapping');
+            }
+            if ($choice === HubSpotMapping::CREATE && (!$forecast->canProvision() || !$this->support->access->can(CrmPermission::Manage))) {
+                throw InvalidInputException::field('mapping', 'error.hubspot_team_create');
+            }
         }
     }
 

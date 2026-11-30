@@ -5,7 +5,7 @@
   action (FormView|null, the disconnect CSRF form), alert (string|null), manage (bool), importId (string|null),
   form_id (the id the footer's submit button points at), bundle; 0.10.3: in_dialog (bool, default false) — in the modal
   the step's one primary action (Start an import / Connect HubSpot) is the footer's (UI-PATTERNS §16: no primary in the
-  body), so the body leaves it out.
+  body), so the body leaves it out. 0.17.0: the mapping step's HubSpot teams table (selects `t_<n>`).
 
   0.10.3 layout (UI-PATTERNS §16): sections without cards, each with a small heading and the dialog's divider between
   them (UiKit `nowo-ui-section`); the connection as UiKit's detail list (term | value); the section's own actions secondary; the mapping as a table per object (HubSpot property | CRM field, UiKit
@@ -80,6 +80,14 @@
             {% if _lists is not empty %}
                 <div class="{{ nowo_ui_class('section', _b) }}" data-testid="crm-hubspot-mapping-lists">
                     {{ include('@NowoCrmKit/import/hubspot/_mapping_table.html.twig', {rows: _lists, caption: 'import.hubspot.mapping.lists'|trans({}, _d), head: 'import.hubspot.mapping.list'|trans({}, _d), bundle: _b}, false) }}
+                </div>
+            {% endif %}
+            {#- 0.17.0: the HubSpot teams (an existing team, a new one through the host, or skipped) -#}
+            {%- set _teams = [] -%}
+            {%- for _child in form -%}{%- if _child.vars.name starts with 't_' -%}{%- set _teams = _teams|merge([_child]) -%}{%- endif -%}{%- endfor -%}
+            {% if _teams is not empty %}
+                <div class="{{ nowo_ui_class('section', _b) }}" data-testid="crm-hubspot-mapping-teams">
+                    {{ include('@NowoCrmKit/import/hubspot/_mapping_table.html.twig', {rows: _teams, caption: 'import.hubspot.forecast.teams_caption'|trans({}, _d), head: 'import.hubspot.forecast.team_head'|trans({}, _d), bundle: _b}, false) }}
                 </div>
             {% endif %}
             <div class="{{ nowo_ui_class('section', _b) }}">

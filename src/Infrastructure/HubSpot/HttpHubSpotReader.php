@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\HubSpot;
 use InvalidArgumentException;
 use JsonException;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotException;
+use Nowo\CrmKitBundle\Application\HubSpot\HubSpotGoalProperties;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotReaderInterface;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotCatalog;
@@ -16,6 +17,8 @@ use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogItem;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotCatalogPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagement;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotEngagementPage;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotGoal;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotGoalPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotIdPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotList;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotOwner;
@@ -23,6 +26,7 @@ use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotOwnerPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotPage;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotProperty;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotRecord;
+use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotTeam;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotTokenInfo;
 use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
 use Nowo\CrmKitBundle\Domain\Value\HubSpotAccountId;
@@ -88,6 +92,9 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
         // 0.14.0: the catalogue (optional scopes, probed so a service key can offer them).
         'crm.objects.products.read'   => ['GET', '/crm/v3/objects/products', ['limit' => '1', 'archived' => 'false']],
         'crm.objects.line_items.read' => ['GET', '/crm/v3/objects/line_items', ['limit' => '1', 'archived' => 'false']],
+        // 0.17.0 (T061): goal targets and teams (optional read-only scopes).
+        'crm.objects.goals.read'    => ['GET', '/crm/v3/objects/goal_targets', ['limit' => '1', 'archived' => 'false']],
+        'settings.users.teams.read' => ['GET', '/settings/v3/users/teams', []],
     ];
 
     /**
@@ -315,10 +322,50 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
             } catch (InvalidArgumentException) {
                 $address = null;
             }
-            $owners[] = new HubSpotOwner($this->objectId($row['id'] ?? null), $address);
+            $user     = $row['userId'] ?? null;
+            $owners[] = new HubSpotOwner($this->objectId($row['id'] ?? null), $address, $user === null ? null : $this->objectId($user), $this->teamsOf($row['teams'] ?? null));
         }
 
         return new HubSpotOwnerPage($owners, $this->next($data));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function teams(HubSpotToken $token): array
+    {
+        $teams = [];
+        foreach (array_slice($this->results($this->call($token, 'GET', '/settings/v3/users/teams')), 0, HubSpotTeam::MAX_TEAMS) as $row) {
+            $users = [];
+            foreach ([$row['userIds'] ?? [], $row['secondaryUserIds'] ?? []] as $ids) {
+                foreach (is_array($ids) ? $ids : throw new HubSpotException(HubSpotException::BAD_RESPONSE, 200) as $id) {
+                    $user                = $this->objectId($id);
+                    $users[$user->value] = $user;
+                }
+            }
+            $teams[] = new HubSpotTeam($this->objectId($row['id'] ?? null), $this->text($row['name'] ?? null, 120) ?? '', array_slice(array_values($users), 0, HubSpotTeam::MAX_USERS));
+        }
+
+        return $teams;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function goals(HubSpotToken $token, ?HubSpotCursor $after, int $limit): HubSpotGoalPage
+    {
+        $names = HubSpotGoalProperties::ALL;
+        $query = ['limit' => (string) $limit, 'archived' => 'false', 'properties' => implode(',', $names)];
+        if ($after instanceof HubSpotCursor) {
+            $query['after'] = $after->value;
+        }
+        $data  = $this->call($token, 'GET', '/crm/v3/objects/goal_targets', $query);
+        $goals = [];
+        foreach ($this->results($data) as $row) {
+            $goals[] = new HubSpotGoal($this->objectId($row['id'] ?? null), $this->values($row, $names));
+        }
+
+        return new HubSpotGoalPage($goals, $this->next($data));
     }
 
     /**
@@ -361,6 +408,30 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
         }
 
         return new HubSpotIdPage($ids, $this->next($data));
+    }
+
+    /**
+     * An owner's `teams: [{id, name, primary}]` (0.17.0; absent: none).
+     *
+     * @throws HubSpotException
+     *
+     * @return list<HubSpotTeam>
+     */
+    private function teamsOf(mixed $block): array
+    {
+        if ($block === null) {
+            return [];
+        }
+        $teams = [];
+        // A block that is not a list is read as one bad entry.
+        foreach (is_array($block) ? $block : [$block] as $team) {
+            if (!is_array($team)) {
+                throw new HubSpotException(HubSpotException::BAD_RESPONSE, 200);
+            }
+            $teams[] = new HubSpotTeam($this->objectId($team['id'] ?? null), $this->text($team['name'] ?? null, 120) ?? '', [], ($team['primary'] ?? false) === true);
+        }
+
+        return array_slice($teams, 0, HubSpotTeam::MAX_TEAMS);
     }
 
     /**

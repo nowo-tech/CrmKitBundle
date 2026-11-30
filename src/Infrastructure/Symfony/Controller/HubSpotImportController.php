@@ -35,6 +35,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 use function array_values;
+use function count;
+use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
@@ -57,6 +59,8 @@ final readonly class HubSpotImportController
      * @param list<string> $activities 0.12.0: the engagement kinds the start step offers (empty: none)
      * @param list<string> $catalog 0.14.0: the catalogue objects the start step offers (`catalog.enabled`: products and
      *                              line items; empty: none)
+     * @param list<string> $forecast 0.17.0: `teams` and `goals` when the start step offers them (`forecast.enabled` and
+     *                               `import.hubspot.goals`; empty: none)
      */
     public function __construct(
         private UiSupport $ui,
@@ -66,6 +70,7 @@ final readonly class HubSpotImportController
         private int $syncChunks = 5,
         private array $activities = [],
         private array $catalog = [],
+        private array $forecast = [],
     ) {
     }
 
@@ -167,7 +172,7 @@ final readonly class HubSpotImportController
             } catch (InvalidInputException $e) {
                 $alert = $this->firstError($e);
             }
-            $form = $this->ui->form(HubSpotStartType::class, ['objects' => ['companies', 'contacts'], 'activities' => [], 'catalog' => [], 'policy' => 'skip'], ['lists' => $lists, 'activities' => $this->activities, 'catalog' => $this->catalog], 'crm_hubspot_start');
+            $form = $this->ui->form(HubSpotStartType::class, ['objects' => ['companies', 'contacts'], 'activities' => [], 'catalog' => [], 'forecast' => [], 'policy' => 'skip'], ['lists' => $lists, 'activities' => $this->activities, 'catalog' => $this->catalog, 'forecast' => $this->forecast], 'crm_hubspot_start');
             $form->handleRequest($request);
             $status = $alert === null ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY;
             if ($form->isSubmitted()) {
@@ -281,6 +286,20 @@ final readonly class HubSpotImportController
             $names[$name] = ['list', $row['list']->id->value];
             $data[$name]  = $row['tag'];
         }
+        // 0.17.0: the HubSpot teams (an existing host team, a new one through the host, or skipped).
+        $teams = [$this->ui->trans('import.hubspot.forecast.team_skip') => HubSpotMapping::SKIP];
+        if ($schema->canCreate) {
+            $teams[$this->ui->trans('import.hubspot.forecast.team_create')] = HubSpotMapping::CREATE;
+        }
+        foreach ($schema->hostTeams as $team) {
+            $teams[$this->ui->trans('import.hubspot.forecast.team_option', ['%name%' => $team->name->value, '%id%' => $team->ref->value])] = HubSpotMapping::TEAM . $team->ref->value;
+        }
+        foreach ($schema->teams as $i => $row) {
+            $name         = 't_' . $i;
+            $rows[]       = ['name' => $name, 'label' => $this->ui->trans('import.hubspot.forecast.team_label', ['%name%' => $row['team']->name === '' ? $row['team']->id->value : $row['team']->name, '%count%' => count($row['team']->userIds)]), 'choices' => $teams];
+            $names[$name] = ['team', $row['team']->id->value];
+            $data[$name]  = $row['choice'];
+        }
 
         return [$rows, $names, $data];
     }
@@ -295,6 +314,7 @@ final readonly class HubSpotImportController
     {
         $properties = [];
         $lists      = [];
+        $teams      = [];
         foreach ($names as $field => [$scope, $key]) {
             $target = is_string($values[$field] ?? null) ? $values[$field] : '';
             if ($target === '') {
@@ -302,12 +322,14 @@ final readonly class HubSpotImportController
             }
             if ($scope === 'list') {
                 $lists[$key] = $target;
+            } elseif ($scope === 'team') {
+                $teams[$key] = $target;
             } else {
                 $properties[$scope][$key] = $target;
             }
         }
 
-        return new HubSpotMapping($properties, $lists);
+        return new HubSpotMapping($properties, $lists, $teams);
     }
 
     /**
@@ -348,11 +370,14 @@ final readonly class HubSpotImportController
             }
         }
 
-        if ($objects === [] && $activities === [] && $catalog === []) {
+        $forecast = is_array($data['forecast'] ?? null) ? $data['forecast'] : [];
+        $teams    = in_array('teams', $forecast, true);
+        $goals    = in_array('goals', $forecast, true);
+        if ($objects === [] && $activities === [] && $catalog === [] && !$teams && !$goals) {
             throw InvalidInputException::field('objects', 'error.required');
         }
 
-        return new HubSpotImportScope($objects, $lists, $activities, $catalog);
+        return new HubSpotImportScope($objects, $lists, $activities, $catalog, $teams, $goals);
     }
 
     /**

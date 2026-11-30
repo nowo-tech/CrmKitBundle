@@ -31,7 +31,8 @@ use const JSON_THROW_ON_ERROR;
  * token and page number, the owner map (HubSpot owner id ⇒ actor id), the lists and their member kinds, the records
  * read per object and the skipped associations. Ids and counts only, never a value from a record. Advanced in the same
  * unit that settles the page, compared before (compare-and-set under the import row's lock). 0.12.0: the engagement
- * kinds are stages after the objects; 0.14.0: the catalogue objects after them.
+ * kinds are stages after the objects; 0.14.0: the catalogue objects after them; 0.17.0: the teams and the goals last
+ * (the owner map also maps HubSpot users, `u<user id>`, for goal assignees and team members).
  *
  * @internal
  */
@@ -42,6 +43,12 @@ final readonly class HubSpotRunState
 
     /** The stage that tags the list members. */
     public const LISTS = 'lists';
+
+    /** 0.17.0: the stage that maps the HubSpot teams. */
+    public const TEAMS = 'teams';
+
+    /** 0.17.0: the stage that imports the goal targets. */
+    public const GOALS = 'goals';
 
     /** Nothing left to read. */
     public const DONE = 'done';
@@ -101,6 +108,13 @@ final readonly class HubSpotRunState
         }
         if ($lists !== []) {
             $stages[] = self::LISTS;
+        }
+        // 0.17.0: the teams before the goals, so team goals find their team.
+        if ($scope->teams) {
+            $stages[] = self::TEAMS;
+        }
+        if ($scope->goals) {
+            $stages[] = self::GOALS;
         }
 
         return new self($account->value, $stages, self::OWNERS, lists: $lists, currency: $currency);

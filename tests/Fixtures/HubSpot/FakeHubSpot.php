@@ -31,7 +31,8 @@ use const PHP_URL_QUERY;
 
 /**
  * An in-memory HubSpot account behind a MockHttpClient callback (0.10.0 tests): companies, contacts, owners, lists,
- * associations, properties and scopes, with switches for failures. The credential is made at runtime (never a real
+ * associations, properties and scopes, with switches for failures. 0.17.0: the owners' user ids and teams, the
+ * account's teams (`/settings/v3/users/teams`) and goal targets. The credential is made at runtime (never a real
  * token, never shaped like HubSpot's `pat-(na|eu)N-`). Fake data only.
  */
 final class FakeHubSpot
@@ -59,6 +60,18 @@ final class FakeHubSpot
 
     /** @var array<array-key, array{name: string, type: string, members: list<string>}> */
     public array $lists = [];
+
+    /** @var array<array-key, string> 0.17.0: owner id => HubSpot user id */
+    public array $ownerUsers = [];
+
+    /** @var array<array-key, mixed> 0.17.0: owner id => its teams (`[{id, name, primary}]`; anything else: a bad answer) */
+    public array $ownerTeams = [];
+
+    /** @var array<array-key, array{name: string, users?: list<string>, secondary?: list<string>}> 0.17.0: `/settings/v3/users/teams` */
+    public array $teams = [];
+
+    /** @var array<array-key, array<string, string|null>> 0.17.0: goal targets by id (their properties) */
+    public array $goals = [];
 
     /**
      * 0.12.0: engagements per kind (`notes`, `calls`, `meetings`, `tasks`): id => properties + associated ids.
@@ -192,6 +205,8 @@ final class FakeHubSpot
             preg_match('#\A/crm/v3/objects/(companies|contacts)\z#', $path, $m) === 1                => $this->scoped('crm.objects.' . $m[1] . '.read', fn (): MockResponse => $this->page($m[1] === 'companies' ? $this->companies : $this->contacts, $query)),
             preg_match('#\A/crm/v3/properties/(companies|contacts)\z#', $path, $m) === 1             => $this->scoped('crm.schemas.' . $m[1] . '.read', fn (): MockResponse => $this->json(['results' => $this->properties[$m[1]]])),
             $path === '/crm/v3/owners'                                                               => $this->scoped('crm.objects.owners.read', fn (): MockResponse => $this->owners($query)),
+            $path === '/settings/v3/users/teams'                                                     => $this->scoped('settings.users.teams.read', fn (): MockResponse => $this->teamsOf()),
+            $path === '/crm/v3/objects/goal_targets'                                                 => $this->scoped('crm.objects.goals.read', fn (): MockResponse => $this->page($this->goals, $query)),
             $path === '/crm/v4/associations/contacts/companies/batch/read'                           => $this->scoped('crm.objects.contacts.read', fn (): MockResponse => $this->associationsOf($body)),
             $path === '/crm/v3/lists/search'                                                         => $this->scoped('crm.lists.read', fn (): MockResponse => $this->listsOf($body)),
             preg_match('#\A/crm/v3/lists/([0-9]+)/memberships\z#', $path, $m) === 1                  => $this->scoped('crm.lists.read', fn (): MockResponse => $this->members($m[1], $query)),
@@ -280,11 +295,31 @@ final class FakeHubSpot
         $offset = $this->int($query['after'] ?? 0);
         $out    = [];
         foreach (array_slice($this->owners, $offset, $limit, true) as $id => $email) {
-            $out[] = ['id' => (string) $id, 'email' => $email, 'firstName' => 'Owner', 'archived' => false];
+            $row = ['id' => (string) $id, 'email' => $email, 'firstName' => 'Owner', 'archived' => false];
+            if (isset($this->ownerUsers[$id])) {
+                $row['userId'] = (int) $this->ownerUsers[$id];
+            }
+            if (isset($this->ownerTeams[$id])) {
+                $row['teams'] = $this->ownerTeams[$id];
+            }
+            $out[] = $row;
         }
         $next = $offset + $limit < count($this->owners) ? ['paging' => ['next' => ['after' => (string) ($offset + $limit)]]] : [];
 
         return $this->json(['results' => $out] + $next);
+    }
+
+    /**
+     * 0.17.0: the account's teams (HubSpot's `{id, name, userIds, secondaryUserIds}`).
+     */
+    private function teamsOf(): MockResponse
+    {
+        $out = [];
+        foreach ($this->teams as $id => $team) {
+            $out[] = ['id' => (string) $id, 'name' => $team['name'], 'userIds' => $team['users'] ?? [], 'secondaryUserIds' => $team['secondary'] ?? []];
+        }
+
+        return $this->json(['results' => $out]);
     }
 
     /**

@@ -28,6 +28,12 @@ final readonly class HubSpotImportScope
     /** Most lists per import. */
     public const MAX_LISTS = 50;
 
+    /** 0.17.0: the column of the teams. */
+    public const TEAMS = 'forecast:teams';
+
+    /** 0.17.0: the column of the goals. */
+    public const GOALS = 'forecast:goals';
+
     /** @var list<HubSpotObject> in reading order (companies first) */
     public array $objects;
 
@@ -45,10 +51,12 @@ final readonly class HubSpotImportScope
      * @param list<HubSpotObjectId> $lists distinct list ids
      * @param list<HubSpotActivity> $activities 0.12.0: the engagements to read
      * @param list<HubSpotCatalog> $catalog 0.14.0: the catalogue objects to read
+     * @param bool $teams 0.17.0 (T061): the owners' teams (mapped to host teams)
+     * @param bool $goals 0.17.0 (T061): the goal targets
      */
-    public function __construct(array $objects, array $lists = [], array $activities = [], array $catalog = [])
+    public function __construct(array $objects, array $lists = [], array $activities = [], array $catalog = [], public bool $teams = false, public bool $goals = false)
     {
-        if ($objects === [] && $activities === [] && $catalog === []) {
+        if ($objects === [] && $activities === [] && $catalog === [] && !$teams && !$goals) {
             throw new InvalidArgumentException('A HubSpot import reads at least one object.');
         }
         if (count($lists) > self::MAX_LISTS) {
@@ -103,7 +111,7 @@ final readonly class HubSpotImportScope
 
     /**
      * The scope as the import's `columns`: the object values, then `list:<id>`, then `activity:<kind>` (0.12.0), then
-     * `catalog:<kind>` (0.14.0).
+     * `catalog:<kind>` (0.14.0), then `forecast:teams` and `forecast:goals` (0.17.0).
      *
      * @return list<string>
      */
@@ -122,6 +130,12 @@ final readonly class HubSpotImportScope
         foreach ($this->catalog as $kind) {
             $columns[] = 'catalog:' . $kind->value;
         }
+        if ($this->teams) {
+            $columns[] = self::TEAMS;
+        }
+        if ($this->goals) {
+            $columns[] = self::GOALS;
+        }
 
         return $columns;
     }
@@ -139,7 +153,15 @@ final readonly class HubSpotImportScope
         $lists      = [];
         $activities = [];
         $catalog    = [];
+        $teams      = false;
+        $goals      = false;
         foreach ($columns as $column) {
+            if ($column === self::TEAMS || $column === self::GOALS) {
+                $teams = $teams || $column === self::TEAMS;
+                $goals = $goals || $column === self::GOALS;
+
+                continue;
+            }
             if (str_starts_with($column, 'list:')) {
                 $lists[] = new HubSpotObjectId(substr($column, 5));
 
@@ -158,6 +180,6 @@ final readonly class HubSpotImportScope
             $objects[] = HubSpotObject::tryFrom($column) ?? throw new InvalidArgumentException('Unknown HubSpot object.');
         }
 
-        return new self($objects, $lists, $activities, $catalog);
+        return new self($objects, $lists, $activities, $catalog, $teams, $goals);
     }
 }

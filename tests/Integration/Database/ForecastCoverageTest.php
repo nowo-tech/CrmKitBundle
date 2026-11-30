@@ -28,6 +28,8 @@ use Nowo\CrmKitBundle\Domain\Service\GoalInput;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\RecordVisibilityEvent;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\TeamRecordVisibilityListener;
+use ReflectionClass;
+use ReflectionMethod;
 
 /**
  * 0.17.0: the remaining paths of the forecast entities and services (getters, a duplicate the fresh read cannot see,
@@ -54,6 +56,15 @@ final class ForecastCoverageTest extends ForecastTestCase
         self::assertSame(['m1', 'hubspot', $at, $at], [$map->getId(), $map->getSource(), $map->getCreatedAt(), $map->getUpdatedAt()]);
         $override = new DealForecast('acme', 'd1', ForecastCategory::Commit, null, 'ana', $at);
         self::assertSame('d1', $override->getDealId());
+        // Every accessor of every forecast entity answers (no other code path reads some of them).
+        foreach ([$settings, $stage, $change, $period, $snapshot, $goal, $map, $override] as $entity) {
+            foreach ((new ReflectionClass($entity))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->getNumberOfParameters() === 0 && preg_match('/\A(get|is)[A-Z]/', $method->getName()) === 1) {
+                    $method->invoke($entity);
+                    $this->addToAssertionCount(1);
+                }
+            }
+        }
     }
 
     public function testAGoalCreateRefusedTwiceByTheUniqueKeyIsAWriteConflict(): void

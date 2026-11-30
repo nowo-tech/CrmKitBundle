@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.16.2](#to-0162)
 - [To 0.16.1](#to-0161)
 - [To 0.16.0](#to-0160)
   - [Quotes (0.16.0, opt-in)](#quotes-0160-opt-in)
@@ -34,6 +35,14 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.16.2
+
+From **0.16.1**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
 
 ## To 0.16.1
 

@@ -454,7 +454,9 @@ final class ServiceDefinitions
             $s->set(DoctrineEngagementStore::class)->args([service(DoctrineTransactionRunner::class)]);
             $s->alias(EngagementStoreInterface::class, DoctrineEngagementStore::class);
             $s->set(CompanySourceTwins::class)->args([service(EngagementStoreInterface::class), service(CrmStoreInterface::class), service(IdGeneratorInterface::class)]);
-            $s->set(EngagementHousekeeping::class)->args([service(EngagementStoreInterface::class), service(CrmStoreInterface::class), service(CompanySourceTwins::class)]);
+            // 0.16.2 (audit ZEZ-L1): while HubSpot is on, a removal reads the subject rows of imported activities with a
+            // locking read (a re-import may add rows to them).
+            $s->set(EngagementHousekeeping::class)->args([service(EngagementStoreInterface::class), service(CrmStoreInterface::class), service(CompanySourceTwins::class), self::hubspotOn($config) ? service(ExternalRefHooksInterface::class) : null]);
         }
         $hubspot   = self::hubspotOn($config);
         $messenger = self::messengerOn($config);
@@ -749,7 +751,7 @@ final class ServiceDefinitions
         $s->alias(CrmNotifierInterface::class, $p . 'default.notifier');
         $s->set($p . 'default.audience', ScopedRecordAudience::class)->args([param($p . 'security.resource_scoping')]);
         $s->alias(CrmRecordAudienceInterface::class, $p . 'default.audience');
-        $s->set(EngagementService::class)->args([service(WriteSupport::class), service(EngagementStoreInterface::class), service(CrmActorDirectoryInterface::class), param($p . 'activities.call_outcomes'), $pipeline ? service(PipelineStoreInterface::class) : null, service($p . 'actor_access_checker'), service(CompanySourceTwins::class)]);
+        $s->set(EngagementService::class)->args([service(WriteSupport::class), service(EngagementStoreInterface::class), service(CrmActorDirectoryInterface::class), param($p . 'activities.call_outcomes'), $pipeline ? service(PipelineStoreInterface::class) : null, service($p . 'actor_access_checker'), service(CompanySourceTwins::class), self::hubspotOn($config) ? service(ExternalRefHooksInterface::class) : null]);
         $s->alias(EngagementServiceInterface::class, EngagementService::class)->public();
         // 0.15.0: server-side jobs log activities as an explicit person or system actor (never wired to HTTP input).
         $s->alias(EngagementJobLoggerInterface::class, EngagementService::class)->public();

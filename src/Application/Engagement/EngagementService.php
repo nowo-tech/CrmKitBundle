@@ -12,6 +12,7 @@ use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\NoteService;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
+use Nowo\CrmKitBundle\Application\Port\ExternalRefHooksInterface;
 use Nowo\CrmKitBundle\Application\RecordValidator;
 use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
@@ -91,6 +92,7 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         private ?PipelineStoreInterface $pipeline = null,
         private ?CrmAccessCheckerInterface $checker = null,
         private ?CompanySourceTwins $twins = null,
+        private ?ExternalRefHooksInterface $refs = null,
     ) {
     }
 
@@ -353,7 +355,8 @@ final readonly class EngagementService implements EngagementServiceInterface, En
             return;
         }
         $store = $this->support->store;
-        foreach ($this->subjectRowsOf($context->tenant, $rows) as $list) {
+        // Audit ZET-v-L3 / ZET-v2-L1 / ZEZ-L1: locking reads where another unit may add a row, see RemovalSubjectRows.
+        foreach (RemovalSubjectRows::of($this->engagements, $context->tenant, $rows, $this->refs) as $list) {
             foreach ($list as $row) {
                 $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }
@@ -366,34 +369,6 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         foreach ($rows as $row) {
             $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         }
-    }
-
-    /**
-     * The subject rows of activities about to be removed, by activity id. Audit ZET-v-L3: the rows of activities with a
-     * source key are read with a locking read, so a company row another unit just handed to one of them goes too.
-     * Audit ZET-v2-L1: only those, because only a hand-off adds a subject row to an existing activity, and only to a
-     * keyed twin, without that activity's primary record lock (an edit or a HubSpot re-import holds that lock, as the
-     * caller does; a merge only re-points or removes rows, and a removal by id hits the current row). The others are read
-     * plainly: a locking read of the newest activity would hold the gap at the end of `crm_engagement_subject_unique`
-     * (no tenant prefix, time-ordered ids), where every new activity of every tenant inserts its subject rows.
-     *
-     * @param list<Engagement> $rows
-     *
-     * @return array<string, list<EngagementSubject>>
-     */
-    private function subjectRowsOf(TenantRef $tenant, array $rows): array
-    {
-        $keyed = [];
-        $plain = [];
-        foreach ($rows as $row) {
-            if ($row->getSourceKey() !== null) {
-                $keyed[] = $row->getId();
-            } else {
-                $plain[] = $row->getId();
-            }
-        }
-
-        return $this->engagements->subjectsOf($tenant, $keyed, lock: true) + $this->engagements->subjectsOf($tenant, $plain);
     }
 
     /**

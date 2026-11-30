@@ -14,6 +14,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotStoreInterface;
 use Nowo\CrmKitBundle\Application\Port\ExternalRefHooksInterface;
+use Nowo\CrmKitBundle\Domain\Enum\HubSpotActivity;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotConnectionStatus;
 use Nowo\CrmKitBundle\Domain\Enum\ImportFormat;
 use Nowo\CrmKitBundle\Domain\Enum\ImportStatus;
@@ -241,6 +242,29 @@ final readonly class DoctrineHubSpotStore implements HubSpotStoreInterface, Exte
             'UPDATE ' . $this->table(ExternalRef::class) . ' SET target_id = ? WHERE tenant_id = ? AND target_type = ? AND target_id = ?',
             [$toId, $tenant->value, $type->value, $fromId],
         );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function referencedEngagements(TenantRef $tenant, array $engagementIds): array
+    {
+        $type = HubSpotActivity::Call->targetType();
+        // The `crm_external_ref_target` index (tenant_id, target_type, target_id).
+        $rows = $this->db()->fetchAllAssociative(
+            'SELECT tenant_id, target_type, target_id FROM ' . $this->table(ExternalRef::class) . ' WHERE tenant_id = ? AND target_type = ? AND target_id IN (?)',
+            [$tenant->value, $type, $engagementIds],
+            [2 => ArrayParameterType::STRING],
+        );
+        $out = [];
+        foreach ($rows as $row) {
+            $id = $row['target_id'] ?? null;
+            if ($row['tenant_id'] === $tenant->value && $row['target_type'] === $type && is_string($id) && in_array($id, $engagementIds, true)) {
+                $out[$id] = true;
+            }
+        }
+
+        return $out;
     }
 
     /**

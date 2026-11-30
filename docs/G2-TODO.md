@@ -33,3 +33,19 @@ Where: `src/Application/HubSpot/HubSpotForecastWriter.php`, `settleGoals()` (the
 
 Also on rebase: the HubSpot writer is `HubSpotTeamsWriter` on main (the goals part moved here); keep the goals scope
 `crm.objects.goals.read` optional and probed.
+
+## ZFE-v-I4: `GoalSource::HubSpot` removed from 0.17.0
+
+0.17.0 ships `GoalSource` with `Manual` only, and the OpenAPI goal `source` enum lists only `manual` (the kit never
+wrote `hubspot`). When G-2 is rebased onto the release:
+
+- add `case HubSpot = 'hubspot';` back to `src/Domain/Enum/GoalSource.php`;
+- add `hubspot` back to the goal `source` enum in `tests/Support/CrmApiOpenApi.php` and regenerate
+  `docs/openapi/crm-v1.yaml`;
+- note it in CHANGELOG "Added" and UPGRADING (a new enum case: breaking for an exhaustive `match` in host code only).
+
+## ZFE-v-L1: read the override row with a locking read
+
+On main, `ForecastStoreInterface::dealForecast($lock = true)` is always a locking read by the exact key again (a
+plain probe missed an override committed while the unit waited). Any G-2 code that decides on a row's existence
+inside a unit that waited for a lock must use a locking read too, never a plain probe.

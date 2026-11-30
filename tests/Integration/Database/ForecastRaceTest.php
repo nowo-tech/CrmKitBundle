@@ -17,6 +17,7 @@ use Nowo\CrmKitBundle\Domain\Enum\PeriodKind;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Port\CrmTeamLifecycleInterface;
+use Nowo\CrmKitBundle\Domain\Read\Forecast\DealForecastView;
 use Nowo\CrmKitBundle\Domain\Service\GoalInput;
 use Nowo\CrmKitBundle\Domain\Value\FiscalCalendar;
 use Nowo\CrmKitBundle\Domain\Value\ForecastPeriod;
@@ -100,7 +101,7 @@ final class ForecastRaceTest extends ForecastTestCase
         $this->monthRows(['2026-10']);
         $closer  = $this->closeWhileWaiting('StageForecast', '2026-10');
         $started = microtime(true);
-        $this->expectConflict(ConflictException::FORECAST_PERIOD_CLOSED, fn () => $this->forecasts()->override($deal, ForecastCategory::Commit, 'Late', 0));
+        $this->expectConflict(ConflictException::FORECAST_PERIOD_CLOSED, fn (): DealForecastView => $this->forecasts()->override($deal, ForecastCategory::Commit, 'Late', 0));
         $this->assertClosedDuringTheWait($closer, $started);
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_deal_forecast'), 'no override in the closed period');
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_forecast_change'));

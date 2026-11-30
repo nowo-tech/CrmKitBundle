@@ -27,6 +27,7 @@ use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\ForecastLine;
+use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalProgress;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalView;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\TeamView;
 use Nowo\CrmKitBundle\Domain\Service\EngagementInput;
@@ -430,7 +431,7 @@ final class ForecastPeriodsGoalsTest extends ForecastTestCase
         $this->teams()->members['acme']['pair']['mia'] = 'member';
         unset($this->teams()->members['acme']['north']['mia']);
         $this->as('leo', 'view');
-        $progress = fn (string $key): array => array_map(static fn (GoalView $g): array => [$g->assigneeId, $g->closed, $g->progress !== null], $this->goalReader()->goals(new GoalQuery(PeriodKind::Month, $key))->items);
+        $progress = fn (string $key): array => array_map(static fn (GoalView $g): array => [$g->assigneeId, $g->closed, $g->progress instanceof GoalProgress], $this->goalReader()->goals(new GoalQuery(PeriodKind::Month, $key))->items);
         self::assertEqualsCanonicalizing([['pair', true, false], ['north', true, true]], $progress('2026-10'), 'the frozen sizes of the close');
         self::assertEqualsCanonicalizing([['pair', false, true], ['north', false, false]], $progress('2026-11'), "today's members");
         // No snapshot line for the team (a team added after the close): no progress.

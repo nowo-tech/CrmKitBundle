@@ -145,6 +145,30 @@ final class HubSpotActivitiesTest extends HubSpotTestCase
         self::assertContains('crm.import.completed', $this->recorder()->actions());
     }
 
+    public function testACallDeletedAfterTheRunFoundItIsMadeAgainNotGivenRows(): void
+    {
+        // 0.16.2 (audit ZEZ-I3): the run finds the call by its reference before its record locks; the call is deleted
+        // right then (here inside the same unit, on every engine; HubSpotActivitiesRaceTest runs it from a second
+        // connection). The call is read again under the locks, so it is made again instead of given subject rows.
+        $fake = $this->hubspot(self::ON);
+        $this->seed($fake);
+        $this->importRecords($fake);
+        $fake->engagements['calls'] = ['4001' => ['properties' => ['hs_timestamp' => '1767261600000', 'hs_call_title' => 'Intro'], 'contacts' => ['2001']]];
+        $this->finish($this->activities([HubSpotActivity::Call]));
+        $call                                            = $this->target('4001', 'call');
+        $fake->engagements['calls']['4001']['companies'] = ['1001'];
+        $this->ctx()->onLoad['Engagement']               = function () use ($call): void {
+            $this->connection()->executeStatement('DELETE FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$call]);
+            $this->connection()->executeStatement('DELETE FROM nowo_crm_engagement WHERE id = ?', [$call]);
+        };
+        $this->finish($this->activities([HubSpotActivity::Call]));
+        self::assertSame([], $this->ctx()->onLoad, 'the call was found, then deleted');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject s LEFT JOIN nowo_crm_engagement e ON e.id = s.engagement_id WHERE e.id IS NULL'), 'no subject row without its activity');
+        $again = $this->target('4001', 'call');
+        self::assertNotSame($call, $again);
+        self::assertSame(2, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$again]));
+    }
+
     public function testRecordsChangedSinceTheFirstRunAreLeftAlone(): void
     {
         $fake = $this->hubspot(self::ON);

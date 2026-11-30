@@ -9,6 +9,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
@@ -146,15 +147,18 @@ final readonly class DoctrineEngagementStore implements EngagementStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function engagements(TenantRef $tenant, array $ids): array
+    public function engagements(TenantRef $tenant, array $ids, bool $lock = false): array
     {
         if ($ids === []) {
             return [];
         }
-        $rows = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
+        $qb = $this->em()->createQueryBuilder()->select('e')->from(Engagement::class, 'e')
             ->where('e.tenantId = :tenant')->andWhere('e.id IN (:ids)')
-            ->setParameter('tenant', $tenant->value)->setParameter('ids', $ids, ArrayParameterType::STRING)
-            ->orderBy('e.occurredAt', 'ASC')->addOrderBy('e.id', 'ASC')->getQuery()->getResult();
+            ->setParameter('tenant', $tenant->value)->setParameter('ids', $ids, ArrayParameterType::STRING);
+        // The locking read keeps to the primary key (no ORDER BY); the result is keyed by id either way.
+        $rows = $lock
+            ? $qb->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->setHint(Query::HINT_REFRESH, true)->getResult()
+            : $qb->orderBy('e.occurredAt', 'ASC')->addOrderBy('e.id', 'ASC')->getQuery()->getResult();
         $out = [];
         foreach ($this->exact($rows, Engagement::class, $tenant) as $row) {
             if (in_array($row->getId(), $ids, true)) {

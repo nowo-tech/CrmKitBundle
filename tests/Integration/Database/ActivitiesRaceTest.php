@@ -199,6 +199,49 @@ final class ActivitiesRaceTest extends CrmTestCase
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id IN (?, ?)', [$holder, $twin]), 'no dangling subject row');
     }
 
+    public function testDeletingTheNewestKeylessActivityDoesNotBlockAnotherTenantsNewActivity(): void
+    {
+        if (!$this->twoConnections()) {
+            return;
+        }
+        $zed    = $this->otherTenantContact();
+        $ada    = $this->contact();
+        $newest = $this->engagements()->log(SubjectType::Contact, $ada, $this->call('Just logged'));
+        $other  = $this->second();
+        $failed = null;
+        // Audit ZET-v2-L1: our delete of the newest activity has read its subject rows (the timeline entry comes after);
+        // another tenant's new activity inserts its subject rows at the end of `crm_engagement_subject_unique` without
+        // waiting, because the rows of an activity without a source key (and without a HubSpot reference) are read
+        // plainly. The locking read a keyed removal keeps is guarded by
+        // testDeletingATwinWhileAnotherUnitHandsItTheCompanyRowLeavesNoRow (audit ZEZ-I2).
+        $this->ctx()->onPersist['Activity'] = static function () use ($other, $zed, &$failed): void {
+            try {
+                self::svc($other, EngagementJobLoggerInterface::class)->logAs(new TenantRef('globex'), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $zed, self::emailInput(), new ActivitySourceKey('mbx:globex:1'));
+            } catch (Throwable $e) {
+                $failed = $e::class . ': ' . $e->getMessage();
+            }
+        };
+        $this->engagements()->delete($newest);
+        self::assertSame([], $this->ctx()->onPersist, 'the other tenant wrote inside our unit');
+        self::assertNull($failed, 'deleting the newest keyless activity never blocks another tenant');
+        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$newest]));
+        self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE subject_id = ?', [$zed]));
+    }
+
+    /**
+     * A contact of the tenant `globex` (made as `ana` with every grant there); the test acts in `acme` again after.
+     */
+    private function otherTenantContact(): string
+    {
+        $this->ctx()->tenant = 'globex';
+        $this->admin();
+        $zed                 = $this->contact('Zed', 'Globex');
+        $this->ctx()->tenant = 'acme';
+        $this->admin();
+
+        return $zed;
+    }
+
     private function call(string $title): EngagementInput
     {
         return self::callInput($title);

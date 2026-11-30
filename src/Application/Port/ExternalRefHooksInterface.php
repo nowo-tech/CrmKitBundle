@@ -31,4 +31,15 @@ interface ExternalRefHooksInterface
      * before the erasure deletes them.
      */
     public function tombstoneItems(TenantRef $tenant, string $contactId, bool $activities, bool $nextActions): void;
+
+    /**
+     * 0.16.2 (audit ZEZ-L1): which of these logged activities a HubSpot import made (they have a reference, erased or
+     * not), so a re-import may add subject rows to them. A plain read: an activity's reference is written in the unit
+     * that writes the activity, so any snapshot that holds the activity holds its reference too.
+     *
+     * @param non-empty-list<string> $engagementIds
+     *
+     * @return array<string, true> the referenced activity ids
+     */
+    public function referencedEngagements(TenantRef $tenant, array $engagementIds): array;
 }

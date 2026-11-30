@@ -12,6 +12,7 @@ use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\NoteService;
 use Nowo\CrmKitBundle\Application\Pipeline\Port\PipelineStoreInterface;
+use Nowo\CrmKitBundle\Application\Port\ExternalRefHooksInterface;
 use Nowo\CrmKitBundle\Application\RecordValidator;
 use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
 use Nowo\CrmKitBundle\Application\Shared\Effects;
@@ -91,6 +92,7 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         private ?PipelineStoreInterface $pipeline = null,
         private ?CrmAccessCheckerInterface $checker = null,
         private ?CompanySourceTwins $twins = null,
+        private ?ExternalRefHooksInterface $refs = null,
     ) {
     }
 
@@ -353,8 +355,8 @@ final readonly class EngagementService implements EngagementServiceInterface, En
             return;
         }
         $store = $this->support->store;
-        // Audit ZET-v-L3: a locking read, so a company row another unit just handed to one of them goes too.
-        foreach ($this->engagements->subjectsOf($context->tenant, $ids, lock: true) as $list) {
+        // Audit ZET-v-L3 / ZET-v2-L1 / ZEZ-L1: locking reads where another unit may add a row, see RemovalSubjectRows.
+        foreach (RemovalSubjectRows::of($this->engagements, $context->tenant, $rows, $this->refs) as $list) {
             foreach ($list as $row) {
                 $store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }

@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Application\Engagement;
 use DateTimeImmutable;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
+use Nowo\CrmKitBundle\Application\Port\ExternalRefHooksInterface;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
@@ -38,7 +39,7 @@ final readonly class EngagementHousekeeping
     /**
      * Wires the stores.
      */
-    public function __construct(private EngagementStoreInterface $store, private CrmStoreInterface $crm, private ?CompanySourceTwins $twins = null)
+    public function __construct(private EngagementStoreInterface $store, private CrmStoreInterface $crm, private ?CompanySourceTwins $twins = null, private ?ExternalRefHooksInterface $refs = null)
     {
     }
 
@@ -181,8 +182,8 @@ final readonly class EngagementHousekeeping
             return;
         }
         $ids = array_map(static fn (Engagement $e): string => $e->getId(), $engagements);
-        // Audit ZET-v-L3: a locking read, so a company row another unit just handed to one of them goes too.
-        foreach ($this->store->subjectsOf($tenant, $ids, lock: true) as $rows) {
+        // Audit ZET-v-L3 / ZET-v2-L1 / ZEZ-L1: locking reads where another unit may add a row, see RemovalSubjectRows.
+        foreach (RemovalSubjectRows::of($this->store, $tenant, $engagements, $this->refs) as $rows) {
             foreach ($rows as $row) {
                 $this->crm->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }

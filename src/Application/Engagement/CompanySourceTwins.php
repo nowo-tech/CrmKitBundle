@@ -59,11 +59,23 @@ final readonly class CompanySourceTwins
         }
         $ids    = array_map('strval', array_keys($keyed));
         $locked = $this->lockCompanies($tenant, $keyed);
-        if ($locked === []) {
-            return [];
+        $shown  = $this->engagements->subjectsOf($tenant, $ids, lock: true);
+        // Audit ZET-v2-I1: the companies above come from the unit's snapshot. A company row another unit handed to one
+        // of these activities after that snapshot (its contact joined the company meanwhile) shows only in the locking
+        // read: its company is locked now, in a second statement in id order. This one step takes a company after
+        // child rows; a deadlock it may cause is replayed by the write unit.
+        $missed = [];
+        foreach ($shown as $list) {
+            foreach ($list as $subject) {
+                if ($subject->getSubjectType() === SubjectType::Company && !isset($locked[$subject->getSubjectId()])) {
+                    $missed[$subject->getSubjectId()] = true;
+                }
+            }
         }
-        $shown = $this->engagements->subjectsOf($tenant, $ids, lock: true);
-        $plan  = [];
+        if ($missed !== []) {
+            $locked += $this->crm->lockRecords(SubjectType::Company, $tenant, array_map('strval', array_keys($missed))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        }
+        $plan = [];
         foreach ($keyed as $id => $row) {
             $on = [];
             foreach ($shown[(string) $id] ?? [] as $subject) {
@@ -169,7 +181,9 @@ final readonly class CompanySourceTwins
      * `(tenant_id, source_key)` index before a later minor). The company's affiliations are read for update (the
      * `crm_affiliation_company` range of this company), then each contact's activity under the key is read for update
      * through the unique key `crm_engagement_source` with exact equality, in contact-id order: only those keys are
-     * locked, so writes of other keys and other companies of the tenant never wait on a hand-off.
+     * locked, so writes of other keys and other companies of the tenant do not wait on these locks (audit ZET-v2-L1:
+     * the locking read of a removed keyed activity's subject rows may still hold the end of
+     * `crm_engagement_subject_unique` briefly; see CONCURRENCY.md).
      *
      * @param array<string, mixed> $skip
      */

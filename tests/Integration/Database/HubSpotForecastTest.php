@@ -158,7 +158,7 @@ final class HubSpotForecastTest extends HubSpotTestCase
             ['won_amount', 'actor', 'ana', '2026-11', 500000, 'EUR', 'Ana November', 'hubspot'],
             ['deals_created', 'team', 'host-1', '2026-Q4', 12, '', null, 'hubspot'],
             ['deals_created', 'actor', 'leo', 'FY2026', 40, '', 'Leo year', 'hubspot'],
-        ], array_map(static fn (array $g): array => [$g['metric'], $g['assignee_kind'], $g['assignee_id'], $g['period_key'], is_numeric($g['target_value']) ? (int) $g['target_value'] : null, $g['currency_key'], $g['name'], $g['source']], self::sortGoals($goals)));
+        ], array_map(static fn (array $g): array => [$g['metric'], $g['assignee_kind'], $g['assignee_id'], $g['period_key'], is_numeric($g['target_value']) ? (int) $g['target_value'] : null, $g['currency_key'], $g['name'], $g['source']], $this->sortGoals($goals)));
         self::assertSame(3, $this->int("SELECT COUNT(*) FROM nowo_crm_external_ref WHERE object_type = 'goal_targets' AND NOT erased"));
 
         // SC-007: a second run creates no goal and no team; a changed target updates (name and target only).
@@ -282,7 +282,7 @@ final class HubSpotForecastTest extends HubSpotTestCase
         self::assertSame(['501', '502'], array_map(static fn (array $r): string => $r['team']->id->value, $schema->teams));
         self::assertSame([3, 2], array_map(static fn (array $r): int => count($r['team']->userIds), $schema->teams));
         // A deadlock while the goals page settles: the unit is replayed, creating no duplicate.
-        $this->ctx()->onPersist['Goal'] = static function (): void {
+        $this->ctx()->onPersist['Goal'] = static function (): never {
             throw new DeadlockException(new class('Deadlock found when trying to get lock.') extends AbstractException {}, null);
         };
         $this->hubImports()->confirm($id, new HubSpotMapping([], [], ['501' => HubSpotMapping::SKIP, '502' => HubSpotMapping::SKIP]), DuplicatePolicy::Skip, $schema->version);
@@ -483,7 +483,7 @@ final class HubSpotForecastTest extends HubSpotTestCase
      *
      * @return list<array<string, mixed>>
      */
-    private static function sortGoals(array $goals): array
+    private function sortGoals(array $goals): array
     {
         $order = ['2026-11' => 0, '2026-Q4' => 1, 'FY2026' => 2];
         usort($goals, static fn (array $a, array $b): int => ($order[self::str($a['period_key'])] ?? 9) <=> ($order[self::str($b['period_key'])] ?? 9));

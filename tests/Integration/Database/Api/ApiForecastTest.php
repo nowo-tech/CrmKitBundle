@@ -19,7 +19,10 @@ use Nowo\CrmKitBundle\Api\Input\CrmApiPeriodRef;
 use Nowo\CrmKitBundle\Api\Input\RecordVersion;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiForecastOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiReadOperations;
+use Nowo\CrmKitBundle\Api\Read\CrmApiCellPage;
 use Nowo\CrmKitBundle\Api\Read\CrmApiItem;
+use Nowo\CrmKitBundle\Api\Read\CrmApiPage;
+use Nowo\CrmKitBundle\Api\Read\CrmApiWritten;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastReader;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastService;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
@@ -69,7 +72,7 @@ final class ApiForecastTest extends ApiForecastTestCase
         self::assertSame([true, null, 2], [$hidden['amounts_hidden'] ?? null, self::at($hidden, 'total', 'categories', 'pipeline', 'sum'), self::at($hidden, 'total', 'categories', 'pipeline', 'count')]);
         // Everyone without forecast_view: 403; a funnel or currency the service refuses: 422.
         $this->ctx()->grant('acme', 'leo', 'view', 'edit');
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->forecast($this->grantee('leo'), $this->acme(), CrmApiForecastQuery::fromArray(['scope' => 'all'])));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiItem => $ops->forecast($this->grantee('leo'), $this->acme(), CrmApiForecastQuery::fromArray(['scope' => 'all'])));
         $mine = $this->json($ops->forecast($this->grantee('leo'), $this->acme(), new CrmApiForecastQuery()));
         self::assertSame('me', $mine['scope'] ?? null);
 
@@ -83,19 +86,19 @@ final class ApiForecastTest extends ApiForecastTestCase
         self::assertNull($second->nextCursor);
         self::assertNotSame($first->items[0]->fact('id'), $second->items[0]->fact('id'));
         self::assertContains($first->items[0]->text['title'] ?? null, ['A', 'B']);
-        $this->refused(CrmApiCode::INPUT_CURSOR, fn () => $ops->deals($p, $this->acme(), CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'commit'], new CrmApiPageRequest(new CrmApiCursor($first->nextCursor), 1))));
+        $this->refused(CrmApiCode::INPUT_CURSOR, fn (): CrmApiCellPage => $ops->deals($p, $this->acme(), CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'commit'], new CrmApiPageRequest(new CrmApiCursor($first->nextCursor), 1))));
         $mineOnly = $ops->deals($this->grantee('leo'), $this->acme(), CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline', 'scope' => 'rep', 'scope_id' => 'leo']));
         self::assertCount(1, $mineOnly->items);
         // R-2: a tenant cell without forecast_view is 403; a team the directory does not know is a 404.
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->deals($this->grantee('leo'), $this->acme(), CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline'])));
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->deals($p, $this->acme(), CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline', 'scope' => 'team', 'scope_id' => 'nope'])));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiCellPage => $ops->deals($this->grantee('leo'), $this->acme(), CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline'])));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiCellPage => $ops->deals($p, $this->acme(), CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline', 'scope' => 'team', 'scope_id' => 'nope'])));
 
         // A deal's forecast (ETag 0 without an override row).
         $deal = $this->json($ops->dealForecast($p, $this->acme(), new RecordId($a)));
         self::assertSame([false, 'pipeline', 'stage', 0, true], [$deal['restricted'] ?? null, $deal['category'] ?? null, $deal['source'] ?? null, $deal['version'] ?? null, $deal['can_override'] ?? null]);
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->dealForecast($p, $this->acme(), new RecordId(self::MISSING)));
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->dealForecast($this->principal(tenants: ['acme']), new TenantRef('globex'), new RecordId($a)));
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->dealForecast($this->grantee(), new TenantRef('globex'), new RecordId($a)));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiItem => $ops->dealForecast($p, $this->acme(), new RecordId(self::MISSING)));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiItem => $ops->dealForecast($this->principal(tenants: ['acme']), new TenantRef('globex'), new RecordId($a)));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiItem => $ops->dealForecast($this->grantee(), new TenantRef('globex'), new RecordId($a)));
 
         // Teams (R-6: every team name of the tenant to any read grant).
         $this->teams()->add('acme', 't-north', 'North', ['ana' => 'manager', 'leo' => 'member'])->add('acme', 't-south', 'South')->add('globex', 't-x', 'Foreign');
@@ -144,20 +147,20 @@ final class ApiForecastTest extends ApiForecastTestCase
         self::assertSame('Signed soon', self::at($view, 'text', 'reason'));
         // A replay answers again; the same key with another input is IDEMP_002; a stale base is CRM_001.
         self::assertTrue($ops->override($p, $this->acme(), $this->key('o1'), $deal, new CrmApiForecastVersion(0), $set('commit', 'Signed soon'))->replayed);
-        $this->refused(CrmApiCode::IDEMP_MISMATCH, fn () => $ops->override($p, $this->acme(), $this->key('o1'), $deal, new CrmApiForecastVersion(0), $set('best_case')));
-        $stale = $this->refused(CrmApiCode::STALE, fn () => $ops->override($p, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('best_case')));
+        $this->refused(CrmApiCode::IDEMP_MISMATCH, fn (): CrmApiWritten => $ops->override($p, $this->acme(), $this->key('o1'), $deal, new CrmApiForecastVersion(0), $set('best_case')));
+        $stale = $this->refused(CrmApiCode::STALE, fn (): CrmApiWritten => $ops->override($p, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('best_case')));
         self::assertSame(['current_version' => 1], $stale->extra);
         // The same value again changes nothing; then a clear.
         self::assertFalse($ops->override($p, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(1), $set('commit', 'Signed soon'))->changed);
         $cleared = $this->json($ops->override($p, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(1), $set(null))->result);
         self::assertSame(['pipeline', 'stage', 0], [$cleared['category'] ?? null, $cleared['source'] ?? null, $cleared['version'] ?? null]);
         // `closed` as a target, the grant, the person, a missing deal.
-        $this->refused(CrmApiCode::INPUT_REFUSED, fn () => $ops->override($p, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('closed')));
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->override($this->grantee(level: CrmApiLevel::View), $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('commit')));
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->override($p, $this->acme(), $this->key(), new RecordId(self::MISSING), new CrmApiForecastVersion(0), $set('commit')));
+        $this->refused(CrmApiCode::INPUT_REFUSED, fn (): CrmApiWritten => $ops->override($p, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('closed')));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->override($this->grantee(level: CrmApiLevel::View), $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('commit')));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiWritten => $ops->override($p, $this->acme(), $this->key(), new RecordId(self::MISSING), new CrmApiForecastVersion(0), $set('commit')));
         $this->ctx()->grant('acme', 'leo', 'view', 'edit');
         $leo = $this->grantee('leo');
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->override($leo, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('commit')));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiWritten => $ops->override($leo, $this->acme(), $this->key(), $deal, new CrmApiForecastVersion(0), $set('commit')));
         // The owner may override its own deal; a manager (manage) another's.
         self::assertSame(1, $this->json($ops->override($leo, $this->acme(), $this->key(), new RecordId($b), new CrmApiForecastVersion(0), $set('best_case'))->result)['version'] ?? null);
 
@@ -173,8 +176,8 @@ final class ApiForecastTest extends ApiForecastTestCase
         $restricted = $this->json($ops->dealForecast($leo, $this->acme(), $deal));
         self::assertSame([true, null, null, false], [$restricted['restricted'] ?? null, $restricted['category'] ?? null, $restricted['override'] ?? null, $restricted['can_history'] ?? null]);
         self::assertNull(self::at($restricted, 'text', 'reason'));
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->history($leo, $this->acme(), $deal));
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->history($this->grantee('leo', channel: CrmApiPrincipal::CHANNEL_MCP), $this->acme(), $deal));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiPage => $ops->history($leo, $this->acme(), $deal));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiPage => $ops->history($this->grantee('leo', channel: CrmApiPrincipal::CHANNEL_MCP), $this->acme(), $deal));
         // A manager of the owner's team with forecast_view_team reads it.
         $this->teams()->add('acme', 't-north', 'North', ['leo' => 'manager', 'ana' => 'member']);
         $this->ctx()->grant('acme', 'leo', 'forecast_view_team');
@@ -184,10 +187,10 @@ final class ApiForecastTest extends ApiForecastTestCase
         // CRM_014: a won deal; CRM_015: a deal of a closed period.
         $this->service(DealService::class)->moveStage($b, $f['won']);
         // Another person's deal needs `manage`, which an API principal holds only through a manage-level grant (QA-1).
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->override($p, $this->acme(), $this->key(), new RecordId($b), new CrmApiForecastVersion(0), $set('commit')));
-        $this->refused(CrmApiCode::FORECAST_NOT_OPEN, fn () => $ops->override($this->grantee(level: CrmApiLevel::Manage), $this->acme(), $this->key(), new RecordId($b), new CrmApiForecastVersion(0), $set('commit')));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiWritten => $ops->override($p, $this->acme(), $this->key(), new RecordId($b), new CrmApiForecastVersion(0), $set('commit')));
+        $this->refused(CrmApiCode::FORECAST_NOT_OPEN, fn (): CrmApiWritten => $ops->override($this->grantee(level: CrmApiLevel::Manage), $this->acme(), $this->key(), new RecordId($b), new CrmApiForecastVersion(0), $set('commit')));
         $this->service(ForecastService::class)->closePeriod(PeriodKind::Month, '2026-10');
-        $this->refused(CrmApiCode::PERIOD_CLOSED, fn () => $ops->override($p, $this->acme(), $this->key(), new RecordId($c), new CrmApiForecastVersion(0), $set('commit')));
+        $this->refused(CrmApiCode::PERIOD_CLOSED, fn (): CrmApiWritten => $ops->override($p, $this->acme(), $this->key(), new RecordId($c), new CrmApiForecastVersion(0), $set('commit')));
 
         // Another tenant's deal is a 404 and writes nothing.
         $this->ctx()->tenant = 'globex';
@@ -195,9 +198,9 @@ final class ApiForecastTest extends ApiForecastTestCase
         $this->ctx()->owners['globex'] = ['ana' => 'Ana'];
         $foreign                       = $this->dealOf($this->funnel('Foreign')['funnel'], 'ana', '5.00', '2026-11-20', 'F');
         $this->ctx()->tenant           = 'acme';
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->override($p, $this->acme(), $this->key(), new RecordId($foreign), new CrmApiForecastVersion(0), $set('commit')));
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->dealForecast($p, $this->acme(), new RecordId($foreign)));
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->history($p, $this->acme(), new RecordId($foreign)));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiWritten => $ops->override($p, $this->acme(), $this->key(), new RecordId($foreign), new CrmApiForecastVersion(0), $set('commit')));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiItem => $ops->dealForecast($p, $this->acme(), new RecordId($foreign)));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiPage => $ops->history($p, $this->acme(), new RecordId($foreign)));
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_deal_forecast WHERE deal_id = ?', [$foreign]));
 
         // The JSON API: If-Match "0" without a row, 428 without it or without a key, replays.
@@ -248,16 +251,16 @@ final class ApiForecastTest extends ApiForecastTestCase
         $replay = $ops->createGoal($p, $this->acme(), $this->key('g1'), CrmApiGoalDraft::fromArray($count));
         self::assertSame([true, 201, $id], [$replay->replayed, $replay->status, $this->json($replay->result)['id'] ?? null]);
         // The same key again (another input), a duplicate goal, the grant, the person.
-        $this->refused(CrmApiCode::IDEMP_MISMATCH, fn () => $ops->createGoal($p, $this->acme(), $this->key('g1'), CrmApiGoalDraft::fromArray(['target' => 4] + $count)));
-        $this->refused(CrmApiCode::INPUT_REFUSED, fn () => $ops->createGoal($p, $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($count)));
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->createGoal($this->grantee(level: CrmApiLevel::View), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($count)));
+        $this->refused(CrmApiCode::IDEMP_MISMATCH, fn (): CrmApiWritten => $ops->createGoal($p, $this->acme(), $this->key('g1'), CrmApiGoalDraft::fromArray(['target' => 4] + $count)));
+        $this->refused(CrmApiCode::INPUT_REFUSED, fn (): CrmApiWritten => $ops->createGoal($p, $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($count)));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->createGoal($this->grantee(level: CrmApiLevel::View), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($count)));
         $this->ctx()->grant('acme', 'leo', 'view', 'edit', 'amounts_view');
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->createGoal($this->grantee('leo'), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($count)));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiWritten => $ops->createGoal($this->grantee('leo'), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($count)));
         // Money targets: the amounts tick, then the person's amounts_view.
         $money = ['metric' => 'won_amount', 'assignee_kind' => 'actor', 'assignee_id' => 'ana', 'period' => '2026-11', 'target' => '500.50', 'currency' => 'EUR', 'name' => 'Q4 push'];
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->createGoal($this->grantee(amounts: false), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($money)));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->createGoal($this->grantee(amounts: false), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($money)));
         $this->ctx()->grant('acme', 'mia', 'view', 'edit', 'goals_manage');
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->createGoal($this->grantee('mia'), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($money)));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiWritten => $ops->createGoal($this->grantee('mia'), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($money)));
         $won = $this->json($ops->createGoal($p, $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($money))->result);
         self::assertSame([['amount' => '500.50', 'currency' => 'EUR'], 'Q4 push'], [$won['target'] ?? null, self::at($won, 'text', 'name')]);
         $wonId = $won['id'] ?? null;
@@ -273,22 +276,22 @@ final class ApiForecastTest extends ApiForecastTestCase
         self::assertIsString($page->nextCursor);
         self::assertCount(1, $ops->goals($p, $this->acme(), CrmApiGoalQuery::fromArray(['period' => '2026-11'], new CrmApiPageRequest(new CrmApiCursor($page->nextCursor), 1)))->items);
         self::assertCount(1, $ops->goals($p, $this->acme(), CrmApiGoalQuery::fromArray(['metric' => 'won_amount']))->items);
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->goal($p, $this->acme(), new RecordId(self::MISSING)));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiItem => $ops->goal($p, $this->acme(), new RecordId(self::MISSING)));
 
         // Update: the sent fields over the goal; stale ⇒ CRM_001 with current_version.
         $updated = $ops->updateGoal($p, $this->acme(), $this->key('u1'), new RecordId($id), new RecordVersion(1), CrmApiGoalDraft::changes(['target' => 5]));
         self::assertSame([5, 2, true], [$this->json($updated->result)['target'] ?? null, $this->json($updated->result)['version'] ?? null, $updated->changed]);
         self::assertTrue($ops->updateGoal($p, $this->acme(), $this->key('u1'), new RecordId($id), new RecordVersion(1), CrmApiGoalDraft::changes(['target' => 5]))->replayed);
-        $stale = $this->refused(CrmApiCode::STALE, fn () => $ops->updateGoal($p, $this->acme(), $this->key(), new RecordId($id), new RecordVersion(1), CrmApiGoalDraft::changes(['name' => 'X'])));
+        $stale = $this->refused(CrmApiCode::STALE, fn (): CrmApiWritten => $ops->updateGoal($p, $this->acme(), $this->key(), new RecordId($id), new RecordVersion(1), CrmApiGoalDraft::changes(['name' => 'X'])));
         self::assertSame(['current_version' => 2], $stale->extra);
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->updateGoal($this->grantee(amounts: false), $this->acme(), $this->key(), new RecordId($wonId), new RecordVersion(1), CrmApiGoalDraft::changes(['name' => 'Y'])));
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->updateGoal($this->grantee(level: CrmApiLevel::View), $this->acme(), $this->key(), new RecordId($id), new RecordVersion(2), CrmApiGoalDraft::changes(['name' => 'Y'])));
-        $this->refused(CrmApiCode::NOT_FOUND, fn () => $ops->updateGoal($p, $this->acme(), $this->key(), new RecordId(self::MISSING), new RecordVersion(1), CrmApiGoalDraft::changes([])));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->updateGoal($this->grantee(amounts: false), $this->acme(), $this->key(), new RecordId($wonId), new RecordVersion(1), CrmApiGoalDraft::changes(['name' => 'Y'])));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->updateGoal($this->grantee(level: CrmApiLevel::View), $this->acme(), $this->key(), new RecordId($id), new RecordVersion(2), CrmApiGoalDraft::changes(['name' => 'Y'])));
+        $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiWritten => $ops->updateGoal($p, $this->acme(), $this->key(), new RecordId(self::MISSING), new RecordVersion(1), CrmApiGoalDraft::changes([])));
 
         // Delete: the destructive tick, the version.
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->deleteGoal($this->grantee(destructive: false), $this->acme(), $this->key(), new RecordId($id), new RecordVersion(2)));
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->deleteGoal($this->grantee('leo'), $this->acme(), $this->key(), new RecordId($id), new RecordVersion(2)));
-        $gone = $this->refused(CrmApiCode::STALE, fn () => $ops->deleteGoal($p, $this->acme(), $this->key(), new RecordId($id), new RecordVersion(1)));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->deleteGoal($this->grantee(destructive: false), $this->acme(), $this->key(), new RecordId($id), new RecordVersion(2)));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiWritten => $ops->deleteGoal($this->grantee('leo'), $this->acme(), $this->key(), new RecordId($id), new RecordVersion(2)));
+        $gone = $this->refused(CrmApiCode::STALE, fn (): CrmApiWritten => $ops->deleteGoal($p, $this->acme(), $this->key(), new RecordId($id), new RecordVersion(1)));
         self::assertSame(['current_version' => 2], $gone->extra);
         $deleted = $ops->deleteGoal($p, $this->acme(), $this->key('d1'), new RecordId($id), new RecordVersion(2));
         self::assertSame(['goal_deleted', $id], [$deleted->result instanceof CrmApiItem ? $deleted->result->kind : null, $this->json($deleted->result)['id'] ?? null]);
@@ -303,9 +306,9 @@ final class ApiForecastTest extends ApiForecastTestCase
         self::assertTrue($frozen['closed'] ?? false);
         $octVersion = $frozen['version'] ?? null;
         self::assertIsInt($octVersion);
-        $this->refused(CrmApiCode::PERIOD_CLOSED, fn () => $ops->updateGoal($p, $this->acme(), $this->key(), new RecordId($octId), new RecordVersion($octVersion), CrmApiGoalDraft::changes(['target' => 9])));
-        $this->refused(CrmApiCode::PERIOD_CLOSED, fn () => $ops->deleteGoal($p, $this->acme(), $this->key(), new RecordId($octId), new RecordVersion($octVersion)));
-        $this->refused(CrmApiCode::PERIOD_CLOSED, fn () => $ops->createGoal($p, $this->acme(), $this->key(), CrmApiGoalDraft::fromArray(['period' => '2026-10', 'metric' => 'won_amount', 'target' => '1', 'currency' => 'EUR'] + $count)));
+        $this->refused(CrmApiCode::PERIOD_CLOSED, fn (): CrmApiWritten => $ops->updateGoal($p, $this->acme(), $this->key(), new RecordId($octId), new RecordVersion($octVersion), CrmApiGoalDraft::changes(['target' => 9])));
+        $this->refused(CrmApiCode::PERIOD_CLOSED, fn (): CrmApiWritten => $ops->deleteGoal($p, $this->acme(), $this->key(), new RecordId($octId), new RecordVersion($octVersion)));
+        $this->refused(CrmApiCode::PERIOD_CLOSED, fn (): CrmApiWritten => $ops->createGoal($p, $this->acme(), $this->key(), CrmApiGoalDraft::fromArray(['period' => '2026-10', 'metric' => 'won_amount', 'target' => '1', 'currency' => 'EUR'] + $count)));
 
         // The JSON API.
         $this->as($p);
@@ -334,7 +337,7 @@ final class ApiForecastTest extends ApiForecastTestCase
         $ops   = $this->ops();
         $count = ['metric' => 'deals_created', 'assignee_kind' => 'actor', 'assignee_id' => 'ana', 'period' => '2026-11', 'target' => 3];
         $ops->createGoal($this->grantee(), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray($count));
-        $this->refused(CrmApiCode::LIMIT, fn () => $ops->createGoal($this->grantee(), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray(['assignee_id' => 'leo'] + $count)));
+        $this->refused(CrmApiCode::LIMIT, fn (): CrmApiWritten => $ops->createGoal($this->grantee(), $this->acme(), $this->key(), CrmApiGoalDraft::fromArray(['assignee_id' => 'leo'] + $count)));
     }
 
     public function testPeriodCloseAndReopenAreOutsideTheDefaultCapabilities(): void
@@ -347,9 +350,9 @@ final class ApiForecastTest extends ApiForecastTestCase
         $manager = $this->grantee(level: CrmApiLevel::Manage, operations: $both);
 
         // Not in the default capabilities: a manage-level grant that does not list them, an edit-level one that does.
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->closePeriod($this->grantee(level: CrmApiLevel::Manage), $this->acme(), $this->key(), $october));
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->closePeriod($this->grantee(operations: $both), $this->acme(), $this->key(), $october));
-        $this->refused(CrmApiCode::TOKEN, fn () => $ops->reopenPeriod($this->grantee(level: CrmApiLevel::Manage, operations: ['forecast.period.close']), $this->acme(), $this->key(), $october, new RecordVersion(1)));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->closePeriod($this->grantee(level: CrmApiLevel::Manage), $this->acme(), $this->key(), $october));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->closePeriod($this->grantee(operations: $both), $this->acme(), $this->key(), $october));
+        $this->refused(CrmApiCode::TOKEN, fn (): CrmApiWritten => $ops->reopenPeriod($this->grantee(level: CrmApiLevel::Manage, operations: ['forecast.period.close']), $this->acme(), $this->key(), $october, new RecordVersion(1)));
         $identity = $this->service(CrmApiReadOperations::class);
         $plain    = $identity->identity($this->grantee(level: CrmApiLevel::Manage), $this->acme())->fact('operations');
         self::assertIsArray($plain);
@@ -360,9 +363,9 @@ final class ApiForecastTest extends ApiForecastTestCase
         self::assertContains('forecast.period.close', $listed);
         // The person: goals_manage and forecast_view.
         $this->ctx()->grant('acme', 'leo', 'view', 'edit', 'manage', 'goals_manage');
-        $this->refused(CrmApiCode::DENIED, fn () => $ops->closePeriod($this->grantee('leo', CrmApiLevel::Manage, operations: $both), $this->acme(), $this->key(), $october));
+        $this->refused(CrmApiCode::DENIED, fn (): CrmApiWritten => $ops->closePeriod($this->grantee('leo', CrmApiLevel::Manage, operations: $both), $this->acme(), $this->key(), $october));
         // A running period is an input refusal.
-        $this->refused(CrmApiCode::INPUT_REFUSED, fn () => $ops->closePeriod($manager, $this->acme(), $this->key(), CrmApiPeriodRef::fromKey('2026-11')));
+        $this->refused(CrmApiCode::INPUT_REFUSED, fn (): CrmApiWritten => $ops->closePeriod($manager, $this->acme(), $this->key(), CrmApiPeriodRef::fromKey('2026-11')));
 
         $closed = $ops->closePeriod($manager, $this->acme(), $this->key('c1'), $october);
         $state  = $this->json($closed->result);
@@ -371,7 +374,7 @@ final class ApiForecastTest extends ApiForecastTestCase
         self::assertIsInt($version);
         self::assertTrue($ops->closePeriod($manager, $this->acme(), $this->key('c1'), $october)->replayed);
         self::assertSame('closed', $this->json($ops->closePeriod($manager, $this->acme(), $this->key(), $october)->result)['status'] ?? null, 'closing a closed period answers it unchanged');
-        $stale = $this->refused(CrmApiCode::STALE, fn () => $ops->reopenPeriod($manager, $this->acme(), $this->key(), $october, new RecordVersion($version + 5)));
+        $stale = $this->refused(CrmApiCode::STALE, fn (): CrmApiWritten => $ops->reopenPeriod($manager, $this->acme(), $this->key(), $october, new RecordVersion($version + 5)));
         self::assertSame(['current_version' => $version], $stale->extra);
         $reopened = $ops->reopenPeriod($manager, $this->acme(), $this->key('r1'), $october, new RecordVersion($version));
         self::assertSame('open', $this->json($reopened->result)['status'] ?? null);

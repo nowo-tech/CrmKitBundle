@@ -45,6 +45,7 @@ use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalProgress;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalView;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\PeriodCloseView;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\TeamView;
+use Nowo\CrmKitBundle\Domain\Service\GoalInput;
 use Nowo\CrmKitBundle\Domain\Value\ActorRef;
 use Nowo\CrmKitBundle\Domain\Value\DateImmutable;
 use Nowo\CrmKitBundle\Domain\Value\ForecastPeriod;
@@ -56,6 +57,7 @@ use Nowo\CrmKitBundle\Domain\Value\TimeZoneId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\SecurityUserCrmApiAuthenticator;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\ConfigurationTree;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use ReflectionMethod;
 use RuntimeException;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
@@ -85,17 +87,17 @@ final class ApiForecastInputTest extends TestCase
         self::assertSame([PeriodKind::Month, '2026-11'], [CrmApiPeriodRef::fromKey('2026-11')->kind, CrmApiPeriodRef::fromKey('2026-11')->key]);
         self::assertSame(PeriodKind::Quarter, CrmApiPeriodRef::fromKey('2026-Q2')->kind);
         self::assertSame(PeriodKind::Year, CrmApiPeriodRef::fromKey('FY2026')->kind);
-        self::assertSame('period', $this->refusal(static fn () => CrmApiPeriodRef::fromKey("2026-11\n"))->extra['field'] ?? null);
-        self::assertSame('period', $this->refusal(static fn () => CrmApiPeriodRef::fromKey(['2026-11']))->extra['field'] ?? null);
+        self::assertSame('period', $this->refusal(static fn (): CrmApiPeriodRef => CrmApiPeriodRef::fromKey("2026-11\n"))->extra['field'] ?? null);
+        self::assertSame('period', $this->refusal(static fn (): CrmApiPeriodRef => CrmApiPeriodRef::fromKey(['2026-11']))->extra['field'] ?? null);
         $current = CrmApiPeriodRef::fromArray(['kind' => 'quarter']);
         self::assertSame([PeriodKind::Quarter, null], [$current->kind, $current->key]);
         self::assertSame(PeriodKind::Month, CrmApiPeriodRef::fromArray(['period' => ''])->kind);
         self::assertSame(PeriodKind::Year, CrmApiPeriodRef::fromArray(['kind' => 'year', 'period' => 'FY2025'])->kind);
-        self::assertSame('kind', $this->refusal(static fn () => CrmApiPeriodRef::fromArray(['kind' => 'week']))->extra['field'] ?? null);
-        self::assertSame('kind', $this->refusal(static fn () => CrmApiPeriodRef::fromArray(['kind' => 1]))->extra['field'] ?? null);
-        self::assertSame('kind', $this->refusal(static fn () => CrmApiPeriodRef::fromArray(['kind' => 'month', 'period' => '2026-Q1']))->extra['field'] ?? null);
-        self::assertSame('period', $this->refusal(static fn () => CrmApiPeriodRef::fromArray(['period' => 202611]))->extra['field'] ?? null);
-        self::assertSame(CrmApiCode::INPUT_MISSING, $this->refusal(static fn () => CrmApiPeriodRef::fromArray([], true))->errorCode);
+        self::assertSame('kind', $this->refusal(static fn (): CrmApiPeriodRef => CrmApiPeriodRef::fromArray(['kind' => 'week']))->extra['field'] ?? null);
+        self::assertSame('kind', $this->refusal(static fn (): CrmApiPeriodRef => CrmApiPeriodRef::fromArray(['kind' => 1]))->extra['field'] ?? null);
+        self::assertSame('kind', $this->refusal(static fn (): CrmApiPeriodRef => CrmApiPeriodRef::fromArray(['kind' => 'month', 'period' => '2026-Q1']))->extra['field'] ?? null);
+        self::assertSame('period', $this->refusal(static fn (): CrmApiPeriodRef => CrmApiPeriodRef::fromArray(['period' => 202611]))->extra['field'] ?? null);
+        self::assertSame(CrmApiCode::INPUT_MISSING, $this->refusal(static fn (): CrmApiPeriodRef => CrmApiPeriodRef::fromArray([], true))->errorCode);
 
         self::assertNull(CrmApiForecastVersion::fromIfMatch(null));
         self::assertNull(CrmApiForecastVersion::fromIfMatch(''));
@@ -103,10 +105,10 @@ final class ApiForecastInputTest extends TestCase
         self::assertSame(0, CrmApiForecastVersion::fromIfMatch('0')?->value);
         self::assertSame(7, CrmApiForecastVersion::fromIfMatch('W/"7"')?->value);
         foreach (['W/7', '"01"', '*', '"2147483648"', '-1'] as $bad) {
-            self::assertSame(CrmApiCode::INPUT_MALFORMED, $this->refusal(static fn () => CrmApiForecastVersion::fromIfMatch($bad))->errorCode, $bad);
+            self::assertSame(CrmApiCode::INPUT_MALFORMED, $this->refusal(static fn (): ?\Nowo\CrmKitBundle\Api\Input\CrmApiForecastVersion => CrmApiForecastVersion::fromIfMatch($bad))->errorCode, $bad);
         }
-        self::assertSame(CrmApiCode::INPUT_MALFORMED, $this->refusal(static fn () => new CrmApiForecastVersion(-1))->errorCode);
-        self::assertSame(CrmApiCode::VERSION_MISSING, $this->refusal(static fn () => CrmApiForecastVersion::required(null))->errorCode);
+        self::assertSame(CrmApiCode::INPUT_MALFORMED, $this->refusal(static fn (): CrmApiForecastVersion => new CrmApiForecastVersion(-1))->errorCode);
+        self::assertSame(CrmApiCode::VERSION_MISSING, $this->refusal(static fn (): CrmApiForecastVersion => CrmApiForecastVersion::required(null))->errorCode);
         self::assertSame(3, CrmApiForecastVersion::required(new CrmApiForecastVersion(3))->value);
     }
 
@@ -116,26 +118,26 @@ final class ApiForecastInputTest extends TestCase
         $q     = $query->query();
         self::assertSame([PeriodKind::Quarter, '2026-Q1', ForecastScopeFilter::MyTeams, self::DEAL, 'EUR'], [$q->kind, $q->key, $q->scope, $q->funnelId, $q->currency]);
         self::assertSame(ForecastScopeFilter::Me, CrmApiForecastQuery::fromArray([])->scope);
-        self::assertSame('funnel', $this->refusal(static fn () => CrmApiForecastQuery::fromArray(['funnel' => 'x']))->extra['field'] ?? null);
-        self::assertSame('currency', $this->refusal(static fn () => CrmApiForecastQuery::fromArray(['currency' => 'eur']))->extra['field'] ?? null);
-        self::assertSame('scope', $this->refusal(static fn () => CrmApiForecastQuery::fromArray(['scope' => 'nobody']))->extra['field'] ?? null);
-        self::assertSame('scope', $this->refusal(static fn () => CrmApiForecastQuery::fromArray(['scope' => ['all']]))->extra['field'] ?? null);
+        self::assertSame('funnel', $this->refusal(static fn (): CrmApiForecastQuery => CrmApiForecastQuery::fromArray(['funnel' => 'x']))->extra['field'] ?? null);
+        self::assertSame('currency', $this->refusal(static fn (): CrmApiForecastQuery => CrmApiForecastQuery::fromArray(['currency' => 'eur']))->extra['field'] ?? null);
+        self::assertSame('scope', $this->refusal(static fn (): CrmApiForecastQuery => CrmApiForecastQuery::fromArray(['scope' => 'nobody']))->extra['field'] ?? null);
+        self::assertSame('scope', $this->refusal(static fn (): CrmApiForecastQuery => CrmApiForecastQuery::fromArray(['scope' => ['all']]))->extra['field'] ?? null);
 
         $cell = CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope' => 'rep', 'scope_id' => 'ana', 'category' => 'commit', 'funnel' => self::DEAL, 'currency' => 'USD']);
         self::assertSame([ForecastScopeKind::Rep, 'ana', ForecastCategory::Commit, self::DEAL, 'USD'], [$cell->scope, $cell->scopeId, $cell->category, $cell->funnelId?->value, $cell->currency]);
         self::assertSame(['kind' => 'month', 'period' => '2026-11', 'scope' => 'rep', 'scope_id' => 'ana', 'category' => 'commit', 'funnel' => self::DEAL, 'currency' => 'USD'], $cell->filters());
         self::assertSame(ForecastScopeKind::Tenant, CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline'])->scope);
         self::assertNull(CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope' => 'rep', 'category' => 'pipeline'])->scopeId, 'the unassigned deals');
-        self::assertSame('scope_id', $this->refusal(static fn () => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope_id' => 'ana', 'category' => 'pipeline']))->extra['field'] ?? null);
-        self::assertSame('scope_id', $this->refusal(static fn () => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope' => 'team', 'category' => 'pipeline']))->extra['field'] ?? null);
-        self::assertSame('scope_id', $this->refusal(static fn () => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope' => 'rep', 'scope_id' => "a\u{200B}", 'category' => 'pipeline']))->extra['field'] ?? null);
-        self::assertSame('category', $this->refusal(static fn () => CrmApiForecastDealQuery::fromArray(['period' => '2026-11']))->extra['field'] ?? null);
-        self::assertSame('funnel', $this->refusal(static fn () => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline', 'funnel' => 'x']))->extra['field'] ?? null);
+        self::assertSame('scope_id', $this->refusal(static fn (): CrmApiForecastDealQuery => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope_id' => 'ana', 'category' => 'pipeline']))->extra['field'] ?? null);
+        self::assertSame('scope_id', $this->refusal(static fn (): CrmApiForecastDealQuery => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope' => 'team', 'category' => 'pipeline']))->extra['field'] ?? null);
+        self::assertSame('scope_id', $this->refusal(static fn (): CrmApiForecastDealQuery => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'scope' => 'rep', 'scope_id' => "a\u{200B}", 'category' => 'pipeline']))->extra['field'] ?? null);
+        self::assertSame('category', $this->refusal(static fn (): CrmApiForecastDealQuery => CrmApiForecastDealQuery::fromArray(['period' => '2026-11']))->extra['field'] ?? null);
+        self::assertSame('funnel', $this->refusal(static fn (): CrmApiForecastDealQuery => CrmApiForecastDealQuery::fromArray(['period' => '2026-11', 'category' => 'pipeline', 'funnel' => 'x']))->extra['field'] ?? null);
 
         $goals = CrmApiGoalQuery::fromArray(['kind' => 'year', 'metric' => 'won_amount', 'assignee_kind' => 'team', 'team' => 't-1']);
         self::assertSame([PeriodKind::Year, null, GoalMetric::WonAmount, GoalAssigneeKind::Team, 't-1'], [$goals->period->kind, $goals->period->key, $goals->metric, $goals->assigneeKind, $goals->teamId]);
         self::assertSame(['kind' => 'year', 'period' => null, 'metric' => 'won_amount', 'assignee_kind' => 'team', 'team' => 't-1'], $goals->filters());
-        self::assertSame('metric', $this->refusal(static fn () => CrmApiGoalQuery::fromArray(['metric' => 'calls']))->extra['field'] ?? null);
+        self::assertSame('metric', $this->refusal(static fn (): CrmApiGoalQuery => CrmApiGoalQuery::fromArray(['metric' => 'calls']))->extra['field'] ?? null);
         self::assertNull(CrmApiForecastFields::ref([], 'x'));
         self::assertNull(CrmApiForecastFields::currency(['currency' => '']));
     }
@@ -145,10 +147,10 @@ final class ApiForecastInputTest extends TestCase
         $set = CrmApiForecastOverride::fromArray(['category' => 'best_case', 'reason' => 'Big']);
         self::assertSame(['category' => 'best_case', 'reason' => 'Big'], $set->canonical());
         self::assertNull(CrmApiForecastOverride::fromArray(['category' => null])->category);
-        self::assertSame(CrmApiCode::INPUT_MISSING, $this->refusal(static fn () => CrmApiForecastOverride::fromArray([]))->errorCode);
-        self::assertSame('category', $this->refusal(static fn () => CrmApiForecastOverride::fromArray(['category' => 'maybe']))->extra['field'] ?? null);
-        self::assertSame('category', $this->refusal(static fn () => CrmApiForecastOverride::fromArray(['category' => 1]))->extra['field'] ?? null);
-        self::assertSame('other', $this->refusal(static fn () => CrmApiForecastOverride::fromArray(['category' => null, 'other' => 1]))->extra['field'] ?? null);
+        self::assertSame(CrmApiCode::INPUT_MISSING, $this->refusal(static fn (): CrmApiForecastOverride => CrmApiForecastOverride::fromArray([]))->errorCode);
+        self::assertSame('category', $this->refusal(static fn (): CrmApiForecastOverride => CrmApiForecastOverride::fromArray(['category' => 'maybe']))->extra['field'] ?? null);
+        self::assertSame('category', $this->refusal(static fn (): CrmApiForecastOverride => CrmApiForecastOverride::fromArray(['category' => 1]))->extra['field'] ?? null);
+        self::assertSame('other', $this->refusal(static fn (): CrmApiForecastOverride => CrmApiForecastOverride::fromArray(['category' => null, 'other' => 1]))->extra['field'] ?? null);
 
         $draft = CrmApiGoalDraft::fromArray(['metric' => 'won_amount', 'assignee_kind' => 'team', 'assignee_id' => 't-1', 'period' => 'FY2026', 'target' => '1500.5', 'currency' => 'EUR', 'funnel_id' => self::DEAL, 'name' => 'Big year']);
         $input = $draft->input();
@@ -157,15 +159,15 @@ final class ApiForecastInputTest extends TestCase
         foreach (['metric', 'assignee_kind', 'assignee_id', 'period', 'target'] as $field) {
             $data = ['metric' => 'deals_created', 'assignee_kind' => 'actor', 'assignee_id' => 'ana', 'period' => '2026-11', 'target' => 3];
             unset($data[$field]);
-            self::assertSame($field, $this->refusal(static fn () => CrmApiGoalDraft::fromArray($data))->extra['field'] ?? null);
+            self::assertSame($field, $this->refusal(static fn (): CrmApiGoalDraft => CrmApiGoalDraft::fromArray($data))->extra['field'] ?? null);
         }
-        self::assertSame('target', $this->refusal(static fn () => CrmApiGoalDraft::changes(['target' => 1.5]))->extra['field'] ?? null);
-        self::assertSame('period', $this->refusal(static fn () => CrmApiGoalDraft::changes(['kind' => 'month']))->extra['field'] ?? null);
-        self::assertSame('funnel_id', $this->refusal(static fn () => CrmApiGoalDraft::changes(['funnel_id' => 'x']))->extra['field'] ?? null);
-        self::assertSame('currency', $this->refusal(static fn () => CrmApiGoalDraft::changes(['metric' => 'won_amount', 'target' => '1'])->input())->extra['field'] ?? null);
-        self::assertSame('target', $this->refusal(static fn () => CrmApiGoalDraft::changes(['metric' => 'won_amount', 'target' => 1, 'currency' => 'EUR'])->input())->extra['field'] ?? null);
-        self::assertSame('target', $this->refusal(static fn () => CrmApiGoalDraft::changes(['metric' => 'won_amount', 'target' => '1.001', 'currency' => 'EUR'])->input())->extra['field'] ?? null);
-        self::assertSame('target', $this->refusal(static fn () => CrmApiGoalDraft::changes(['metric' => 'deals_created', 'target' => '3'])->input())->extra['field'] ?? null);
+        self::assertSame('target', $this->refusal(static fn (): CrmApiGoalDraft => CrmApiGoalDraft::changes(['target' => 1.5]))->extra['field'] ?? null);
+        self::assertSame('period', $this->refusal(static fn (): CrmApiGoalDraft => CrmApiGoalDraft::changes(['kind' => 'month']))->extra['field'] ?? null);
+        self::assertSame('funnel_id', $this->refusal(static fn (): CrmApiGoalDraft => CrmApiGoalDraft::changes(['funnel_id' => 'x']))->extra['field'] ?? null);
+        self::assertSame('currency', $this->refusal(static fn (): GoalInput => CrmApiGoalDraft::changes(['metric' => 'won_amount', 'target' => '1'])->input())->extra['field'] ?? null);
+        self::assertSame('target', $this->refusal(static fn (): GoalInput => CrmApiGoalDraft::changes(['metric' => 'won_amount', 'target' => 1, 'currency' => 'EUR'])->input())->extra['field'] ?? null);
+        self::assertSame('target', $this->refusal(static fn (): GoalInput => CrmApiGoalDraft::changes(['metric' => 'won_amount', 'target' => '1.001', 'currency' => 'EUR'])->input())->extra['field'] ?? null);
+        self::assertSame('target', $this->refusal(static fn (): GoalInput => CrmApiGoalDraft::changes(['metric' => 'deals_created', 'target' => '3'])->input())->extra['field'] ?? null);
 
         // An update: the sent fields over the current goal; absent fields keep their values, null clears.
         $current = $this->goal(GoalMetric::WonAmount, 50000, 'EUR', null);
@@ -266,9 +268,10 @@ final class ApiForecastInputTest extends TestCase
         self::assertSame(CrmApiCode::PERIOD_CLOSED, $this->refusal(static fn (): mixed => CrmApiErrors::run(static fn (): never => throw new ConflictException(ConflictException::GOAL_PERIOD_CLOSED)))->errorCode);
         // A stale answer whose current version cannot be read again keeps the refusal without the extra.
         $current = new ReflectionMethod(CrmApiForecastOperations::class, 'current');
-        self::assertSame([], $current->invoke(null, new ConflictException(ConflictException::GOAL_STALE), ConflictException::GOAL_STALE, static fn (): never => throw new RuntimeException('gone')));
-        self::assertSame(['current_version' => 4], $current->invoke(null, new ConflictException(ConflictException::GOAL_STALE), ConflictException::GOAL_STALE, static fn (): int => 4));
-        self::assertSame([], $current->invoke(null, new ConflictException(ConflictException::GOAL_PERIOD_CLOSED), ConflictException::GOAL_STALE, static fn (): int => 4));
+        $ops     = (new ReflectionClass(CrmApiForecastOperations::class))->newInstanceWithoutConstructor();
+        self::assertSame([], $current->invoke($ops, new ConflictException(ConflictException::GOAL_STALE), ConflictException::GOAL_STALE, static fn (): never => throw new RuntimeException('gone')));
+        self::assertSame(['current_version' => 4], $current->invoke($ops, new ConflictException(ConflictException::GOAL_STALE), ConflictException::GOAL_STALE, static fn (): int => 4));
+        self::assertSame([], $current->invoke($ops, new ConflictException(ConflictException::GOAL_PERIOD_CLOSED), ConflictException::GOAL_STALE, static fn (): int => 4));
     }
 
     public function testTheDefaultGrantListsOperations(): void

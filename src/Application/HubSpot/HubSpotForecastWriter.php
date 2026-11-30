@@ -183,7 +183,7 @@ final readonly class HubSpotForecastWriter
         [$calendar, $maps] = $this->support->read(static fn (): array => [$f->calendarOf($tenant, $f->store->settings($tenant))[0], $f->store->teamMaps($tenant, $account)]);
         $refs              = [];
         foreach ($goals as $goal) {
-            $team = self::id($goal->values[HubSpotGoalProperties::ASSIGNEE_TEAM] ?? null);
+            $team = $this->id($goal->values[HubSpotGoalProperties::ASSIGNEE_TEAM] ?? null);
             $host = $team === null ? null : (($maps[$team] ?? null)?->getTeamId());
             if ($host !== null) {
                 $refs[$host] = new TeamRef($host);
@@ -311,7 +311,7 @@ final readonly class HubSpotForecastWriter
 
         try {
             foreach (array_chunk($members, CrmTeamProvisionerInterface::MAX_ACTORS) as $batch) {
-                $provisioner->addMembers($tenant, $ref, $batch, $confirmedBy);
+                $provisioner->addMembers($tenant, $ref, $batch, $confirmedBy); // @igor-ignore - a host port call on a stateless collaborator; nothing is kept on the service
             }
         } catch (TeamProvisionDenied) {
             return $row($ref->value, RowOutcome::Invalid, 'team_provision_denied');
@@ -373,7 +373,7 @@ final readonly class HubSpotForecastWriter
         if (!$assignee instanceof GoalAssignee) {
             return [self::ROW . 'assignee_unmatched', null];
         }
-        $target = self::target($metric, trim((string) ($values[HubSpotGoalProperties::TARGET] ?? '')), $currency);
+        $target = $this->target($metric, trim((string) ($values[HubSpotGoalProperties::TARGET] ?? '')), $currency);
         if (!$target instanceof GoalTarget) {
             return [self::ROW . 'goal_target_invalid', null];
         }
@@ -397,13 +397,13 @@ final readonly class HubSpotForecastWriter
      */
     private function assignee(TenantRef $tenant, array $values, array $maps, array $teams, array $owners): ?GoalAssignee
     {
-        $team = self::id($values[HubSpotGoalProperties::ASSIGNEE_TEAM] ?? null);
+        $team = $this->id($values[HubSpotGoalProperties::ASSIGNEE_TEAM] ?? null);
         if ($team !== null) {
             $host = ($maps[$team] ?? null)?->getTeamId();
 
             return $host !== null && isset($teams[$host]) ? GoalAssignee::team(new TeamRef($host)) : null;
         }
-        $user  = self::id($values[HubSpotGoalProperties::ASSIGNEE_USER] ?? null);
+        $user  = $this->id($values[HubSpotGoalProperties::ASSIGNEE_USER] ?? null);
         $actor = $user === null ? null : ($owners['u' . $user] ?? null);
         if ($actor === null || ActorRef::isReserved($actor)) {
             return null;
@@ -420,14 +420,14 @@ final readonly class HubSpotForecastWriter
     private function period(FiscalCalendar $calendar, ?string $start, ?string $end): ?ForecastPeriod
     {
         $zone = $calendar->zone->zone();
-        $from = self::instant($start)?->setTimezone($zone);
-        $to   = self::instant($end)?->setTimezone($zone);
-        if ($from === null || $to === null || $from->format('H:i:s.u') !== '00:00:00.000000') {
+        $from = $this->instant($start)?->setTimezone($zone);
+        $to   = $this->instant($end)?->setTimezone($zone);
+        if (!$from instanceof DateTimeImmutable || !$to instanceof DateTimeImmutable || $from->format('H:i:s.u') !== '00:00:00.000000') {
             return null;
         }
         $time = $to->format('H:i:s');
         if ($time === '23:59:59') {
-            $to = $to->setTime(0, 0)->modify('+1 day');
+            $to = $to->setTime(0, 0)->modify('+1 day'); // @igor-ignore - DateTimeImmutable returns a new value; nothing shared is changed
         } elseif ($to->format('H:i:s.u') !== '00:00:00.000000') {
             return null;
         }
@@ -465,7 +465,7 @@ final readonly class HubSpotForecastWriter
         }
         if ($current instanceof Goal) {
             if ($current->getTargetValue() !== $target->value || $current->getName() !== $goal['name']) {
-                $current->retarget($target->value, $goal['name'], self::person($context), $context->now);
+                $current->retarget($target->value, $goal['name'], $this->person($context), $context->now);
                 $this->support->audit($effects, $context, 'crm.goal.updated', null, $current->getId(), ['metric' => $current->getMetric()->value, 'assignee' => $current->getAssigneeKind()->value, 'via' => 'hubspot']);
                 $effects->event(new GoalUpdated($context->tenant, $context->actor, $context->now, $current->getId(), $current->getMetric(), $current->getAssigneeKind()));
             }
@@ -479,7 +479,7 @@ final readonly class HubSpotForecastWriter
         }
         $id     = $this->support->id();
         $period = $goal['period'];
-        $this->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $goal['assignee']->kind, $goal['assignee']->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, '', $target->currency ?? '', $target->value, $goal['name'], GoalSource::HubSpot, $context->now, self::person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+        $this->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $goal['assignee']->kind, $goal['assignee']->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, '', $target->currency ?? '', $target->value, $goal['name'], GoalSource::HubSpot, $context->now, $this->person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         $this->support->audit($effects, $context, 'crm.goal.created', null, $id, ['metric' => $target->metric->value, 'assignee' => $goal['assignee']->kind->value, 'via' => 'hubspot']);
         $effects->event(new GoalCreated($context->tenant, $context->actor, $context->now, $id, $target->metric, $goal['assignee']->kind));
         $this->remember($context, $account, $hid, $ref, $id);
@@ -502,13 +502,13 @@ final readonly class HubSpotForecastWriter
     /**
      * A goal's target: money in the account's currency, or a whole count.
      */
-    private static function target(GoalMetric $metric, string $amount, ?string $currency): ?GoalTarget
+    private function target(GoalMetric $metric, string $amount, ?string $currency): ?GoalTarget
     {
         try {
             if ($metric->isMoney()) {
                 $money = $currency === null ? null : MinorMoney::parse($amount, $currency);
 
-                return $money === null ? null : GoalTarget::money($metric, $money);
+                return $money instanceof MinorMoney ? GoalTarget::money($metric, $money) : null;
             }
 
             return preg_match('/\A[1-9][0-9]{0,9}(?:\.0+)?\z/', $amount) === 1 ? GoalTarget::count($metric, (int) $amount) : null;
@@ -520,7 +520,7 @@ final readonly class HubSpotForecastWriter
     /**
      * An instant given as epoch milliseconds or an ISO 8601 date-time; null when not one.
      */
-    private static function instant(?string $value): ?DateTimeImmutable
+    private function instant(?string $value): ?DateTimeImmutable
     {
         if ($value === null) {
             return null;
@@ -543,7 +543,7 @@ final readonly class HubSpotForecastWriter
     /**
      * A HubSpot numeric id value, or null.
      */
-    private static function id(?string $value): ?string
+    private function id(?string $value): ?string
     {
         return is_string($value) && preg_match('/\A[1-9][0-9]{0,19}\z/D', $value) === 1 ? $value : null;
     }
@@ -551,7 +551,7 @@ final readonly class HubSpotForecastWriter
     /**
      * The person behind the context.
      */
-    private static function person(CrmContext $context): string
+    private function person(CrmContext $context): string
     {
         return $context->actor->value;
     }

@@ -262,9 +262,6 @@ final readonly class ForecastSupport
         if ($all || ($owner !== null && $owner === $context->actor->value)) {
             return true;
         }
-        if ($owner === null) {
-            return false;
-        }
         foreach ($managedMembers as $members) {
             foreach ($members as $member) {
                 if ($member->actor->value === $owner) {

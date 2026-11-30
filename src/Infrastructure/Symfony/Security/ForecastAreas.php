@@ -6,6 +6,8 @@ namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Security;
 
 use Nowo\CrmKitBundle\Domain\Enum\CrmPermission;
 
+use function in_array;
+
 /**
  * The area decision of the forecast permissions (0.17.0, B-1, R-4), shared by the session and API callers: a checker
  * implementing {@see CrmKitForecastAccessCheckerInterface} decides (always with the tenant key); any other checker
@@ -23,7 +25,7 @@ final class ForecastAreas
      */
     public static function covers(CrmPermission $permission): bool
     {
-        return $permission === CrmPermission::ForecastView || $permission === CrmPermission::ForecastViewTeam || $permission === CrmPermission::GoalsManage;
+        return in_array($permission, [CrmPermission::ForecastView, CrmPermission::ForecastViewTeam, CrmPermission::GoalsManage], true);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Bridge\TaskBoard;
 
+use Closure;
 use Doctrine\Persistence\ManagerRegistry;
 use InvalidArgumentException;
 use Nowo\CrmKitBundle\Domain\Enum\TeamRole;
@@ -16,7 +17,6 @@ use Nowo\CrmKitBundle\Domain\Value\TeamMembership;
 use Nowo\CrmKitBundle\Domain\Value\TeamName;
 use Nowo\CrmKitBundle\Domain\Value\TeamRef;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
-use Nowo\CrmKitBundle\Infrastructure\Symfony\Security\CrmActorResolverInterface;
 use Nowo\TaskBoardBundle\Entity\Team;
 use Nowo\TaskBoardBundle\Entity\TeamMember as TaskBoardTeamMember;
 use Nowo\TaskBoardBundle\Enum\TeamRole as TaskBoardTeamRole;
@@ -40,7 +40,7 @@ use function usort;
  * `nowo_crm_kit.bridge.task_board.team_directory`). **Single-tenant hosts only**: TaskBoard's teams have no tenant
  * column, so the container build refuses this directory with a tenant resolver other than the default
  * `SingleTenantResolver`. TaskBoard's `Manager` / `Member` map one to one; a member's actor id is the kit's
- * {@see CrmActorResolverInterface::idOf()} of its TaskBoard user (a user that is not a security user, or whose id is
+ * kit's actor resolver (`CrmActorResolverInterface::idOf()`, handed in as `$actorIdOf` by the composition root) of its TaskBoard user (a user that is not a security user, or whose id is
  * not exact, is left out); the actor's own teams go through {@see CrmTaskBoardUserResolverInterface} (actor → user).
  * Every answer is re-checked byte for byte (TaskBoard's columns may compare without case), at most 500 teams and
  * 1 000 members per team (more ⇒ a warning). Fresh per call; stateless.
@@ -51,13 +51,15 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
     public const SERVICE = 'nowo_crm_kit.bridge.task_board.team_directory';
 
     /**
-     * Wires the collaborators.
+     * Wires the collaborators (`$actorIdOf`: the actor id of a security user, the kit's actor resolver).
+     *
+     * @param Closure(UserInterface): string $actorIdOf
      */
     public function __construct(
         private ManagerRegistry $doctrine,
         private TeamMemberRepositoryInterface $members,
         private CrmTaskBoardUserResolverInterface $users,
-        private CrmActorResolverInterface $actors,
+        private Closure $actorIdOf,
         private ?LoggerInterface $logger = null,
     ) {
     }
@@ -71,7 +73,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
         $rows  = $this->doctrine->getRepository(Team::class)->findBy([], ['name' => 'ASC', 'id' => 'ASC'], self::MAX_TEAMS + 1);
         $teams = [];
         foreach ($rows as $row) {
-            $team = self::team($row);
+            $team = $this->team($row);
             if ($team instanceof CrmTeam) {
                 $teams[] = $team;
             }
@@ -91,7 +93,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
     public function teamsOf(TenantRef $tenant, ActorRef $actor): array
     {
         $user   = $this->users->user($tenant, $actor);
-        $userId = $user === null ? null : self::userId($user);
+        $userId = $user === null ? null : $this->userId($user);
         if ($userId === null) {
             return [];
         }
@@ -101,9 +103,9 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
             if ($this->actorOf($member) !== $actor->value) {
                 continue;
             }
-            $ref = self::ref($member->getTeam()->getId());
+            $ref = $this->ref($member->getTeam()->getId());
             if ($ref instanceof TeamRef) {
-                $out[$ref->value] ??= new TeamMembership($ref, self::role($member->getRole()));
+                $out[$ref->value] ??= new TeamMembership($ref, $this->role($member->getRole()));
             }
         }
 
@@ -131,7 +133,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
             if ($actor === null) {
                 continue;
             }
-            $out[$team][$actor] ??= new TeamMember(new ActorRef($actor), self::role($row->getRole()));
+            $out[$team][$actor] ??= new TeamMember(new ActorRef($actor), $this->role($row->getRole()));
         }
         $answer = [];
         foreach ($out as $team => $members) {
@@ -139,7 +141,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
                 $this->logger?->warning('nowo_crm_kit: a TaskBoard team has more than {max} members; the first {max} are used.', ['max' => self::MAX_MEMBERS]);
                 $members = array_slice($members, 0, self::MAX_MEMBERS, true);
             }
-            $answer[(string) $team] = array_values($members);
+            $answer[$team] = array_values($members);
         }
 
         return $answer;
@@ -158,7 +160,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
         $rows = $this->doctrine->getRepository(Team::class)->findBy(['id' => array_values($wanted)]);
         $out  = [];
         foreach ($rows as $row) {
-            $team = self::team($row);
+            $team = $this->team($row);
             if ($team instanceof CrmTeam && isset($wanted[$team->ref->value]) && $wanted[$team->ref->value] === $team->ref->value) {
                 $out[$team->ref->value] = $team;
             }
@@ -193,7 +195,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
         if (!$user instanceof UserInterface) {
             return null;
         }
-        $id = $this->actors->idOf($user);
+        $id = ($this->actorIdOf)($user);
 
         return ExactId::isValid($id) && !ActorRef::isReserved($id) ? $id : null;
     }
@@ -201,9 +203,9 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
     /**
      * A TaskBoard team as the kit's (null when its id or name is not one the kit accepts).
      */
-    private static function team(Team $row): ?CrmTeam
+    private function team(Team $row): ?CrmTeam
     {
-        $ref = self::ref($row->getId());
+        $ref = $this->ref($row->getId());
         if (!$ref instanceof TeamRef) {
             return null;
         }
@@ -217,7 +219,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
     /**
      * A team id as a ref, or null.
      */
-    private static function ref(string $id): ?TeamRef
+    private function ref(string $id): ?TeamRef
     {
         try {
             return new TeamRef($id);
@@ -229,7 +231,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
     /**
      * TaskBoard's role as the kit's (one to one).
      */
-    private static function role(TaskBoardTeamRole $role): TeamRole
+    private function role(TaskBoardTeamRole $role): TeamRole
     {
         return $role === TaskBoardTeamRole::Manager ? TeamRole::Manager : TeamRole::Member;
     }
@@ -237,7 +239,7 @@ final readonly class TaskBoardCrmTeamDirectory implements CrmTeamDirectoryInterf
     /**
      * A TaskBoard user's id (`getId()` as TaskBoard reads it), or null.
      */
-    private static function userId(object $user): ?string
+    private function userId(object $user): ?string
     {
         if (!method_exists($user, 'getId')) {
             return null;

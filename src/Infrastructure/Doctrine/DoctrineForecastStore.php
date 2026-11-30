@@ -212,11 +212,8 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
     public function ensurePeriods(TenantRef $tenant, array $periods): void
     {
         $platform = $this->connection()->getDatabasePlatform();
-        $verb     = match (true) {
-            $platform instanceof AbstractMySQLPlatform => 'INSERT IGNORE INTO',
-            $platform instanceof SQLitePlatform        => 'INSERT OR IGNORE INTO',
-            default                                    => 'INSERT INTO',
-        };
+        // One statement per platform (MySQL / MariaDB, SQLite, PostgreSQL).
+        $verb = $platform instanceof AbstractMySQLPlatform ? 'INSERT IGNORE INTO' : ($platform instanceof SQLitePlatform ? 'INSERT OR IGNORE INTO' : 'INSERT INTO');
         $tail = $platform instanceof PostgreSQLPlatform ? ' ON CONFLICT (tenant_id, period_key) DO NOTHING' : '';
         $sql  = $verb . ' ' . $this->table(ForecastPeriodState::class) . " (tenant_id, period_key, period_kind, starts_on, ends_on, status, close_seq, version) VALUES (?, ?, ?, ?, ?, 'open', 0, 1)" . $tail;
         foreach ($periods as $period) {
@@ -235,11 +232,7 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
         if ($lock === 'share') {
             // A shared lock (FOR SHARE / LOCK IN SHARE MODE) through SQL, then the rows refreshed through the ORM.
             $platform = $this->connection()->getDatabasePlatform();
-            $clause   = match (true) {
-                $platform instanceof MariaDBPlatform => ' LOCK IN SHARE MODE',
-                $platform instanceof SQLitePlatform  => '',
-                default                              => ' FOR SHARE',
-            };
+            $clause   = $platform instanceof MariaDBPlatform ? ' LOCK IN SHARE MODE' : ($platform instanceof SQLitePlatform ? '' : ' FOR SHARE');
             $this->connection()->fetchAllAssociative('SELECT period_key FROM ' . $this->table(ForecastPeriodState::class) . ' WHERE tenant_id = ? AND period_key IN (?) ORDER BY period_key' . $clause, [$tenant->value, $keys], [ParameterType::STRING, ArrayParameterType::STRING]);
         }
         $query = $this->em()->createQueryBuilder()->select('p')->from(ForecastPeriodState::class, 'p')->where('p.tenantId = :tenant')->andWhere('p.periodKey IN (:keys)')
@@ -288,10 +281,7 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
             . 'SUM(d.amount * COALESCE(d.probability, s.probability, 0)) AS weighted FROM ' . $this->dealJoins() . ' WHERE ' . $where
             . ' GROUP BY d.owner_id, d.currency, ' . self::CATEGORY_SQL;
         $out = [];
-        foreach ($this->connection()->fetchAllAssociative($sql, $params, $types) as $row) {
-            if (!is_string($row['category'])) {
-                continue;
-            }
+        foreach (array_filter($this->connection()->fetchAllAssociative($sql, $params, $types), static fn (array $r): bool => is_string($r['category'])) as $row) {
             $out[] = [
                 'owner'    => is_string($row['owner']) ? $row['owner'] : null,
                 'currency' => is_string($row['currency']) && $row['currency'] !== '' ? $row['currency'] : null,
@@ -364,10 +354,7 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
             . ' ORDER BY sort_key, d.id LIMIT ' . $limit;
         $out      = [];
         $platform = $this->connection()->getDatabasePlatform();
-        foreach ($this->connection()->fetchAllAssociative($sql, $params, $types) as $row) {
-            if (!is_string($row['id']) || !is_string($row['title']) || !is_string($row['category']) || !is_string($row['source'])) {
-                continue;
-            }
+        foreach (array_filter($this->connection()->fetchAllAssociative($sql, $params, $types), static fn (array $r): bool => is_string($r['id']) && is_string($r['title']) && is_string($r['category']) && is_string($r['source'])) as $row) {
             $closed = $row['closed'] === null ? null : (new UtcDateTimeImmutableType())->convertToPHPValue($row['closed'], $platform);
             $out[]  = [
                 'id'       => $row['id'],
@@ -790,11 +777,8 @@ final readonly class DoctrineForecastStore implements ForecastStoreInterface
                 $ids[] = $row['k'];
             }
         }
-        if ($ids === []) {
-            return 0;
-        }
 
-        return (int) $c->executeStatement('DELETE FROM ' . $table . ' WHERE tenant_id = ? AND ' . $key . ' IN (?)', [$tenant->value, $ids], [ParameterType::STRING, ArrayParameterType::STRING]);
+        return $ids === [] ? 0 : (int) $c->executeStatement('DELETE FROM ' . $table . ' WHERE tenant_id = ? AND ' . $key . ' IN (?)', [$tenant->value, $ids], [ParameterType::STRING, ArrayParameterType::STRING]);
     }
 
     /**

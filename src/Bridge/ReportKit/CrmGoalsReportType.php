@@ -129,8 +129,8 @@ final class CrmGoalsReportType extends CrmReportType
                 $this->t($request, 'report_kit.scope.' . ($goal->assigneeKind === GoalAssigneeKind::Team ? 'team' : 'rep')),
                 $this->t($request, 'report_kit.metric.' . $goal->metric->value),
                 $goal->name,
-                self::value($goal, $goal->target),
-                self::value($goal, $goal->progress?->attained),
+                $this->value($goal, $goal->target),
+                $this->value($goal, $goal->progress?->attained),
                 self::percent($goal->progress?->attainmentBp),
                 $pace === null ? null : $this->t($request, 'report_kit.pace.' . $pace),
             ];
@@ -143,7 +143,7 @@ final class CrmGoalsReportType extends CrmReportType
     /**
      * A target or attained value: money as a decimal in the goal's currency, a count as is, hidden as null.
      */
-    private static function value(GoalView $goal, ?int $value): int|string|null
+    private function value(GoalView $goal, ?int $value): int|string|null
     {
         if ($value === null) {
             return null;

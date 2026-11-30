@@ -10,7 +10,6 @@ use Nowo\CrmKitBundle\Domain\Value\ActorRef;
 use Nowo\CrmKitBundle\Domain\Value\ExactId;
 use Nowo\CrmKitBundle\Domain\Value\TeamMember;
 use Nowo\CrmKitBundle\Domain\Value\TeamMembership;
-use Nowo\CrmKitBundle\Domain\Value\TeamRef;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Event\RecordVisibilityEvent;
 
@@ -49,7 +48,6 @@ final readonly class TeamRecordVisibilityListener
             }
         }
         foreach (array_chunk(array_values($managed), CrmTeamDirectoryInterface::MAX_REFS) as $chunk) {
-            /** @var list<TeamRef> $chunk */
             foreach ($this->directory->membersOf($tenant, $chunk) as $team => $members) {
                 if (!isset($managed[(string) $team])) {
                     continue;

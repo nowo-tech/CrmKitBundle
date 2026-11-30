@@ -51,19 +51,19 @@ final class ForecastBridgesKernelTest extends KernelTestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('needs nowo-tech/task-board-bundle');
-        $this->bootKernel(self::singleTenant() + ['teams' => ['directory' => TaskBoardCrmTeamDirectory::SERVICE]], $this->host(false, true));
+        $this->bootKernel($this->singleTenant() + ['teams' => ['directory' => TaskBoardCrmTeamDirectory::SERVICE]], $this->host(false, true));
     }
 
     public function testTheTaskBoardDirectoryNeedsAUserResolver(): void
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage(CrmTaskBoardUserResolverInterface::class);
-        $this->bootKernel(self::singleTenant() + ['teams' => ['directory' => TaskBoardCrmTeamDirectory::SERVICE]], $this->host(true, false));
+        $this->bootKernel($this->singleTenant() + ['teams' => ['directory' => TaskBoardCrmTeamDirectory::SERVICE]], $this->host(true, false));
     }
 
     public function testTheTaskBoardDirectoryOnASingleTenantHost(): void
     {
-        $container = $this->container(self::singleTenant() + ['teams' => ['directory' => TaskBoardCrmTeamDirectory::SERVICE]], $this->host(true, true));
+        $container = $this->container($this->singleTenant() + ['teams' => ['directory' => TaskBoardCrmTeamDirectory::SERVICE]], $this->host(true, true));
         self::assertInstanceOf(TaskBoardCrmTeamDirectory::class, $container->get(CrmTeamDirectoryInterface::class));
         // Installed but not chosen: defined, never the directory.
         $other = $this->container(TestServices::PORTS, $this->host(true, true));
@@ -83,14 +83,14 @@ final class ForecastBridgesKernelTest extends KernelTestCase
         self::assertInstanceOf(DefaultCrmReportSubjectResolver::class, $resolver);
         // B-14: a multi-tenant host (test.ports resolves the tenant) without its own resolver: every request refused,
         // a project context never read as a tenant, and the build says so.
-        self::assertNull($resolver->subject(self::request(new ContextRef('project', 'acme'))));
+        self::assertNull($resolver->subject($this->request(new ContextRef('project', 'acme'))));
 
-        $single = $this->bootKernel(self::singleTenant() + self::FORECAST + ['activities' => ['enabled' => true]]);
+        $single = $this->bootKernel($this->singleTenant() + self::FORECAST + ['activities' => ['enabled' => true]]);
         $wired  = $this->testContainer($single->getContainer());
         self::assertInstanceOf(CrmActivityReportType::class, $wired->get(CrmActivityReportType::class));
         $resolver = $wired->get(CrmReportSubjectResolverInterface::class);
         self::assertInstanceOf(DefaultCrmReportSubjectResolver::class, $resolver);
-        $subject = $resolver->subject(self::request(new ContextRef('tenant', 'default')));
+        $subject = $resolver->subject($this->request(new ContextRef('tenant', 'default')));
         self::assertEquals([TenantRef::default(), new ActorRef('ana')], [$subject?->tenant, $subject?->actor]);
         foreach ([CrmForecastReportType::class, CrmGoalsReportType::class, CrmActivityReportType::class] as $type) {
             self::assertInstanceOf(ReportTypeInterface::class, $wired->get($type));
@@ -105,12 +105,12 @@ final class ForecastBridgesKernelTest extends KernelTestCase
      *
      * @return array<string, string>
      */
-    private static function singleTenant(): array
+    private function singleTenant(): array
     {
         return array_diff_key(TestServices::PORTS, ['tenant_resolver' => true]);
     }
 
-    private static function request(ContextRef $context): ReportRequest
+    private function request(ContextRef $context): ReportRequest
     {
         return new ReportRequest(new OwnerRef('user', 'ana'), new stdClass(), new ReportParameters(30, $context), [$context], 'en', 'UTC', new DateTimeImmutable('2026-11-30 10:00:00'));
     }

@@ -99,7 +99,7 @@ final readonly class GoalService implements GoalServiceInterface
             }
             $this->openPeriod($context, $period);
             $id = $f->pipeline->support->id();
-            $f->pipeline->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $assignee->kind, $assignee->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, $funnel, $target->currency ?? '', $target->value, $name, $source, $context->now, self::person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
+            $f->pipeline->support->store->add(new Goal($id, $context->tenant->value, $target->metric, $assignee->kind, $assignee->id, $period->kind, $period->key, $period->startsOn, $period->endsOn, $funnel, $target->currency ?? '', $target->value, $name, $source, $context->now, $this->person($context))); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             $f->pipeline->support->audit($effects, $context, 'crm.goal.created', null, $id, ['metric' => $target->metric->value, 'assignee' => $assignee->kind->value]);
             $effects->event(new GoalCreated($context->tenant, $context->actor, $context->now, $id, $target->metric, $assignee->kind));
 
@@ -141,7 +141,7 @@ final readonly class GoalService implements GoalServiceInterface
             if ($goal->getPeriodKey() !== $period->key) {
                 $this->openPeriod($context, $period);
             }
-            $goal->change($target->metric, $assignee->kind, $assignee->id, $period, $funnel, $target->currency ?? '', $target->value, $name, self::person($context), $context->now);
+            $goal->change($target->metric, $assignee->kind, $assignee->id, $period, $funnel, $target->currency ?? '', $target->value, $name, $this->person($context), $context->now);
             $f->pipeline->support->audit($effects, $context, 'crm.goal.updated', null, $id, ['metric' => $target->metric->value, 'assignee' => $assignee->kind->value]);
             $effects->event(new GoalUpdated($context->tenant, $context->actor, $context->now, $id, $target->metric, $assignee->kind));
             $f->pipeline->support->store->flush();
@@ -215,7 +215,7 @@ final readonly class GoalService implements GoalServiceInterface
                 throw InvalidInputException::field('funnel_id', 'error.invalid');
             }
             try {
-                $f->pipeline->support->read(static fn (): mixed => $f->pipeline->funnel($context, (string) $input->funnelId));
+                $f->pipeline->support->read(static fn (): mixed => $f->pipeline->funnel($context, $input->funnelId));
             } catch (NotAvailableException) {
                 throw InvalidInputException::field('funnel_id', 'error.invalid');
             }
@@ -349,7 +349,7 @@ final readonly class GoalService implements GoalServiceInterface
     /**
      * The person behind the context (null: a system actor).
      */
-    private static function person(CrmContext $context): ?string
+    private function person(CrmContext $context): ?string
     {
         return SystemActor::isSystemId($context->actor->value) ? null : $context->actor->value;
     }

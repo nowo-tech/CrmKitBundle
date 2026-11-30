@@ -426,7 +426,7 @@ final readonly class CrmApiForecastOperations
      */
     private function staleDeal(CrmApiCall $call, string $dealId): callable
     {
-        return fn (ConflictException $e): array => self::current($e, ConflictException::FORECAST_STALE, fn (): int => $this->reader()->as($call->caller)->dealForecast($dealId)->version); // @igor-ignore - a per-call closure; nothing is kept on the service
+        return fn (ConflictException $e): array => $this->current($e, ConflictException::FORECAST_STALE, fn (): int => $this->reader()->as($call->caller)->dealForecast($dealId)->version); // @igor-ignore - a per-call closure; nothing is kept on the service
     }
 
     /**
@@ -436,7 +436,7 @@ final readonly class CrmApiForecastOperations
      */
     private function staleGoal(CrmApiCall $call, string $id): callable
     {
-        return fn (ConflictException $e): array => self::current($e, ConflictException::GOAL_STALE, fn (): int => $this->goalReader()->as($call->caller)->goal($id)->version); // @igor-ignore - a per-call closure; nothing is kept on the service
+        return fn (ConflictException $e): array => $this->current($e, ConflictException::GOAL_STALE, fn (): int => $this->goalReader()->as($call->caller)->goal($id)->version); // @igor-ignore - a per-call closure; nothing is kept on the service
     }
 
     /**
@@ -446,7 +446,7 @@ final readonly class CrmApiForecastOperations
      */
     private function stalePeriod(CrmApiCall $call, CrmApiPeriodRef $period): callable
     {
-        return fn (ConflictException $e): array => self::current($e, ConflictException::FORECAST_STALE, fn (): int => $this->reader()->as($call->caller)->period($period->kind, (string) $period->key)->version); // @igor-ignore - a per-call closure; nothing is kept on the service
+        return fn (ConflictException $e): array => $this->current($e, ConflictException::FORECAST_STALE, fn (): int => $this->reader()->as($call->caller)->period($period->kind, (string) $period->key)->version); // @igor-ignore - a per-call closure; nothing is kept on the service
     }
 
     /**
@@ -456,7 +456,7 @@ final readonly class CrmApiForecastOperations
      *
      * @return array<string, int>
      */
-    private static function current(ConflictException $e, string $code, callable $version): array
+    private function current(ConflictException $e, string $code, callable $version): array
     {
         if ($e->errorCode !== $code) {
             return [];

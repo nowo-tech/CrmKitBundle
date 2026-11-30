@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Nowo\CrmKitBundle\Domain\Enum\CategorySource;
 use Nowo\CrmKitBundle\Domain\Enum\ForecastCategory;
 use Nowo\CrmKitBundle\Domain\Service\ForecastReaderInterface;
+use Nowo\UiKitBundle\View\Action;
 
 /**
  * The *Forecast* row of a deal page (0.17.0, `forecast.enabled`): the effective category as a badge with its source
@@ -54,7 +55,7 @@ final readonly class ForecastDealBlock
             'reason'     => $view->reason?->value,
             'change'     => $change,
             'history'    => $history,
-            'crm_dialog' => $change !== null || $history !== null ? $this->dialogs->shell('forecast.override.title') : null,
+            'crm_dialog' => $change instanceof Action || $history instanceof Action ? $this->dialogs->shell('forecast.override.title') : null,
         ];
     }
 }

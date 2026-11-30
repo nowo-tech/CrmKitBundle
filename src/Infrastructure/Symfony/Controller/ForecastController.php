@@ -20,10 +20,12 @@ use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\ForecastChangeView;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\ForecastLine;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\ForecastView;
+use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalProgress;
 use Nowo\CrmKitBundle\Domain\Service\ForecastDealQuery;
 use Nowo\CrmKitBundle\Domain\Service\ForecastQuery;
 use Nowo\CrmKitBundle\Domain\Service\ForecastServiceInterface;
 use Nowo\CrmKitBundle\Domain\Value\FiscalCalendar;
+use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastFilterType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastMappingType;
@@ -147,7 +149,7 @@ final readonly class ForecastController
                     $columns,
                     $rows,
                     $filters->createView(),
-                    empty: new EmptyState(UiSupport::label('forecast.empty'), UiSupport::label('forecast.empty_hint'), null),
+                    empty: new EmptyState(UiSupport::label('forecast.empty'), UiSupport::label('forecast.empty_hint')),
                     filtersClearHref: $ui->url('nowo_crm_kit_forecast', ['kind' => $view->period->kind->value, 'key' => $view->period->key, 'scope' => $scope->value]),
                     caption: UiSupport::label('forecast.caption', ['%period%' => $view->period->key]),
                     bundle: UiSupport::DOMAIN,
@@ -232,7 +234,7 @@ final readonly class ForecastController
                     $rows,
                     $ui->filterView($filters, $perPage),
                     fn (mixed $row): array => is_array($row) && ($row['open'] ?? false) === true && is_string($row['id'] ?? null) ? [$this->dialogs->opener('edit', 'forecast.override.change', 'nowo_crm_kit_forecast_override', ['id' => $row['id']], 'crm-forecast-change-open')] : [],
-                    empty: new EmptyState(null, UiSupport::label('forecast.deals.empty'), null),
+                    empty: new EmptyState(null, UiSupport::label('forecast.deals.empty')),
                     filtersClearHref: $ui->url('nowo_crm_kit_forecast_deals', ['kind' => $kind->value, 'key' => $key, 'scope' => $scopeKind->value, 'id' => $scopeId ?? '', 'category' => $category->value]),
                     sort: 'close',
                     bundle: UiSupport::DOMAIN,
@@ -404,7 +406,7 @@ final readonly class ForecastController
 
                         return $ui->redirect('nowo_crm_kit_funnel_forecast', ['id' => $id]);
                     } catch (ConflictException $e) {
-                        $form->addError(new FormError($ui->trans('flash.conflict.' . $e->errorCode)));
+                        $form->addError(new FormError($ui->trans('flash.conflict.' . $e->errorCode))); // @igor-ignore - the form is built for this request; nothing is kept on the service
                         $status = Response::HTTP_CONFLICT;
                     }
                 }
@@ -448,14 +450,14 @@ final readonly class ForecastController
         $row = ['scope_key' => $scope->key(), 'line' => $label];
         foreach (self::COLUMNS as $category) {
             $figures               = $line->figures($category->value);
-            $row[$category->value] = $figures->sum === null ? (string) $figures->count : $ui->trans('forecast.cell', ['%count%' => $figures->count, '%amount%' => $figures->sum->decimal() . ' ' . $figures->sum->currency]);
+            $row[$category->value] = $figures->sum instanceof MinorMoney ? $ui->trans('forecast.cell', ['%count%' => $figures->count, '%amount%' => $figures->sum->decimal() . ' ' . $figures->sum->currency]) : (string) $figures->count;
             if ($line->drillable) {
                 $row[$category->value . '_href'] = $ui->url('nowo_crm_kit_forecast_deals', ['scope' => $scope->kind->value, 'id' => $scope->id(), 'category' => $category->value] + $base);
             }
         }
-        $row['weighted']   = $line->weighted === null ? '' : $line->weighted->decimal() . ' ' . $line->weighted->currency;
+        $row['weighted']   = $line->weighted instanceof MinorMoney ? $line->weighted->decimal() . ' ' . $line->weighted->currency : '';
         $goal              = $line->goal;
-        $row['goal']       = ForecastUi::money($goal?->target, $view->currency) ?? ($goal === null ? '' : $ui->trans('forecast.goal_set'));
+        $row['goal']       = ForecastUi::money($goal?->target, $view->currency) ?? ($goal instanceof GoalProgress ? $ui->trans('forecast.goal_set') : '');
         $row['attainment'] = ForecastUi::percent($goal?->attainmentBp) ?? '';
         $row['gap']        = ForecastUi::money($goal?->gap, $view->currency) ?? '';
 
@@ -499,9 +501,9 @@ final readonly class ForecastController
             'iso'    => $change->at->format('c'),
             'actor'  => $change->actor === null ? $ui->trans('forecast.history.system') : ($names[$change->actor] ?? $change->actor),
             'via'    => $change->via,
-            'before' => $change->before === null ? $ui->trans('forecast.not_in_forecast') : $ui->trans('forecast.category.' . $change->before->value),
-            'after'  => $change->after === null ? $ui->trans('forecast.not_in_forecast') : $ui->trans('forecast.category.' . $change->after->value),
-            'what'   => $change->to === null ? $ui->trans('forecast.history.cleared') : $ui->trans('forecast.history.set', ['%category%' => $ui->trans('forecast.category.' . $change->to->value)]),
+            'before' => $change->before instanceof ForecastCategory ? $ui->trans('forecast.category.' . $change->before->value) : $ui->trans('forecast.not_in_forecast'),
+            'after'  => $change->after instanceof ForecastCategory ? $ui->trans('forecast.category.' . $change->after->value) : $ui->trans('forecast.not_in_forecast'),
+            'what'   => $change->to instanceof ForecastCategory ? $ui->trans('forecast.history.set', ['%category%' => $ui->trans('forecast.category.' . $change->to->value)]) : $ui->trans('forecast.history.cleared'),
             'reason' => $change->reason?->value,
         ];
     }

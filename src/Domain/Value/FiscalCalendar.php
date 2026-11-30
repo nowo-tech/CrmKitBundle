@@ -108,7 +108,7 @@ final readonly class FiscalCalendar
     /**
      * The first day of a month, as a date (`$month` 1..12, rolled into the following years as needed).
      */
-    private static function first(int $year, int $month): DateImmutable
+    private function first(int $year, int $month): DateImmutable
     {
         $total = $year * 12 + $month - 1;
 
@@ -117,18 +117,18 @@ final readonly class FiscalCalendar
 
     private function month(int $year, int $month): ForecastPeriod
     {
-        return new ForecastPeriod(PeriodKind::Month, sprintf('%04d-%02d', $year, $month), self::first($year, $month), self::first($year, $month + 1));
+        return new ForecastPeriod(PeriodKind::Month, sprintf('%04d-%02d', $year, $month), $this->first($year, $month), $this->first($year, $month + 1));
     }
 
     private function quarter(int $fiscal, int $quarter): ForecastPeriod
     {
         $start = $this->startMonth + ($quarter - 1) * 3;
 
-        return new ForecastPeriod(PeriodKind::Quarter, sprintf('%04d-Q%d', $fiscal, $quarter), self::first($fiscal, $start), self::first($fiscal, $start + 3));
+        return new ForecastPeriod(PeriodKind::Quarter, sprintf('%04d-Q%d', $fiscal, $quarter), $this->first($fiscal, $start), $this->first($fiscal, $start + 3));
     }
 
     private function year(int $fiscal): ForecastPeriod
     {
-        return new ForecastPeriod(PeriodKind::Year, sprintf('FY%04d', $fiscal), self::first($fiscal, $this->startMonth), self::first($fiscal, $this->startMonth + 12));
+        return new ForecastPeriod(PeriodKind::Year, sprintf('FY%04d', $fiscal), $this->first($fiscal, $this->startMonth), $this->first($fiscal, $this->startMonth + 12));
     }
 }

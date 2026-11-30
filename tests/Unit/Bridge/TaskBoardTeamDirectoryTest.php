@@ -56,9 +56,9 @@ final class TaskBoardTeamDirectoryTest extends TestCase
         $bad     = new Team("Bad\u{0007}name");
         $oddId   = new Team('Odd id');
         (new ReflectionProperty(Team::class, 'id'))->setValue($oddId, ' edge space');
-        $ana     = self::user('u1', 'ana');
-        $leo     = self::user('u2', 'leo');
-        $odd     = self::user('u3', 'anonymised');
+        $ana     = $this->user('u1', 'ana');
+        $leo     = $this->user('u2', 'leo');
+        $odd     = $this->user('u3', 'anonymised');
         $members = [
             new TaskBoardTeamMember($sales, $ana, TaskBoardTeamRole::Manager),
             new TaskBoardTeamMember($sales, $leo, TaskBoardTeamRole::Member),
@@ -89,23 +89,23 @@ final class TaskBoardTeamDirectoryTest extends TestCase
     public function testLookAlikeAnswersAreDropped(): void
     {
         $sales = new Team('Sales');
-        $ana   = self::user('u1', 'ana');
+        $ana   = $this->user('u1', 'ana');
         // A database comparing without case answers a look-alike of the requested id.
         $upper     = new Team('Upper');
         $directory = $this->directory([$upper], [new TaskBoardTeamMember($upper, $ana, TaskBoardTeamRole::Member)], ['ana' => $ana], true);
         self::assertSame([], $directory->teamsByRefs(TenantRef::default(), [new TeamRef('x' . $sales->getId())]));
         self::assertSame([], $directory->membersOf(TenantRef::default(), [new TeamRef('x' . $sales->getId())]));
         // The member rows of another user (a look-alike user id) are not the actor's.
-        $other     = self::user('u1', 'leo');
+        $other     = $this->user('u1', 'leo');
         $directory = $this->directory([$sales], [new TaskBoardTeamMember($sales, $other, TaskBoardTeamRole::Manager)], ['ana' => $ana]);
         self::assertSame([], $directory->teamsOf(TenantRef::default(), new ActorRef('ana')));
         // A user without an id, or with an empty one.
         $directory = $this->directory([], [], ['ana' => new class {
-        }, 'leo' => self::user('', 'leo'), 'mia' => self::user(7, 'mia')]);
+        }, 'leo' => $this->user('', 'leo'), 'mia' => $this->user(7, 'mia')]);
         self::assertSame([], $directory->teamsOf(TenantRef::default(), new ActorRef('ana')));
         self::assertSame([], $directory->teamsOf(TenantRef::default(), new ActorRef('leo')));
         self::assertSame([], $directory->teamsOf(TenantRef::default(), new ActorRef('mia')));
-        $stringable = self::user(new class implements Stringable {
+        $stringable = $this->user(new class implements Stringable {
             public function __toString(): string
             {
                 return 'u9';
@@ -125,7 +125,7 @@ final class TaskBoardTeamDirectoryTest extends TestCase
         $long    = new Team(str_repeat('é', 200));
         $members = [];
         for ($i = 0; $i < 1002; ++$i) {
-            $members[] = new TaskBoardTeamMember($teams[0], self::user('u' . $i, 'p' . $i), TaskBoardTeamRole::Member);
+            $members[] = new TaskBoardTeamMember($teams[0], $this->user('u' . $i, 'p' . $i), TaskBoardTeamRole::Member);
         }
         $directory = $this->directory([...$teams, $long], $members, []);
         $answer    = $directory->teams(TenantRef::default());
@@ -214,10 +214,10 @@ final class TaskBoardTeamDirectoryTest extends TestCase
             }
         };
 
-        return new TaskBoardCrmTeamDirectory($doctrine, $byUser, $resolver, new IdentifierActorResolver(), $logger);
+        return new TaskBoardCrmTeamDirectory($doctrine, $byUser, $resolver, (new IdentifierActorResolver())->idOf(...), $logger);
     }
 
-    private static function user(int|string|Stringable $id, string $identifier): UserInterface
+    private function user(int|string|Stringable $id, string $identifier): UserInterface
     {
         return new class($id, $identifier) implements UserInterface {
             public function __construct(private int|string|Stringable $id, private string $identifier)

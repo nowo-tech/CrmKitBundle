@@ -84,7 +84,7 @@ final readonly class CrmApiGoalDraft implements CrmApiInput
     {
         $metric   = $this->metric ?? $current->metric ?? GoalMetric::DealsCreated;
         $kind     = $this->assigneeKind ?? $current->assigneeKind ?? GoalAssigneeKind::Actor;
-        $period   = $this->period ?? ($current === null ? new CrmApiPeriodRef() : new CrmApiPeriodRef($current->period->kind, $current->period->key));
+        $period   = $this->period ?? ($current instanceof GoalView ? new CrmApiPeriodRef($current->period->kind, $current->period->key) : new CrmApiPeriodRef());
         $currency = $this->sent('currency') ? $this->currency : $current?->currency;
         $target   = $current->target ?? 0;
         if ($this->target !== null) {

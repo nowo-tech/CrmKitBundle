@@ -336,7 +336,7 @@ final class ForecastUiTest extends ForecastTestCase
     private function page(string $url): Crawler
     {
         $page = $this->client->request('GET', $url);
-        self::assertSame(200, $this->client->getResponse()->getStatusCode(), $url . ' ' . (string) $this->client->getResponse()->getContent());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), $url . ' ' . $this->client->getResponse()->getContent());
 
         return $page;
     }

@@ -143,7 +143,7 @@ final class ForecastAccessTest extends TestCase
             }
             $builder->register('app.areas', $class);
             (new CrmKitWebUiSecurityPass())->process($builder);
-            $log = self::log($builder);
+            $log = $this->log($builder);
             self::assertSame($warned, str_contains($log, 'forecast_fallback: manage'), $case . ': ' . $log);
             if ($warned) {
                 self::assertStringContainsString(PlainManageAreas::class, $log, 'the warning names the checker class');
@@ -155,17 +155,17 @@ final class ForecastAccessTest extends TestCase
             $builder->setParameter('nowo_crm_kit.' . $key, $value);
         }
         (new CrmKitWebUiSecurityPass())->process($builder);
-        self::assertStringNotContainsString('forecast_fallback', self::log($builder));
+        self::assertStringNotContainsString('forecast_fallback', $this->log($builder));
         // A service the build cannot resolve is named by its id.
         $builder = new ContainerBuilder();
         foreach (['ui.enabled' => false, 'security.allow_unauthenticated' => false, 'security.access_checker' => 'app.later', 'security.actor_access_checker' => null, 'security.forecast_fallback' => 'manage'] as $key => $value) {
             $builder->setParameter('nowo_crm_kit.' . $key, $value);
         }
         (new CrmKitWebUiSecurityPass())->process($builder);
-        self::assertStringContainsString('area checker app.later does not implement', self::log($builder));
+        self::assertStringContainsString('area checker app.later does not implement', $this->log($builder));
     }
 
-    private static function log(ContainerBuilder $builder): string
+    private function log(ContainerBuilder $builder): string
     {
         $lines = [];
         foreach ($builder->getCompiler()->getLog() as $line) {

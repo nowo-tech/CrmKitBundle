@@ -15,6 +15,7 @@ use Nowo\CrmKitBundle\Domain\Enum\PeriodKind;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\CrmKitBundle\Domain\Exception\ConflictException;
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
+use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalProgress;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalView;
 use Nowo\CrmKitBundle\Domain\Service\CrmTeamReaderInterface;
 use Nowo\CrmKitBundle\Domain\Service\ForecastServiceInterface;
@@ -261,13 +262,13 @@ final readonly class GoalController
             'name'     => $goal->name === null ? $metric : $goal->name . ' · ' . $metric,
             'assignee' => $goal->teamGone ? $ui->trans('goal.team_gone') : ($goal->assigneeLabel ?? $goal->assigneeId),
             'target'   => $goal->target === null ? '' : ($money ? (string) ForecastUi::money($goal->target, $goal->currency) : (string) $goal->target),
-            'progress' => $progress === null ? null : [
+            'progress' => $progress instanceof GoalProgress ? [
                 'value'    => min(10000, $progress->attainmentBp ?? 0),
                 'percent'  => ForecastUi::percent($progress->attainmentBp),
                 'attained' => $progress->attained === null ? null : ($money ? ForecastUi::money($progress->attained, $goal->currency) : (string) $progress->attained),
                 'other'    => $progress->otherCurrencyDeals,
                 'final'    => $progress->final,
-            ],
+            ] : null,
             'pace'     => $progress?->pace === null ? '' : $ui->trans('goal.pace.' . $progress->pace),
             'pace_key' => $progress?->pace,
         ];

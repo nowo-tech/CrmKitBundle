@@ -28,6 +28,7 @@ use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\ForecastLine;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\GoalView;
+use Nowo\CrmKitBundle\Domain\Read\Forecast\TeamView;
 use Nowo\CrmKitBundle\Domain\Service\EngagementInput;
 use Nowo\CrmKitBundle\Domain\Service\EngagementServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\ForecastDealQuery;
@@ -429,7 +430,7 @@ final class ForecastPeriodsGoalsTest extends ForecastTestCase
             $view  = $this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, $key, ForecastScopeFilter::Me));
             $north = $this->line($view->lines, ForecastScopeKind::Team, 'north');
             self::assertSame([false, 3, 3, 3000], [$north->drillable, $north->members, $north->figures('pipeline')->count, $north->figures('pipeline')->sum?->minor], $key);
-            self::assertSame(['pair'], array_map(static fn ($t): string => $t->ref->value, $view->tooSmall), $key);
+            self::assertSame(['pair'], array_map(static fn (TeamView $t): string => $t->ref->value, $view->tooSmall), $key);
             self::assertCount(2, $view->lines, $key . ': the own line and North');
         }
         $this->expectThrows(AccessDeniedException::class, fn (): mixed => $this->forecastReader()->deals(new ForecastDealQuery(PeriodKind::Month, '2026-11', ForecastScopeKind::Team, 'north', ForecastCategory::Pipeline)));
@@ -443,7 +444,7 @@ final class ForecastPeriodsGoalsTest extends ForecastTestCase
         // A member leaves North after the October close: the snapshot keeps 3, the live month shows 2 (too small).
         unset($this->teams()->members['acme']['north']['mia']);
         self::assertFalse($this->line($this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, '2026-10', ForecastScopeFilter::Me))->lines, ForecastScopeKind::Team, 'north')->drillable);
-        self::assertSame(['north', 'pair'], array_map(static fn ($t): string => $t->ref->value, $this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, '2026-11', ForecastScopeFilter::Me))->tooSmall));
+        self::assertSame(['north', 'pair'], array_map(static fn (TeamView $t): string => $t->ref->value, $this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, '2026-11', ForecastScopeFilter::Me))->tooSmall));
         // The manager with forecast_view_team: My teams, drill-down of the team and of a member.
         $this->teams()->members['acme']['north']['mia'] = 'member';
         $this->as('ana', 'view', 'forecast_view_team', 'amounts_view');
@@ -472,7 +473,7 @@ final class ForecastPeriodsGoalsTest extends ForecastTestCase
         $this->teams()->add('acme', 'north', 'North', ['ana' => 'manager', 'leo' => 'member', 'mia' => 'member']);
         $this->as('leo', 'view');
         $view = $this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, null, ForecastScopeFilter::Me));
-        self::assertSame(['north'], array_map(static fn ($t): string => $t->ref->value, $view->tooSmall));
+        self::assertSame(['north'], array_map(static fn (TeamView $t): string => $t->ref->value, $view->tooSmall));
         self::assertCount(1, $view->lines);
         // A forecast viewer sees every team in full, and forecast_view + goals_manage may close.
         $this->as('max', 'view', 'forecast_view', 'goals_manage');

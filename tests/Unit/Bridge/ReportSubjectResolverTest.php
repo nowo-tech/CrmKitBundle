@@ -26,19 +26,19 @@ final class ReportSubjectResolverTest extends TestCase
     {
         $resolver = new DefaultCrmReportSubjectResolver(true);
         $one      = new ContextRef('organization', 'acme');
-        $subject  = $resolver->subject(self::request('ana', null, [$one]));
+        $subject  = $resolver->subject($this->request('ana', null, [$one]));
         self::assertSame(['acme', 'ana'], [$subject?->tenant->value, $subject?->actor->value], 'the only accessible context');
-        self::assertNull($resolver->subject(self::request('ana', null, [$one, new ContextRef('organization', 'other')])), 'no single context');
-        self::assertNull($resolver->subject(self::request('anonymised', $one, [$one])), 'a reserved owner');
+        self::assertNull($resolver->subject($this->request('ana', null, [$one, new ContextRef('organization', 'other')])), 'no single context');
+        self::assertNull($resolver->subject($this->request('anonymised', $one, [$one])), 'a reserved owner');
         $wide = new ContextRef('organization', str_repeat('😀', 64));
-        self::assertNull($resolver->subject(self::request('ana', $wide, [$wide])), 'more bytes than a tenant id holds');
-        self::assertNull((new DefaultCrmReportSubjectResolver(false))->subject(self::request('ana', $one, [$one])), 'a multi-tenant host');
+        self::assertNull($resolver->subject($this->request('ana', $wide, [$wide])), 'more bytes than a tenant id holds');
+        self::assertNull((new DefaultCrmReportSubjectResolver(false))->subject($this->request('ana', $one, [$one])), 'a multi-tenant host');
     }
 
     /**
      * @param list<ContextRef> $accessible
      */
-    private static function request(string $owner, ?ContextRef $context, array $accessible): ReportRequest
+    private function request(string $owner, ?ContextRef $context, array $accessible): ReportRequest
     {
         return new ReportRequest(new OwnerRef('user', $owner), new stdClass(), new ReportParameters(30, $context), $accessible, 'en', 'UTC', new DateTimeImmutable('2026-11-30 10:00:00'));
     }

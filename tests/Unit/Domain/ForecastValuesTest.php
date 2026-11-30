@@ -204,19 +204,19 @@ final class ForecastValuesTest extends TestCase
                     $m = $calendar->period(PeriodKind::Month, $date);
                     self::assertSame(sprintf('%04d-%02d', $year, $month), $m->key);
                     self::assertSame(sprintf('%04d-%02d-01', $year, $month), $m->startsOn->value);
-                    self::assertSame(self::firstOf($year, $month + 1), $m->endsOn->value);
+                    self::assertSame($this->firstOf($year, $month + 1), $m->endsOn->value);
                     // Fiscal year: starts in the start month of the year it is named after.
                     $fiscal = $month >= $start ? $year : $year - 1;
                     $y      = $calendar->period(PeriodKind::Year, $date);
                     self::assertSame(sprintf('FY%04d', $fiscal), $y->key);
-                    self::assertSame(self::firstOf($fiscal, $start), $y->startsOn->value);
-                    self::assertSame(self::firstOf($fiscal, $start + 12), $y->endsOn->value);
+                    self::assertSame($this->firstOf($fiscal, $start), $y->startsOn->value);
+                    self::assertSame($this->firstOf($fiscal, $start + 12), $y->endsOn->value);
                     // Quarter: three months from the start month.
                     $q       = $calendar->period(PeriodKind::Quarter, $date);
                     $quarter = intdiv(($month - $start + 12) % 12, 3) + 1;
                     self::assertSame(sprintf('%04d-Q%d', $fiscal, $quarter), $q->key);
-                    self::assertSame(self::firstOf($fiscal, $start + ($quarter - 1) * 3), $q->startsOn->value);
-                    self::assertSame(self::firstOf($fiscal, $start + $quarter * 3), $q->endsOn->value);
+                    self::assertSame($this->firstOf($fiscal, $start + ($quarter - 1) * 3), $q->startsOn->value);
+                    self::assertSame($this->firstOf($fiscal, $start + $quarter * 3), $q->endsOn->value);
                     foreach ([$m, $q, $y] as $period) {
                         self::assertTrue($period->contains($date), $period->key . ' holds ' . $date->value);
                         $again = $calendar->byKey($period->kind, $period->key);
@@ -235,7 +235,7 @@ final class ForecastValuesTest extends TestCase
         self::assertSame('2024-03-01', $calendar->period(PeriodKind::Month, new DateImmutable('2024-02-29'))->endsOn->value);
         // Not exactly a period: a range that is not one of its boundaries.
         self::assertNull($calendar->exact(PeriodKind::Month, new DateImmutable('2026-11-02'), new DateImmutable('2026-12-01')));
-        self::assertNull($calendar->exact(PeriodKind::Quarter, new DateImmutable(self::firstOf(2026, $start)), new DateImmutable(self::firstOf(2026, $start + 4))));
+        self::assertNull($calendar->exact(PeriodKind::Quarter, new DateImmutable($this->firstOf(2026, $start)), new DateImmutable($this->firstOf(2026, $start + 4))));
         // Shifting by many steps.
         self::assertSame(sprintf('FY%04d', 2036), $calendar->shift($calendar->byKey(PeriodKind::Year, 'FY2026') ?? self::fail(), 10)->key);
         self::assertSame('2025-11', $calendar->shift($calendar->byKey(PeriodKind::Month, '2026-11') ?? self::fail(), -12)->key);
@@ -583,7 +583,7 @@ final class ForecastValuesTest extends TestCase
         return new Goal('g1', 'acme', $metric, $kind, $assignee, PeriodKind::Month, '2026-11', new DateImmutable('2026-11-01'), new DateImmutable('2026-12-01'), $funnel, $currency, 100, null, GoalSource::Manual, new DateTimeImmutable('2026-11-01T00:00:00Z', new DateTimeZone('UTC')), 'ana');
     }
 
-    private static function firstOf(int $year, int $month): string
+    private function firstOf(int $year, int $month): string
     {
         $total = $year * 12 + $month - 1;
 

@@ -41,6 +41,7 @@ use Nowo\CrmKitBundle\Domain\Model\RoleAssignment;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function array_column;
+use function array_filter;
 use function array_map;
 use function count;
 use function end;
@@ -152,11 +153,9 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
             default                 => 'tenant_id',
         };
         $out = [];
-        foreach ($db->fetchAllAssociative(sprintf('SELECT %s AS row_key, %s FROM %s WHERE %s IN (?)', $expr, $columns, $table, $expr), [$keys], [ArrayParameterType::STRING]) as $row) {
+        foreach (array_filter($db->fetchAllAssociative(sprintf('SELECT %s AS row_key, %s FROM %s WHERE %s IN (?)', $expr, $columns, $table, $expr), [$keys], [ArrayParameterType::STRING]), static fn (array $r): bool => is_string($r['row_key'])) as $row) {
+            /** @var string $rowKey */
             $rowKey = $row['row_key'];
-            if (!is_string($rowKey)) {
-                continue;
-            }
             unset($row['row_key']);
             $clean = [];
             foreach ($row as $column => $value) {

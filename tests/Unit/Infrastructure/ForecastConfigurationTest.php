@@ -37,7 +37,7 @@ final class ForecastConfigurationTest extends TestCase
         self::assertSame(['ROLE_ADMIN'], $config['security']['goals_manage_roles']);
         self::assertSame('deny', $config['security']['forecast_fallback']);
         self::assertFalse($config['gdpr']['keep_member_reasons']);
-        self::assertSame(['goals' => true], array_intersect_key(self::section($config, 'import', 'hubspot'), ['goals' => 1]));
+        self::assertSame(['goals' => true], array_intersect_key($this->section($config, 'import', 'hubspot'), ['goals' => 1]));
     }
 
     public function testValidValues(): void
@@ -52,7 +52,7 @@ final class ForecastConfigurationTest extends TestCase
         self::assertSame('Australia/Lord_Howe', $config['forecast']['default_time_zone']);
         self::assertSame(['quarter'], $config['forecast']['periods']);
         self::assertSame(90, $config['forecast']['auto_close_after_days']);
-        self::assertSame(1, self::section($config, 'forecast', 'goals')['max_per_tenant'] ?? null);
+        self::assertSame(1, $this->section($config, 'forecast', 'goals')['max_per_tenant'] ?? null);
         self::assertSame(0, $config['teams']['member_aggregates_min_size']);
         self::assertSame('manage', $config['security']['forecast_fallback']);
         self::assertTrue($config['gdpr']['keep_member_reasons']);
@@ -101,7 +101,7 @@ final class ForecastConfigurationTest extends TestCase
      *
      * @return array<mixed>
      */
-    private static function section(array $config, string $key, string $child): array
+    private function section(array $config, string $key, string $child): array
     {
         $value = $config[$key][$child] ?? null;
 

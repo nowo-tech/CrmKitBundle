@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler;
 
+use Closure;
 use LogicException;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastReader;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastSupport;
@@ -336,7 +337,7 @@ final class CrmPortsPass implements CompilerPassInterface
         $p         = ServiceDefinitions::P;
         $named     = $container->hasParameter($p . 'teams.directory') && $container->getParameter($p . 'teams.directory') === TaskBoardCrmTeamDirectory::SERVICE;
         $installed = class_exists(Team::class) && interface_exists(TeamMemberRepositoryInterface::class) && $container->has(TeamMemberRepositoryInterface::class) && $container->has('doctrine');
-        if ($named && !self::singleTenant($container)) {
+        if ($named && !$this->singleTenant($container)) {
             throw new LogicException('nowo_crm_kit.teams.directory: ' . TaskBoardCrmTeamDirectory::SERVICE . ' (TaskBoard teams) needs the default single-tenant resolver: TaskBoard teams have no tenant, so every tenant would see every team. Implement CrmTeamDirectoryInterface for a multi-tenant host.');
         }
         if (!$installed || !$container->has(CrmTaskBoardUserResolverInterface::class)) {
@@ -350,7 +351,7 @@ final class CrmPortsPass implements CompilerPassInterface
             new Reference('doctrine'),
             new Reference(TeamMemberRepositoryInterface::class),
             new Reference(CrmTaskBoardUserResolverInterface::class),
-            new Reference(CrmActorResolverInterface::class),
+            (new Definition(Closure::class))->setFactory([Closure::class, 'fromCallable'])->setArguments([[new Reference(CrmActorResolverInterface::class), 'idOf']]),
             new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
         ]))->setPublic(true);
     }
@@ -365,7 +366,7 @@ final class CrmPortsPass implements CompilerPassInterface
     {
         $p = ServiceDefinitions::P;
         if (!$container->has(CrmReportSubjectResolverInterface::class)) {
-            $single = self::singleTenant($container);
+            $single = $this->singleTenant($container);
             if (!$single) {
                 $container->log($this, 'nowo_crm_kit: the CRM report types (crm_forecast, crm_goals, crm_activity) refuse every request: the tenant resolver is not the default single-tenant one and no ' . CrmReportSubjectResolverInterface::class . ' service maps ReportKit owners and contexts to tenants and actors. Register one.');
             }
@@ -387,7 +388,7 @@ final class CrmPortsPass implements CompilerPassInterface
     /**
      * Whether the kit's tenant resolver is the default `SingleTenantResolver`.
      */
-    private static function singleTenant(ContainerBuilder $container): bool
+    private function singleTenant(ContainerBuilder $container): bool
     {
         $class = $container->getParameterBag()->resolveValue($container->findDefinition(CrmTenantResolverInterface::class)->getClass());
 

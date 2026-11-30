@@ -11,6 +11,7 @@ use Nowo\CrmKitBundle\Domain\Enum\ForecastScopeKind;
 use Nowo\CrmKitBundle\Domain\Enum\GoalMetric;
 use Nowo\CrmKitBundle\Domain\Enum\PeriodKind;
 use Nowo\CrmKitBundle\Domain\Exception\AccessDeniedException;
+use Nowo\CrmKitBundle\Domain\Read\Forecast\ForecastLine;
 use Nowo\CrmKitBundle\Domain\Service\ForecastDealQuery;
 use Nowo\CrmKitBundle\Domain\Service\ForecastQuery;
 use Nowo\CrmKitBundle\Domain\Service\GoalInput;
@@ -217,7 +218,7 @@ final class ForecastBudgetTest extends ForecastTestCase
         $view = $this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, '2026-11', ForecastScopeFilter::All));
         $read = $log->take();
         self::assertLessThanOrEqual(8, count($read), implode("\n", $read));
-        self::assertCount(51, array_filter($view->lines, static fn ($l): bool => $l->scope->kind === ForecastScopeKind::Rep), '50 reps and unassigned');
+        self::assertCount(51, array_filter($view->lines, static fn (ForecastLine $l): bool => $l->scope->kind === ForecastScopeKind::Rep), '50 reps and unassigned');
         self::assertSame($nov, $view->total?->figures('best_case')->count, 'the seed and the EUR copies of November');
         $this->client->request('GET', '/crm/forecast?scope=all&kind=month&key=2026-11');
         self::assertSame(200, $this->client->getResponse()->getStatusCode());

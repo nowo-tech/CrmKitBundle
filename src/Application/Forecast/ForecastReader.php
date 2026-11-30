@@ -153,7 +153,7 @@ final readonly class ForecastReader implements ForecastReaderInterface
             $running           = $period->isRunning($context->now, $zone);
             $lines             = [];
             $tooSmall          = [];
-            $build             = function (ForecastScope $scope, ?array $owners, ?string $label, bool $drillable, ?int $size) use ($closed, $rows, $snaps, $currency, $amounts, $goals, $query, $period, $context, $zone, $running): ForecastLine {
+            $build             = function (ForecastScope $scope, ?array $owners, ?string $label, bool $drillable, ?int $size) use ($closed, $rows, $snaps, $currency, $amounts, $goals, $query, $period, $context, $zone, $running): ForecastLine { // @igor-ignore - a local closure called within this read; never kept on the service
                 return $this->line($scope, $owners, $label, $drillable, $size, $closed, $rows, $snaps, $currency, $amounts, $goals, $query->funnelId, $period, $context, $zone, $running); // @phpstan-ignore argument.type (the owner sets are built above as array<string, true>)
             };
             $repIds = [];
@@ -200,7 +200,7 @@ final readonly class ForecastReader implements ForecastReaderInterface
                 }
                 $repLines[] = $build(ForecastScope::rep(new ActorRef($rep)), [$rep => true], $names[$rep] ?? null, true, null);
             }
-            usort($repLines, static fn (ForecastLine $a, ForecastLine $b): int => $a->scope->id() === $own ? -1 : ($b->scope->id() === $own ? 1 : strcmp((string) $a->label . "\0" . $a->scope->id(), (string) $b->label . "\0" . $b->scope->id())));
+            usort($repLines, static fn (ForecastLine $a, ForecastLine $b): int => $a->scope->id() === $own ? -1 : ($b->scope->id() === $own ? 1 : strcmp($a->label . "\0" . $a->scope->id(), $b->label . "\0" . $b->scope->id())));
             $total = null;
             if ($all) {
                 $repLines[] = $build(ForecastScope::unassigned(), ['' => true], null, true, null);
@@ -684,13 +684,12 @@ final readonly class ForecastReader implements ForecastReaderInterface
      */
     private function roleIn(array $memberships, TeamRef $team): ?TeamRole
     {
+        $roles = [];
         foreach ($memberships as $membership) {
-            if ($membership->team->value === $team->value) {
-                return $membership->role;
-            }
+            $roles[$membership->team->value] = $membership->role;
         }
 
-        return null;
+        return $roles[$team->value] ?? null;
     }
 
     /**

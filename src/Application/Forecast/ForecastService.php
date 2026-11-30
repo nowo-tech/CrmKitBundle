@@ -35,6 +35,7 @@ use Nowo\CrmKitBundle\Domain\Model\Forecast\ForecastSnapshot;
 use Nowo\CrmKitBundle\Domain\Model\Forecast\Goal;
 use Nowo\CrmKitBundle\Domain\Model\Forecast\StageForecast;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
+use Nowo\CrmKitBundle\Domain\Model\Pipeline\Stage;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\DealForecastView;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\ForecastSettingsView;
 use Nowo\CrmKitBundle\Domain\Read\Forecast\PeriodCloseView;
@@ -101,13 +102,13 @@ final readonly class ForecastService implements ForecastServiceInterface
             throw InvalidInputException::field('category', 'error.forecast_closed_target');
         }
         try {
-            $text = $category === null ? null : OverrideReason::ofText($reason);
+            $text = $category instanceof ForecastCategory ? OverrideReason::ofText($reason) : null;
         } catch (InvalidArgumentException) {
             throw InvalidInputException::field('reason', 'error.invalid');
         }
         $settings   = $f->pipeline->support->read(static fn (): ?ForecastSettings => $f->store->settings($context->tenant));
         [$calendar] = $f->calendarOf($context->tenant, $settings);
-        if ($category !== null && $text === null && $settings?->isReasonRequired() === true) {
+        if ($category instanceof ForecastCategory && !$text instanceof OverrideReason && $settings?->isReasonRequired() === true) {
             throw InvalidInputException::field('reason', 'error.forecast_reason_required');
         }
         // The manager rule may ask the directory: decided before the unit, re-checked on the locked deal's owner.
@@ -132,14 +133,14 @@ final readonly class ForecastService implements ForecastServiceInterface
             if (($row?->getVersion() ?? 0) !== $expectedVersion) {
                 throw new ConflictException(ConflictException::FORECAST_STALE, $dealId);
             }
-            if (($row?->getCategory() === $category && $row?->getReason() === $text?->value) || ($row === null && $category === null)) {
+            if (($row?->getCategory() === $category && $row?->getReason() === $text?->value) || (!$row instanceof DealForecast && !$category instanceof ForecastCategory)) {
                 // The same category and reason again: nothing written (idempotent).
                 return $this->reader->view($context, $deal, $row, $mapping, $manages);
             }
             $this->refuseClosedPeriods($context, $calendar, $deal);
             [$before] = ForecastReader::effective($deal, $row, $mapping);
             $from     = $row?->getCategory();
-            if ($category === null) {
+            if (!$category instanceof ForecastCategory) {
                 $f->pipeline->support->store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
                 $row = null;
             } elseif ($row instanceof DealForecast) {
@@ -150,7 +151,7 @@ final readonly class ForecastService implements ForecastServiceInterface
             }
             [$after] = ForecastReader::effective($deal, $row, $mapping);
             $this->change($context, $deal, $from?->value, $category?->value, $before, $after, $text?->value, $calendar);
-            $f->pipeline->support->audit($effects, $context, $category === null ? 'crm.forecast.override_cleared' : 'crm.forecast.overridden', SubjectType::Deal, $deal->getId(), ['category' => $category?->value]);
+            $f->pipeline->support->audit($effects, $context, $category instanceof ForecastCategory ? 'crm.forecast.overridden' : 'crm.forecast.override_cleared', SubjectType::Deal, $deal->getId(), ['category' => $category?->value]);
             $effects->event(new ForecastCategoryChanged($context->tenant, $context->actor, $context->now, $deal->getId(), $from, $category, CategorySource::Override));
             $f->pipeline->support->store->flush();
 
@@ -179,7 +180,7 @@ final readonly class ForecastService implements ForecastServiceInterface
         }
         $work = static function (Effects $effects) use ($f, $context, $stageId, $category, $expectedVersion): int { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $stage = $f->store->lockStage($context->tenant, $stageId);
-            if ($stage === null) {
+            if (!$stage instanceof Stage) {
                 throw new NotAvailableException();
             }
             if ($stage->getKind() !== StageKind::Open) {
@@ -192,7 +193,7 @@ final readonly class ForecastService implements ForecastServiceInterface
             if ($row?->getCategory() === $category) {
                 return $row?->getVersion() ?? 0;
             }
-            if ($category === null) {
+            if (!$category instanceof ForecastCategory) {
                 if ($row instanceof StageForecast) {
                     $f->pipeline->support->store->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
                 }
@@ -298,7 +299,7 @@ final readonly class ForecastService implements ForecastServiceInterface
             throw InvalidInputException::field('snapshot_years', 'error.out_of_range');
         }
         // The fields the host's calendar answers stay as stored ("set by the host").
-        $hostZone   = $f->calendar?->timeZoneOf($context->tenant) !== null;
+        $hostZone   = $f->calendar?->timeZoneOf($context->tenant) instanceof TimeZoneId;
         $hostFiscal = $f->calendar?->fiscalStartMonth($context->tenant) !== null;
         try {
             $row = $f->pipeline->support->write(static function (Effects $effects) use ($f, $context, $input, $expectedVersion, $hostZone, $hostFiscal): ForecastSettings { // @igor-ignore - the runner calls this closure at once and keeps nothing
@@ -335,7 +336,7 @@ final readonly class ForecastService implements ForecastServiceInterface
     {
         $support = $this->forecast->pipeline->support;
         $date    = $deal->getExpectedClose();
-        $month   = $calendar instanceof FiscalCalendar && $date !== null ? self::periodOf($calendar, PeriodKind::Month, $date)?->key : null;
+        $month   = $calendar instanceof FiscalCalendar && $date instanceof DateImmutable ? $this->periodOf($calendar, PeriodKind::Month, $date)?->key : null;
         $support->store->add(new ForecastChange($support->id(), $context->tenant->value, $deal->getId(), $from, $to, $before instanceof ForecastCategory ? $before->value : ForecastChange::OUT, $after instanceof ForecastCategory ? $after->value : ForecastChange::OUT, $reason, self::person($context), $context->channel(), $context->origin?->tokenId, $month, $context->now)); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
     }
 
@@ -348,12 +349,12 @@ final readonly class ForecastService implements ForecastServiceInterface
     private function refuseClosedPeriods(CrmContext $context, FiscalCalendar $calendar, Deal $deal): void
     {
         $date = $deal->getExpectedClose();
-        if ($date === null) {
+        if (!$date instanceof DateImmutable) {
             return;
         }
         $periods = [];
         foreach (PeriodKind::cases() as $kind) {
-            $period = self::periodOf($calendar, $kind, $date);
+            $period = $this->periodOf($calendar, $kind, $date);
             if ($period instanceof ForecastPeriod) {
                 $periods[] = $period;
             }
@@ -476,7 +477,7 @@ final readonly class ForecastService implements ForecastServiceInterface
      * The period of a kind holding a date, or null at the edges of the calendar (a fiscal year before year 1, a month
      * after 9999-12): no such period exists, so none of it can be closed.
      */
-    private static function periodOf(FiscalCalendar $calendar, PeriodKind $kind, DateImmutable $date): ?ForecastPeriod
+    private function periodOf(FiscalCalendar $calendar, PeriodKind $kind, DateImmutable $date): ?ForecastPeriod
     {
         try {
             return $calendar->period($kind, $date);

@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastReader;
 use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Port\CrmActorDataStoreInterface;
@@ -352,7 +353,7 @@ final class ForecastLifecycleTest extends ForecastTestCase
     public function testTheSchemaWithTheForecastOffAndOn(): void
     {
         $this->bootWithUiKit(['pipeline' => ['enabled' => true]]);
-        $classes = array_map(static fn ($m): string => $m->getName(), $this->em()->getMetadataFactory()->getAllMetadata());
+        $classes = array_map(static fn (ClassMetadata $m): string => $m->getName(), $this->em()->getMetadataFactory()->getAllMetadata());
         foreach ($classes as $class) {
             self::assertFalse(str_starts_with($class, 'Nowo\CrmKitBundle\Domain\Model\Forecast\\'), $class . ' mapped while the forecast is off');
             self::assertNotSame('Nowo\CrmKitBundle\Domain\Model\HubSpot\TeamMap', $class);
@@ -367,7 +368,7 @@ final class ForecastLifecycleTest extends ForecastTestCase
         foreach (['nowo_crm_deal_fc_open', 'nowo_crm_deal_fc_won'] as $index) {
             self::assertContains($index, $indexes);
         }
-        self::assertContains(Goal::class, array_map(static fn ($m): string => $m->getName(), $this->em()->getMetadataFactory()->getAllMetadata()));
+        self::assertContains(Goal::class, array_map(static fn (ClassMetadata $m): string => $m->getName(), $this->em()->getMetadataFactory()->getAllMetadata()));
         $platform = $this->connection()->getDatabasePlatform();
         if ($platform instanceof AbstractMySQLPlatform) {
             $collation = $platform instanceof MariaDBPlatform ? BinaryCollation::MARIADB : BinaryCollation::MYSQL_8;

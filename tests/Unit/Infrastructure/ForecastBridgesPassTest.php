@@ -29,7 +29,7 @@ final class ForecastBridgesPassTest extends TestCase
     {
         $container = $this->container('test.ports');
         (new CrmPortsPass())->process($container);
-        self::assertStringContainsString('the CRM report types (crm_forecast, crm_goals, crm_activity) refuse every request', self::log($container));
+        self::assertStringContainsString('the CRM report types (crm_forecast, crm_goals, crm_activity) refuse every request', $this->log($container));
         self::assertSame(DefaultCrmReportSubjectResolver::class, $container->getDefinition(CrmReportSubjectResolverInterface::class)->getClass());
         self::assertSame([false], $container->getDefinition(CrmReportSubjectResolverInterface::class)->getArguments());
         self::assertTrue($container->getDefinition(CrmForecastReportType::class)->hasTag('nowo_report_kit.type'));
@@ -48,7 +48,7 @@ final class ForecastBridgesPassTest extends TestCase
         self::assertSame([], $host->getCompiler()->getLog());
     }
 
-    private static function log(ContainerBuilder $container): string
+    private function log(ContainerBuilder $container): string
     {
         $out = '';
         foreach ($container->getCompiler()->getLog() as $line) {

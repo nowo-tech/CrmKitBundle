@@ -194,6 +194,6 @@ final class TestReportSubjects implements CrmReportSubjectResolverInterface
     {
         $context = $request->parameters->context;
 
-        return $context === null || $request->owner->id === 'nobody' ? null : new CrmReportSubject(new TenantRef($context->id), new ActorRef($request->owner->id));
+        return !$context instanceof ContextRef || $request->owner->id === 'nobody' ? null : new CrmReportSubject(new TenantRef($context->id), new ActorRef($request->owner->id));
     }
 }

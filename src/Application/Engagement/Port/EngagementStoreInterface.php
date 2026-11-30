@@ -52,13 +52,14 @@ interface EngagementStoreInterface
     public function bySourceMatch(TenantRef $tenant, ActivitySourceMatch $match, ?string $after, int $limit, ?string $author = null): array;
 
     /**
-     * Activities of the tenant by id (missing ids are absent).
+     * Activities of the tenant by id (missing ids are absent). `$lock` (0.16.2, audit ZEZ-I3): a locking primary-key
+     * read (`PESSIMISTIC_WRITE`, refreshed), so an activity another unit deleted after this unit's snapshot is absent.
      *
      * @param list<string> $ids
      *
      * @return array<string, Engagement>
      */
-    public function engagements(TenantRef $tenant, array $ids): array;
+    public function engagements(TenantRef $tenant, array $ids, bool $lock = false): array;
 
     /**
      * The activities shown on a record (through their subject rows), newest first (time, then id), strictly before

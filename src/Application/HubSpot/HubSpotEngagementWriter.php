@@ -125,8 +125,9 @@ final readonly class HubSpotEngagementWriter
             sort($ids);
             $locked[$type->value] = $this->support->store->lockRecords($type, $context->tenant, $ids);
         }
-        $rows    = [];
-        $skipped = 0;
+        $existing = $this->stillThere($context, $existing);
+        $rows     = [];
+        $skipped  = 0;
         foreach ($items as $item) {
             $hid = $item->id->value;
             if ($this->erased($item, $refs[$hid] ?? null, $people)) {
@@ -205,6 +206,37 @@ final readonly class HubSpotEngagementWriter
         }
 
         return $found;
+    }
+
+    /**
+     * 0.16.2 (audit ZEZ-I3): the activities of `existing()` read again under the record locks, with a locking read.
+     * `existing()` ran before those locks, so a call or meeting a person deleted while this unit waited would still be
+     * updated and given subject rows with no activity; it is absent now and made again, as an item deleted before the
+     * run. Notes and next actions are unchanged (a re-import adds no rows to them).
+     *
+     * @param array<string, Engagement|NextAction|Note> $existing
+     *
+     * @return array<string, Engagement|NextAction|Note>
+     */
+    private function stillThere(CrmContext $context, array $existing): array
+    {
+        $ids = [];
+        foreach ($existing as $item) {
+            if ($item instanceof Engagement) {
+                $ids[] = $item->getId();
+            }
+        }
+        if ($ids === []) {
+            return $existing;
+        }
+        $live = $this->engagements?->engagements($context->tenant, $ids, lock: true) ?? [];
+        foreach ($existing as $hid => $item) {
+            if ($item instanceof Engagement && !isset($live[$item->getId()])) {
+                unset($existing[$hid]);
+            }
+        }
+
+        return $existing;
     }
 
     /**

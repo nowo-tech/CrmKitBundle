@@ -39,6 +39,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Demo: Symfony 8.2.
+
+
 ## [0.17.0] - 2026-11-30
 
 Planned as **0.17.0**: Beacon spec 254 block G (T060 / T061, FR-070 – FR-073): forecast categories with override

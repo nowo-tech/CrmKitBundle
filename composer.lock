@@ -7375,16 +7375,16 @@
         },
         {
             "name": "nowo-tech/mail-kit-bundle",
-            "version": "v2.10.1",
+            "version": "v2.10.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/MailKitBundle.git",
-                "reference": "a5a7e375e67d5c9bec60969c83d1c7594b4c5b37"
+                "reference": "c83f93c79a8d39dbba8c1356a4c5f75b97586915"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/MailKitBundle/zipball/a5a7e375e67d5c9bec60969c83d1c7594b4c5b37",
-                "reference": "a5a7e375e67d5c9bec60969c83d1c7594b4c5b37",
+                "url": "https://api.github.com/repos/nowo-tech/MailKitBundle/zipball/c83f93c79a8d39dbba8c1356a4c5f75b97586915",
+                "reference": "c83f93c79a8d39dbba8c1356a4c5f75b97586915",
                 "shasum": ""
             },
             "require": {
@@ -7537,8 +7537,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-29T13:57:47+00:00",
-            "published-time": "2026-11-29T14:02:04+00:00"
+            "time": "2026-11-30T06:26:47+00:00",
+            "published-time": "2026-11-30T06:31:35+00:00"
         },
         {
             "name": "nowo-tech/migrations-kit-contracts",

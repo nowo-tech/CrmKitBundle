@@ -24,6 +24,11 @@ if (!interface_exists(CalendarEventSourceInterface::class)) {
     require_once __DIR__ . '/Stubs/TaskBoard/Calendar.php';
 }
 
+// 0.17.0: TaskBoard's teams, for the team directory bridge.
+if (!class_exists('Nowo\\TaskBoardBundle\\Entity\\Team')) {
+    require_once __DIR__ . '/Stubs/TaskBoard/Teams.php';
+}
+
 if (!interface_exists(NotifierInterface::class)) {
     require_once __DIR__ . '/Stubs/NotifyKit/NotifyKit.php';
 }

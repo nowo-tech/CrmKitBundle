@@ -164,6 +164,13 @@ no change with it off.
   - **ZFE-L5.** `teamRemoved()` decided which periods were closed with a plain read before locking the goals, so it
     could delete the frozen goal of a period whose close committed meanwhile. It now share-locks the goals' period
     rows first, decides on that read, then locks the goals of open periods by id.
+  - **ZFE-v (re-audit of the fixes).** L1: the won / lost hook again reads the override row with a locking read by
+    its key (the L2 change had made it a plain probe, so a quote accept that waited on the deal while an override
+    committed left the override on the won deal without a `system` history row); only the override itself probes
+    first. I1: goal create takes the period lock before the `goals` counter, the order of delete and `teamRemoved()`.
+    I4: the goal `source` enum loses the `hubspot` value the kit never writes (OpenAPI and `GoalSource`; G-2 adds it
+    back), and the forecast page, like the goals page, shows no aggregate of a closed period to a plain member when
+    the snapshot has no line for the team.
   - **ZFE-I1.** The person export's forecast `details` select by key **and** tenant (defence in depth; the keys were
     already kit ids or the tenant id). **ZFE-I5:** USAGE says the default ReportKit subject resolver uses the context
     id as the tenant key (`default` on a single-tenant host).

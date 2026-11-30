@@ -214,15 +214,19 @@ final class ForecastEdgesTest extends ForecastTestCase
         $this->ctx()->grants['acme']['ana'] = ['view', 'forecast_view_team'];
         $this->expectThrows(AccessDeniedException::class, fn (): mixed => $this->forecastReader()->deals(new ForecastDealQuery(PeriodKind::Month, '2026-11', ForecastScopeKind::Rep, 'anonymised', ForecastCategory::Pipeline)));
         self::assertTrue($this->forecastReader()->dealForecast($gone)->restricted);
-        // A team added after a close: no frozen size, the current one is used.
+        // A team added after a close: no frozen size, so a plain member gets no aggregate for the closed period (the
+        // goals page does the same; audit ZFE-v-I4), only for the open one.
         $this->salesManager();
         $this->dealOf($f['funnel'], 'leo', '10.00', 'EUR', '2026-10-20', 'October');
         $this->forecasts()->closePeriod(PeriodKind::Month, '2026-10');
         $this->teams()->add('acme', 'late', 'Late', ['leo' => 'member', 'mia' => 'member', 'max' => 'member']);
         $this->ctx()->grants['acme']['leo'] = ['view'];
         $this->ctx()->actor                 = 'leo';
-        $late                               = array_values(array_filter($this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, '2026-10', ForecastScopeFilter::Me))->lines, static fn (ForecastLine $l): bool => $l->scope->id() === 'late'));
-        self::assertSame(3, $late[0]->members ?? null);
+        $closed                             = $this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, '2026-10', ForecastScopeFilter::Me));
+        self::assertSame([], array_values(array_filter($closed->lines, static fn (ForecastLine $l): bool => $l->scope->id() === 'late')));
+        self::assertContains('late', array_map(static fn (TeamView $t): string => $t->ref->value, $closed->tooSmall));
+        $open = array_values(array_filter($this->forecastReader()->forecast(new ForecastQuery(PeriodKind::Month, '2026-11', ForecastScopeFilter::Me))->lines, static fn (ForecastLine $l): bool => $l->scope->id() === 'late'));
+        self::assertSame(3, $open[0]->members ?? null);
     }
 
     /**

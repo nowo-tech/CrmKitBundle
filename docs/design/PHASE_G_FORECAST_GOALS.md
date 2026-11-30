@@ -347,7 +347,7 @@ transaction (as every kit write). Purging the tenant's other CRM tables stays th
 | `GoalMetric` (enum) | `WonAmount = 'won_amount'`, `DealsCreated = 'deals_created'`, `ActivitiesLogged = 'activities_logged'`, `TicketsClosed = 'tickets_closed'`; `isMoney()` |
 | `GoalAssignee` | `actor(ActorRef)` \| `team(TeamRef)`; `ActorRef::ANONYMISED` refused |
 | `GoalTarget` | `GoalMetric` + `MinorMoney` (money metric, 1..`MinorMoney::MAX`) or `int $count` (1..1 000 000 000) |
-| `GoalSource` (enum) | `Manual = 'manual'`, `HubSpot = 'hubspot'` |
+| `GoalSource` (enum) | `Manual = 'manual'` (0.17.0; G-2 adds `HubSpot = 'hubspot'` with the goals import, audit ZFE-v-I4) |
 | `TeamProvisionDenied` (exception, `Domain\Exception`) | Thrown by a host provisioner to refuse; carries a code (`^[a-z][a-z0-9_]{0,39}$`) only |
 
 Read models (`Domain\Read\Forecast`): `ForecastView` (period, scope, currency, `list<ForecastLine>`, totals, hidden
@@ -973,11 +973,11 @@ lock conflict, domain conflicts with their own body codes. Locks in a fixed orde
 | Write path | Transaction | Control | Conflict answer |
 | --- | --- | --- | --- |
 | Override / clear | 1 unit | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` by PK, locked only when it exists (a missing key is never locked, audit ZFE-L2: insert with PK catch ⇒ one more run; version compared); the period rows covering the deal's date inserted-if-missing then locked `FOR SHARE`, the status taken **from that locking read** (closed ⇒ refusal; audit ZFE-M1); history insert | stale ⇒ 409 `crm_forecast_stale`; closed ⇒ 409 `crm_forecast_period_closed`; lock ⇒ CONFLICT_001 |
-| Deal won / lost (phase B unit) | the existing unit | under the deal lock it holds: delete the override row by PK, insert a `system` history row | unchanged |
+| Deal won / lost (phase B unit) | the existing unit | under the deal lock it holds: the override row read with a locking read by its PK (a current read, audit ZFE-v-L1), deleted, a `system` history row inserted | unchanged |
 | Stage mapping | 1 unit | stage row `FOR UPDATE` (still open, same tenant), then `crm_stage_forecast` by PK, locked only when it exists (ZFE-L2), upsert with version | stale ⇒ 409 |
 | Period close | 1 unit | period row inserted-if-missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock (overrides holding `FOR SHARE` finish first; later ones wait and then see `closed`); snapshot inserts (unique key); goals of the period read, then locked by PK in id order (ZFE-L2) and updated | already closed ⇒ unchanged answer (idempotent); lock ⇒ CONFLICT_001 |
 | Period reopen | 1 unit | period row `FOR UPDATE`, version compared; goals unfrozen by id order | stale ⇒ 409 |
-| Goal create | 1 unit | goal counter row (`crm_counter`, resource `goals`: `UPDATE … WHERE value < limit`, CONTRACT §15.1); period row `FOR SHARE`, status from that locking read (closed ⇒ refusal; ZFE-M1); insert; unique key catch ⇒ re-read in a fresh read ⇒ form error "a goal for … exists" | limit ⇒ 409 `crm_limit_reached`; twice refused ⇒ 409 `crm_write_conflict` |
+| Goal create | 1 unit | period row `FOR SHARE`, status from that locking read (closed ⇒ refusal; ZFE-M1); then the goal counter row (`crm_counter`, resource `goals`: `UPDATE … WHERE value < limit`, CONTRACT §15.1; ZFE-v-I1); insert; unique key catch ⇒ re-read in a fresh read ⇒ form error "a goal for … exists" | limit ⇒ 409 `crm_limit_reached`; twice refused ⇒ 409 `crm_write_conflict` |
 | Goal update / delete | 1 unit | the close's order, periods before goals (audit ZFE-L1): the goal read without a lock (its period), its period and the target period inserted-if-missing and locked `FOR SHARE` in key order (status from that read, ZFE-M1), then the goal `FOR UPDATE` by id, version and period re-checked; unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ 409 `crm_goal_period_closed` |
 | Settings | 1 unit | the row inserted-if-missing (defaults, version 0), then `FOR UPDATE` by its key (ZFE-L2; written or rolled back in the same unit), version compared | stale ⇒ 409 `crm_settings_stale` |
 | HubSpot teams pages (goals: G-2) | 1 unit per page (§12.4) | import row `FOR UPDATE`, cursor check; team map upsert | as H1 |

@@ -175,7 +175,7 @@ final readonly class ForecastReader implements ForecastReaderInterface
                         }
                     }
                 }
-                $size = $closed ? self::frozenSize($snaps, $team->value) ?? count($teamMembers) : count($teamMembers);
+                $size = $closed ? self::frozenSize($snaps, $team->value) ?? 0 : count($teamMembers);
                 if (!$full && ($f->minSize === 0 || $size < $f->minSize)) {
                     $tooSmall[] = new TeamView($team, $labels[$team->value] ?? $team->value, $this->roleIn($memberships, $team));
 

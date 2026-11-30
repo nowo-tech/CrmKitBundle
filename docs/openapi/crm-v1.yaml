@@ -6082,7 +6082,6 @@ components:
           type: string
           enum:
             - manual
-            - hubspot
         version:
           type: integer
         team_gone:

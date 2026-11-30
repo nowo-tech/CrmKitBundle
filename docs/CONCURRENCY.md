@@ -277,12 +277,12 @@ deal before its forecast rows before the period rows; periods by key; goals by i
 
 | Write path | Unit | Control | Conflict answer |
 | --- | --- | --- | --- |
-| Override / clear | 1 | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` by PK, locked only when it exists (insert with PK catch, then one more run; version compared); the period rows covering the deal's date inserted if missing, then locked with a **shared** lock and the status taken from that locking read (closed ⇒ refusal); history insert | stale ⇒ 409 `crm_forecast_stale` (API `CRM_001`); closed ⇒ 409 `crm_forecast_period_closed` (`CRM_015`); not open ⇒ `crm_forecast_not_open` (`CRM_014`); lock ⇒ `CONFLICT_001` |
-| Deal won / lost (phase B unit) | the existing one | under the deal lock it already holds, `DealOutcomeHook` deletes the override row by PK and inserts a `system` history row | unchanged |
+| Override / clear | 1 | deal `FOR UPDATE` (status re-checked); `crm_deal_forecast` probed by PK, then locked by PK only when it exists (insert with PK catch, then one more run; version compared); the period rows covering the deal's date inserted if missing, then locked with a **shared** lock and the status taken from that locking read (closed ⇒ refusal); history insert | stale ⇒ 409 `crm_forecast_stale` (API `CRM_001`); closed ⇒ 409 `crm_forecast_period_closed` (`CRM_015`); not open ⇒ `crm_forecast_not_open` (`CRM_014`); lock ⇒ `CONFLICT_001` |
+| Deal won / lost (phase B unit) | the existing one | under the deal lock it already holds, `DealOutcomeHook` reads the override row with a locking read by its exact PK (a current read: an override that committed while a quote accept waited on the deal is seen, audit ZFE-v-L1), deletes it and inserts a `system` history row | unchanged |
 | Stage mapping | 1 | stage row `FOR UPDATE` (still open, same tenant), then `crm_stage_forecast` by PK, locked only when it exists; the upsert with version | stale ⇒ 409 |
 | Period close | 1 | period row inserted if missing, then `FOR UPDATE`; status checked; figures read with plain reads after the lock; snapshot inserts (unique key); the period's goals read, then locked by primary key in id order and frozen | already closed ⇒ the same answer (idempotent); lock ⇒ `CONFLICT_001` |
 | Period reopen | 1 | period row `FOR UPDATE`, version compared; goals read, then locked by primary key in id order and unfrozen | stale ⇒ 409 |
-| Goal create | 1 | `goals` counter row (`UPDATE … WHERE value < limit`); period row shared lock, status from that locking read (closed ⇒ refusal); insert; unique-key catch ⇒ re-read in a fresh read ⇒ form error | limit ⇒ 409 `crm_limit_reached`; closed ⇒ `crm_goal_period_closed` (`CRM_015`); refused twice ⇒ `crm_write_conflict` |
+| Goal create | 1 | period row shared lock, status from that locking read (closed ⇒ refusal); then the `goals` counter row (`UPDATE … WHERE value < limit`; periods before the counter, as delete and `teamRemoved()`, audit ZFE-v-I1); insert; unique-key catch ⇒ re-read in a fresh read ⇒ form error | limit ⇒ 409 `crm_limit_reached`; closed ⇒ `crm_goal_period_closed` (`CRM_015`); refused twice ⇒ `crm_write_conflict` |
 | Goal update / delete | 1 | periods before goals, as the close: the goal read without a lock (its period); its period and the target period inserted if missing and share-locked in key order (status from that read; closed ⇒ refusal); then the goal `FOR UPDATE` by id, version and period re-checked (moved ⇒ stale); unique catch on a changed key | stale ⇒ 409 `crm_goal_stale`; closed ⇒ `crm_goal_period_closed` (`CRM_015`) |
 | Forecast settings | 1 | the row inserted if missing (defaults, version 0; never committed alone: the unit writes it or rolls back), then `FOR UPDATE` by its key, version compared; a racing first save waits on that insert and then sees version 1 | stale ⇒ 409 `crm_settings_stale` |
 | HubSpot teams pages (goals: G-2) | 1 per page | import row `FOR UPDATE`, cursor check; team map upsert; provisioner calls **between** units | as the other HubSpot stages |
@@ -303,9 +303,13 @@ deal before its forecast rows before the period rows; periods by key; goals by i
   commits while the override, the goal update / delete or `teamRemoved()` waits on the period row.
 - **Exact keys (audit ZFE-L2).** No locking read takes a range or a missing key: the deals of an erased contact, a
   period's goals, a team's goals and team map rows are read without a lock and then locked by primary key `IN (…)` in
-  id order, the predicate re-checked; a missing override, stage mapping or settings row is never locked (the first
-  two are serialised by the deal / stage row the unit holds and the primary key refuses a racing insert; the settings
-  row is inserted first, then locked by its key, as the kit's counters are).
+  id order, the predicate re-checked; a missing override, stage mapping or settings row is never locked by the writes
+  that create them (the first two are probed first: the deal / stage row the unit holds serialises them and the
+  primary key refuses a racing insert; the settings row is inserted first, then locked by its key, as the kit's
+  counters are). The won / lost hook is the exception (audit ZFE-v-L1): it must see an override committed while its
+  unit waited, so it always reads the override row with a locking read by its exact key (on a missing key MySQL /
+  MariaDB hold that gap until the commit). `ForecastRaceTest` probes it with a quote accept that waits on the deal
+  while an override commits.
 - **Lock order (audit ZFE-L1).** Period rows by key, then goals by id, in every path: the close and the reopen, goal
   create / update / delete and `teamRemoved()`. A goal edit racing a close therefore waits instead of deadlocking.
 - **Durable retry (R-5).** `teamRemoved()` and `purgeTenant()` are host-called system APIs that run their own units

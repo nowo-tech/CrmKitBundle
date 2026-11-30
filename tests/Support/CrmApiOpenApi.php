@@ -340,7 +340,7 @@ final class CrmApiOpenApi
             'ForecastChangePage'   => $page('ForecastChange'),
             'ForecastPeriod'       => $state,
             'ForecastPeriodAnswer' => $answer('ForecastPeriod'),
-            'Goal'                 => $item(['id', 'metric', 'assignee_kind', 'assignee_id', 'period', 'version'], ['id' => ['type' => 'string'], 'metric' => $metric, 'assignee_kind' => ['type' => 'string', 'enum' => ['actor', 'team']], 'assignee_id' => ['type' => 'string'], 'period' => $period, 'target' => $value, 'currency' => $str, 'funnel_id' => $str, 'source' => ['type' => 'string', 'enum' => ['manual', 'hubspot']], 'version' => ['type' => 'integer'], 'team_gone' => ['type' => 'boolean'], 'closed' => ['type' => 'boolean'], 'editable' => ['type' => 'boolean'], 'progress' => $progress], ['name' => $str, 'assignee' => $str]),
+            'Goal'                 => $item(['id', 'metric', 'assignee_kind', 'assignee_id', 'period', 'version'], ['id' => ['type' => 'string'], 'metric' => $metric, 'assignee_kind' => ['type' => 'string', 'enum' => ['actor', 'team']], 'assignee_id' => ['type' => 'string'], 'period' => $period, 'target' => $value, 'currency' => $str, 'funnel_id' => $str, 'source' => ['type' => 'string', 'enum' => ['manual']], 'version' => ['type' => 'integer'], 'team_gone' => ['type' => 'boolean'], 'closed' => ['type' => 'boolean'], 'editable' => ['type' => 'boolean'], 'progress' => $progress], ['name' => $str, 'assignee' => $str]),
             'GoalPage'             => $page('Goal'),
             'GoalAnswer'           => $answer('Goal'),
             'GoalDeleted'          => $item(['id'], ['id' => ['type' => 'string']], []),

@@ -9,6 +9,7 @@ use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
+use Nowo\CrmKitBundle\Domain\Model\Engagement\EngagementSubject;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function array_keys;
@@ -181,8 +182,7 @@ final readonly class EngagementHousekeeping
             return;
         }
         $ids = array_map(static fn (Engagement $e): string => $e->getId(), $engagements);
-        // Audit ZET-v-L3: a locking read, so a company row another unit just handed to one of them goes too.
-        foreach ($this->store->subjectsOf($tenant, $ids, lock: true) as $rows) {
+        foreach ($this->subjectRowsOf($tenant, $engagements) as $rows) {
             foreach ($rows as $row) {
                 $this->crm->remove($row); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
             }
@@ -195,6 +195,32 @@ final readonly class EngagementHousekeeping
         foreach ($engagements as $engagement) {
             $this->crm->remove($engagement); // @igor-ignore - persistence or I/O call on a stateless collaborator; nothing is kept on the service
         }
+    }
+
+    /**
+     * The subject rows of activities about to be removed, by activity id. Audit ZET-v-L3: the rows of activities with a
+     * source key are read with a locking read, so a company row another unit just handed to one of them goes too.
+     * Audit ZET-v2-L1: only those, as in {@see EngagementService}: only a hand-off adds a subject row to an existing
+     * activity, and only to a keyed twin. The others are read plainly, so removing the newest activity does not hold
+     * the gap at the end of `crm_engagement_subject_unique` that every new activity of every tenant inserts into.
+     *
+     * @param list<Engagement> $engagements
+     *
+     * @return array<string, list<EngagementSubject>>
+     */
+    private function subjectRowsOf(TenantRef $tenant, array $engagements): array
+    {
+        $keyed = [];
+        $plain = [];
+        foreach ($engagements as $engagement) {
+            if ($engagement->getSourceKey() !== null) {
+                $keyed[] = $engagement->getId();
+            } else {
+                $plain[] = $engagement->getId();
+            }
+        }
+
+        return $this->store->subjectsOf($tenant, $keyed, lock: true) + $this->store->subjectsOf($tenant, $plain);
     }
 
     /**

@@ -37,6 +37,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Deleting the newest activity made every tenant's new activities wait** (MySQL / MariaDB, audit ZET-v2-L1). Since
+  0.16.1 the removal paths (`delete()`, and the purge or erasure of a record) read the subject rows
+  with a locking read; for the newest activity that read held the gap at the end of `crm_engagement_subject_unique`
+  (no tenant prefix, time-ordered ids), so the subject rows of any new activity, in every tenant, waited until the
+  deleting unit ended. The locking read is now taken only for activities with a source key (the only ones a hand-off
+  can give a company row); the others are read plainly again. Removing the newest keyed activity still holds that gap
+  briefly, as CONCURRENCY.md now says; a `(tenant_id, engagement_id)` index that bounds it to the tenant is a schema
+  change and stays planned for a minor. No schema, configuration or public API change.
+- **A hand-off could work on a company it had not locked** (audit ZET-v2-I1, microsecond window). The companies a
+  keyed activity's hand-off locks come from the unit's snapshot; a company whose row another unit handed to the
+  activity after that snapshot (its contact joined the company meanwhile) showed only in the locking read of the
+  subject rows. That company is now locked too, in a second statement in id order, before the hand-off settles it;
+  a deadlock this later lock may cause is replayed by the write unit.
+
 ## [0.16.1] - 2026-11-29
 
 ### Fixed

@@ -331,11 +331,20 @@ concurrent first classification of the same id ends as a stale-row conflict, 409
    company's affiliations are read for update (the `crm_affiliation_company` range of that company), then each of
    its contacts' activity under the key is read for update through the unique key `crm_engagement_source` with exact
    equality, in contact-id order. Nothing scans the tenant by source key (there is no `(tenant_id, source_key)` index
-   before a later minor), so writes of other keys and other companies never wait on a hand-off. A purge batch locks
-   the companies of all its contacts' keyed activities once, in id order, before any per-record work (ZET-v-L2), and
-   writes its removals before a hand-off (ZET-v-L1). The removal paths (`delete()`, `removeBySource()`, purge,
-   erasure) re-read the subject rows with a locking read (ZET-v-L3), so a company row another unit has just handed to
-   the activity goes with it. Activities without a source key skip all of it.
+   before a later minor), so writes of other keys and other companies do not wait on a hand-off's company, contact and
+   key locks. One exception remains on MySQL / MariaDB: when the removed keyed activity is the newest one, the locking
+   read of its subject rows holds the gap at the end of `crm_engagement_subject_unique` (the index has no tenant
+   prefix and ids are time-ordered), so the subject rows of new activities, in every tenant, wait briefly until that
+   unit ends (audit ZET-v2-L1; a `(tenant_id, engagement_id)` index that bounds it to the tenant is a schema change,
+   planned for a minor). A purge batch locks the companies of all its contacts' keyed activities once, in id order,
+   before any per-record work (ZET-v-L2), and writes its removals before a hand-off (ZET-v-L1). The removal paths
+   (`delete()`, `removeBySource()`, purge, erasure) re-read the subject rows of keyed activities with a locking read
+   (ZET-v-L3), so a company row another unit has just handed to the activity goes with it; only a hand-off adds a row
+   to an existing activity, and only to a keyed one, so (0.16.2, ZET-v2-L1) the rows of activities without a source
+   key are read plainly and removing them never holds that gap. The companies of a hand-off come from the unit's
+   snapshot; a company whose row another unit handed to the activity after that snapshot shows in the locking read
+   and is locked then, in a second statement in id order (0.16.2, ZET-v2-I1; a deadlock this later lock may cause is
+   replayed). Activities without a source key skip all of it.
 
 Two jobs that log one message on two contacts of one company therefore check and write one after the other: the
 second waits on the company lock, then sees the first one's row. A lock wait answers 409 `CONFLICT_001` with

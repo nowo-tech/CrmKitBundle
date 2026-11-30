@@ -61,11 +61,12 @@ interface CrmActorDataStoreInterface
     /**
      * 0.17.0: what the person's rows of a forecast kind hold, for the export (goals: metric, period, target, attained;
      * overrides and history: deal, categories, reason, time; snapshot lines: period, currency, counts), by row key.
-     * Other kinds: [].
+     * Other kinds: []. Only rows of `$tenant` (audit ZFE-I1: the keys are kit ids or the tenant id, the tenant predicate
+     * is defence in depth).
      *
      * @param list<string> $keys
      *
      * @return array<string, array<string, int|string|null>>
      */
-    public function details(string $kind, array $keys): array;
+    public function details(string $tenant, string $kind, array $keys): array;
 }

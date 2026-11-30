@@ -173,8 +173,12 @@ final class ForecastLifecycleTest extends ForecastTestCase
         self::assertSame('2026-10', array_values($export['details']['acme']['forecast_snapshot.rep'])[0]['period_key'] ?? null);
         self::assertArrayHasKey('globex', $export['tenants'], 'every tenant');
         $leoBefore = $data->exportActor('leo');
-        self::assertSame([], $this->service(CrmActorDataStoreInterface::class)->details('nope', ['x']), 'an unknown kind has no details');
-        self::assertSame([], $this->service(CrmActorDataStoreInterface::class)->details('goal.assignee', []));
+        self::assertSame([], $this->service(CrmActorDataStoreInterface::class)->details('acme', 'nope', ['x']), 'an unknown kind has no details');
+        self::assertSame([], $this->service(CrmActorDataStoreInterface::class)->details('acme', 'goal.assignee', []));
+        // Audit ZFE-I1: the keys of one tenant's rows give nothing under another tenant.
+        $goalKeys = array_map('strval', array_keys($export['details']['acme']['goal.assignee']));
+        self::assertCount(1, $this->service(CrmActorDataStoreInterface::class)->details('acme', 'goal.assignee', $goalKeys));
+        self::assertSame([], $this->service(CrmActorDataStoreInterface::class)->details('globex', 'goal.assignee', $goalKeys));
 
         // Refused inside an open transaction.
         $this->connection()->beginTransaction();

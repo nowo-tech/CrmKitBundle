@@ -88,7 +88,7 @@ final class ActorPersonalDataTest extends TestCase
                 };
             }
 
-            public function details(string $kind, array $keys): array
+            public function details(string $tenant, string $kind, array $keys): array
             {
                 return [];
             }
@@ -122,7 +122,7 @@ final class ActorPersonalDataTest extends TestCase
                 };
             }
 
-            public function details(string $kind, array $keys): array
+            public function details(string $tenant, string $kind, array $keys): array
             {
                 return [];
             }

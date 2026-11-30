@@ -134,7 +134,7 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
     /**
      * {@inheritDoc}
      */
-    public function details(string $kind, array $keys): array
+    public function details(string $tenant, string $kind, array $keys): array
     {
         if (!isset(self::FORECAST_MAP[$kind]) || $keys === []) {
             return [];
@@ -152,7 +152,7 @@ final readonly class DoctrineCrmActorDataStore implements CrmActorDataStoreInter
             default                 => 'tenant_id',
         };
         $out = [];
-        foreach (array_filter($db->fetchAllAssociative(sprintf('SELECT %s AS row_key, %s FROM %s WHERE %s IN (?)', $expr, $columns, $table, $expr), [$keys], [ArrayParameterType::STRING]), static fn (array $r): bool => is_string($r['row_key'])) as $row) {
+        foreach (array_filter($db->fetchAllAssociative(sprintf('SELECT %s AS row_key, %s FROM %s WHERE tenant_id = ? AND %s IN (?)', $expr, $columns, $table, $expr), [$tenant, $keys], [ParameterType::STRING, ArrayParameterType::STRING]), static fn (array $r): bool => is_string($r['row_key'])) as $row) {
             /** @var string $rowKey */
             $rowKey = $row['row_key'];
             unset($row['row_key']);

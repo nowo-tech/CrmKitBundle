@@ -83,7 +83,7 @@ final readonly class ActorPersonalData implements CrmActorPersonalDataInterface
         foreach ($tenants as $tenant => $kinds) {
             foreach ($kinds as $kind => $keys) {
                 if (in_array($kind, CrmActorDataStoreInterface::FORECAST_KINDS, true)) {
-                    $rows = $this->runner->read(fn (): array => $this->store->details($kind, $keys));
+                    $rows = $this->runner->read(fn (): array => $this->store->details((string) $tenant, $kind, $keys));
                     if ($rows !== []) {
                         $details[$tenant][$kind] = $rows;
                     }

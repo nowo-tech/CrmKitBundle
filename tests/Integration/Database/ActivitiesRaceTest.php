@@ -6,7 +6,6 @@ namespace Nowo\CrmKitBundle\Tests\Integration\Database;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Nowo\CrmKitBundle\Application\Port\CrmStoreInterface;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
@@ -212,7 +211,9 @@ final class ActivitiesRaceTest extends CrmTestCase
         $failed = null;
         // Audit ZET-v2-L1: our delete of the newest activity has read its subject rows (the timeline entry comes after);
         // another tenant's new activity inserts its subject rows at the end of `crm_engagement_subject_unique` without
-        // waiting, because the rows of an activity without a source key are read plainly.
+        // waiting, because the rows of an activity without a source key (and without a HubSpot reference) are read
+        // plainly. The locking read a keyed removal keeps is guarded by
+        // testDeletingATwinWhileAnotherUnitHandsItTheCompanyRowLeavesNoRow (audit ZEZ-I2).
         $this->ctx()->onPersist['Activity'] = static function () use ($other, $zed, &$failed): void {
             try {
                 self::svc($other, EngagementJobLoggerInterface::class)->logAs(new TenantRef('globex'), ActivityActor::system(new SystemActor('mail_linker', 'Mail linker')), SubjectType::Contact, $zed, self::emailInput(), new ActivitySourceKey('mbx:globex:1'));
@@ -225,31 +226,6 @@ final class ActivitiesRaceTest extends CrmTestCase
         self::assertNull($failed, 'deleting the newest keyless activity never blocks another tenant');
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE engagement_id = ?', [$newest]));
         self::assertSame(1, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement_subject WHERE subject_id = ?', [$zed]));
-    }
-
-    public function testDeletingTheNewestKeyedActivityKeepsItsLockingRead(): void
-    {
-        if (!$this->twoConnections()) {
-            return;
-        }
-        if (!$this->connection()->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
-            $this->addToAssertionCount(1); // the gap lock is InnoDB's; PostgreSQL locks rows only
-
-            return;
-        }
-        $zed    = $this->otherTenantContact();
-        $ada    = $this->contact();
-        $linker = ActivityActor::system(new SystemActor('mail_linker', 'Mail linker'));
-        $newest = $this->service(EngagementJobLoggerInterface::class)->logAs(new TenantRef('acme'), $linker, SubjectType::Contact, $ada, self::emailInput(), new ActivitySourceKey('mbx:keyed:1'));
-        $other  = $this->second();
-        // Audit ZET-v-L3 stays: the subject rows of a keyed activity are read with a locking read (a hand-off may give
-        // it a company row meanwhile), so on MySQL / MariaDB the gap after the newest one is held until the unit ends.
-        $this->ctx()->onPersist['Activity'] = function () use ($other, $zed, $linker): void {
-            $this->expectLockConflict(static fn () => self::svc($other, EngagementJobLoggerInterface::class)->logAs(new TenantRef('globex'), $linker, SubjectType::Contact, $zed, self::emailInput(), new ActivitySourceKey('mbx:globex:2')));
-        };
-        $this->engagements()->delete($newest);
-        self::assertSame([], $this->ctx()->onPersist, 'the other tenant tried inside our unit');
-        self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement WHERE id = ?', [$newest]));
     }
 
     /**

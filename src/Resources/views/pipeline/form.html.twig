@@ -7,7 +7,8 @@
 #}
 {% extends '@NowoUiKit/page/form.html.twig' %}
 
+{# UiKit 2.82+ prints the form-level errors itself (FormPage::$rootErrors); this box is the fallback for older UiKit. #}
 {% block nowo_ui_form_body %}
-    {% if page.form is not null and page.form.vars.errors|length > 0 %}<div class="{{ nowo_ui_class('flash_error', page.bundle) }}" role="alert">{{ form_errors(page.form) }}</div>{% endif %}
+    {% if page.rootErrors is not defined and page.form is not null and page.form.vars.errors|length > 0 %}<div class="{{ nowo_ui_class('flash_error', page.bundle) }}" role="alert">{{ form_errors(page.form) }}</div>{% endif %}
     {{ parent() }}
 {% endblock %}

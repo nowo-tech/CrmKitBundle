@@ -74,10 +74,10 @@
     "require-dev": {
         "deptrac/deptrac": "^4.7.2",
         "friendsofphp/php-cs-fixer": "^3.0",
-        "igor-php/igor-php": "^0.10.1 || ^0.11.0",
+        "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0",
         "nowo-tech/mail-kit-bundle": "^2.8",
         "nowo-tech/phpstan-frankenphp": "^1.3",
-        "nowo-tech/report-kit-bundle": "^0.3",
+        "nowo-tech/report-kit-bundle": "^0.3 || ^0.4",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",

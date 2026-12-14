@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Dependency updates (2026-12). The own form-level error box of the record and pipeline form pages shows only on UiKit before 2.82, which prints it itself.
 - Demo: Symfony 8.2.
 
 

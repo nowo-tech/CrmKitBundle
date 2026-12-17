@@ -174,8 +174,8 @@ make test-with-db       # Database suite on MySQL 8.4, MariaDB 11.4 and PostgreS
 make release-check      # every gate, demo included
 ```
 
-- PHP: 100 % of `src/` (gate in CI).
-- TS/JS: 95.23 % (lowest of statements / branches / functions / lines; Vitest gate 90 %, `make test-ts`).
+- PHP: 100 % of `src/` (21512/21512 lines; gate in CI).
+- TS/JS: 94.69 % (lowest of statements / branches / functions / lines; Vitest gate 90 %, `make test-ts`).
 - Python: N/A. Database suite on SQLite, MySQL 8.4, MariaDB 11.4 and PostgreSQL 16 in CI,
   two-connection race tests included ([docs/CONCURRENCY.md](docs/CONCURRENCY.md)).
 

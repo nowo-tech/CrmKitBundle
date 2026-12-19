@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.18.0](#to-0180)
 - [To 0.17.0](#to-0170)
   - [From 0.14 to 0.17 (cumulative path)](#from-014-to-017-cumulative-path)
   - [Forecast, goals and teams (0.17.0, opt-in)](#forecast-goals-and-teams-0170-opt-in)
@@ -38,6 +39,21 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.18.0
+
+From **0.17.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+Nothing to do. `import.hubspot.http_client` is new and defaults to `null` (the kit's own HubSpot client, as before).
+To route the HubSpot calls through a host client (for example one that counts outbound calls), set it to that
+service's id and read the rules in [CONFIGURATION.md](CONFIGURATION.md#host-http-client-0180): no logging of the
+`Authorization` header or bodies, no `retry_failed`, and preferably not the framework's `http_client` (profiler).
+`HttpHubSpotReader` (`@internal`) gains two optional trailing constructor arguments (`$timeout`, `$maxDuration`); a
+host that builds it by hand keeps working with the defaults (10 s / 30 s).
 
 ## To 0.17.0
 

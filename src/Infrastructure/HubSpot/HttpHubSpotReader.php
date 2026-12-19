@@ -103,12 +103,18 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
     private const PRIMARY_COMPANY = 1;
 
     /**
-     * Wires the client.
+     * Wires the client: the kit's own ({@see HubSpotHttpClientFactory}) or, 0.18.0, the host's `import.hubspot.http_client`.
+     * Either way every request carries the kit's own safety options ({@see self::call()}).
+     *
+     * @param int $timeout idle timeout in seconds (`import.hubspot.http.timeout`)
+     * @param int $maxDuration seconds per request (`import.hubspot.http.max_duration`)
      */
     public function __construct(
         private HttpClientInterface $client,
         private int $maxResponseBytes = 8388608,
         private ?HubSpotRequestOptionsInterface $options = null,
+        private int $timeout = 10,
+        private int $maxDuration = 30,
     ) {
     }
 
@@ -455,7 +461,10 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
     }
 
     /**
-     * One request to the constant host: the decoded JSON object.
+     * One request to the constant host: the decoded JSON object. 0.18.0: the safety options are set on the request
+     * itself, so a host client (`import.hubspot.http_client`) cannot loosen them with its defaults: the absolute URL
+     * (a host `base_uri` is ignored), no redirects, both deadlines, peer and host checks on, no host credential (the
+     * token is the only `Authorization`), and the body cap while streaming. The OutboundUrlGuard pin still applies.
      *
      * @param array<string, string> $query
      * @param array<string, mixed>|null $json
@@ -467,7 +476,17 @@ final readonly class HttpHubSpotReader implements HubSpotReaderInterface
     private function call(HubSpotToken $token, string $method, string $path, array $query = [], ?array $json = null): array
     {
         $url     = self::BASE_URL . $path;
-        $options = ['headers' => ['Authorization' => 'Bearer ' . $token->reveal(), 'Accept' => 'application/json'], 'max_redirects' => 0, 'buffer' => false];
+        $options = [
+            'headers'       => ['Authorization' => 'Bearer ' . $token->reveal(), 'Accept' => 'application/json', 'User-Agent' => 'nowo-crm-kit'],
+            'auth_basic'    => null,
+            'auth_bearer'   => null,
+            'max_redirects' => 0,
+            'timeout'       => $this->timeout,
+            'max_duration'  => $this->maxDuration,
+            'verify_peer'   => true,
+            'verify_host'   => true,
+            'buffer'        => false,
+        ];
         if ($query !== []) {
             $options['query'] = $query;
         }

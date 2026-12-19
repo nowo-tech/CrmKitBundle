@@ -242,6 +242,9 @@ final class ConfigurationTree
         $hubspot->integerNode('pages_per_request')->defaultValue(2)->min(1)->max(20)->info('Pages a web request settles before "Continue", the resume command or the background run.')->end();
         $hubspot->integerNode('max_records')->defaultValue(50000)->min(1)->max(500000)->info('Most objects per kind per run; beyond, the import fails with hubspot_too_many.')->end();
         $hubspot->enumNode('outbound_url_guard')->values(['auto', 'required', 'off'])->defaultValue('auto')->info('Pin api.hubapi.com to the public address OutboundUrlGuard resolves: auto = when nowo-tech/outbound-url-guard-bundle is installed, required = fail the build without it, off.')->end();
+        $hubspot->scalarNode('http_client')->defaultNull()->info('0.18.0: service id of a host HttpClientInterface for the HubSpot calls (a scoped or decorated client, e.g. one that counts outbound calls); null (default) = the kit\'s own client. The kit still sets its own options on every request (constant host, no redirects, both deadlines, TLS checks, body cap; the OutboundUrlGuard pin). The host client must not log Authorization headers or bodies and must not retry (no retry_failed); the framework http_client brings in the profiler.')
+            ->validate()->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || preg_match('/\A[A-Za-z0-9_.\\\\-]{1,200}\z/D', $v) !== 1 || $v === 'nowo_crm_kit.hubspot.http_client'))->thenInvalid('import.hubspot.http_client must be null or the id of a host HttpClientInterface service (not nowo_crm_kit.hubspot.http_client itself); got %s.')->end()
+        ->end();
         $hubspot->arrayNode('http')->addDefaultsIfNotSet()->children()
             ->integerNode('timeout')->defaultValue(10)->min(1)->max(120)->info('Idle timeout in seconds.')->end()
             ->integerNode('max_duration')->defaultValue(30)->min(1)->max(600)->info('Seconds per request.')->end()

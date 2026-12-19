@@ -11,6 +11,7 @@
 - [HubSpot import (0.10.0)](#hubspot-import-0100)
   - [Key rotation](#key-rotation)
   - [Timeouts](#timeouts)
+  - [Host HTTP client (0.18.0)](#host-http-client-0180)
 - [Roles and affiliation purposes](#roles-and-affiliation-purposes)
 - [Search](#search)
 - [UI](#ui)
@@ -83,6 +84,7 @@ nowo_crm_kit:
             pages_per_request: 2   # 1..20 pages a web request settles
             max_records: 50000     # 1..500000 objects per kind per run (beyond: failed, hubspot_too_many)
             outbound_url_guard: auto   # auto | required | off: pin api.hubapi.com through OutboundUrlGuard
+            http_client: null      # 0.18.0: service id of a host HttpClientInterface; null = the kit's own client
             http: { timeout: 10, max_duration: 30, max_response_bytes: 8388608 }
             rate_limit: { max_attempts: 5, max_retry_after: 60 }
             connect_rate_limit: { limit: 5, interval: 600 }   # credential checks per tenant per window (seconds)
@@ -436,6 +438,49 @@ Keep the hierarchy, innermost first, and raise the outer layers in the same chan
 
 Imports with `import.messenger.enabled` run in the Messenger worker, outside these web limits; the per-call deadlines
 still apply there.
+
+### Host HTTP client (0.18.0)
+
+`import.hubspot.http_client` (default `null`) is the service id of a host `HttpClientInterface` the HubSpot calls go
+through, for example a scoped client decorated to count outbound calls (HttpLog). `null` keeps the kit's own client
+(not the framework's `http_client` service), exactly as before. HubSpot is the kit's only outbound HTTP, so this is
+the only client the option touches; the CSV and vCard imports make no HTTP call.
+
+```yaml
+nowo_crm_kit:
+    import:
+        hubspot:
+            http_client: app.http_client.crm_outbound   # no leading @; not nowo_crm_kit.hubspot.http_client itself
+```
+
+The kit's safety options do not depend on the client. Every request sets them itself, so a host client's defaults
+never loosen them: the absolute URL on the constant host `https://api.hubapi.com` (a `base_uri` of the host client
+is ignored), `max_redirects: 0`, `timeout` and `max_duration` from `import.hubspot.http`, `verify_peer` and
+`verify_host` on, no host credential (`auth_basic` / `auth_bearer` cleared: the tenant's token is the only
+`Authorization`), and the body read while streaming up to `import.hubspot.http.max_response_bytes`. The
+`outbound_url_guard` pin still applies. The token is sent only in the `Authorization` header (the token check sends it
+in the JSON body), never in a URL.
+
+The host client must:
+
+- **Not log `Authorization` headers or request / response bodies.** The header carries the tenant's HubSpot token and
+  the bodies carry CRM records (personal data). A counting decorator should record the method, host, status and
+  duration only.
+- **Not retry** (no `retry_failed`, no retrying decorator). The kit sends no writes to HubSpot (GETs and read-only
+  POST searches only), so a retry duplicates nothing there; its cost is the portal's shared daily quota and bypassing
+  the kit's own bounded backoff (`import.hubspot.rate_limit`, which honours `Retry-After` and pauses on the daily
+  limit, only in the resume command and the background run, never in a web request).
+- **Not be the framework's `http_client` service** unless that is intended: it brings in the profiler and the HTTP
+  client logger, which record the requests (headers included) in the profiler data in debug. Declare a dedicated
+  scoped client instead.
+
+Every other default of the host client still reaches `api.hubapi.com`: extra headers (a `Cookie`, for example), a
+default `query`, `bindto`, `local_cert` / `cafile`, and `resolve` while `outbound_url_guard` does not pin. Keep the
+client dedicated to HubSpot, with no defaults meant for other hosts.
+
+A proxy (the host client's `proxy` option, or the `https_proxy` / `all_proxy` environment variables) takes the
+OutboundUrlGuard pin out of play: the proxy, not the pinned address, decides where the connection goes. A
+TLS-inspecting proxy also sees the token and the CRM bodies in clear; treat such a proxy as part of the trust boundary.
 
 ## Roles and affiliation purposes
 

@@ -227,6 +227,43 @@ final class HubSpotInfrastructureTest extends TestCase
         self::assertNotSame(HubSpotHttpClientFactory::create(5, 10), HubSpotHttpClientFactory::create(5, 10));
     }
 
+    /**
+     * 0.18.0 (`import.hubspot.http_client`): a host client whose defaults try to loosen the kit's safety options (an
+     * other base URI, redirects, long deadlines, TLS checks off, its own credential) still gets the kit's options on
+     * every call, the token only in the Authorization header (never in the URL), and the body cap.
+     */
+    public function testAHostClientCannotLoosenTheSafetyOptions(): void
+    {
+        $seen = [];
+        $mock = new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $seen[] = [$method, $url, $options];
+
+            return new MockResponse($method === 'POST' ? '{"hubId": 7, "scopes": ["crm.objects.contacts.read"]}' : '{"portalId": 1}');
+        });
+        $host   = $mock->withOptions(['base_uri' => 'https://evil.example', 'max_redirects' => 20, 'timeout' => 900, 'max_duration' => 0, 'verify_peer' => false, 'verify_host' => false, 'auth_bearer' => 'host-credential', 'headers' => ['X-Host' => 'kept']]);
+        $reader = new HttpHubSpotReader($host, 8388608, null, 4, 9);
+        $token  = new HubSpotToken('fake-key-12345678');
+        self::assertSame('1', $reader->accountId($token)->value);
+        self::assertSame('7', $reader->tokenInfo($token)->accountId->value);
+        self::assertCount(2, $seen);
+        foreach ($seen as [, $url, $options]) {
+            self::assertStringStartsWith(HttpHubSpotReader::BASE_URL . '/', $url);
+            self::assertStringNotContainsString('fake-key-12345678', $url);
+            self::assertSame(0, $options['max_redirects']);
+            self::assertEquals(4, $options['timeout']);
+            self::assertEquals(9, $options['max_duration']);
+            self::assertTrue($options['verify_peer']);
+            self::assertTrue($options['verify_host']);
+            self::assertNull($options['auth_bearer'] ?? null);
+            $headers = is_array($options['headers'] ?? null) ? $options['headers'] : [];
+            self::assertContains('Authorization: Bearer fake-key-12345678', $headers);
+            self::assertNotContains('Authorization: Bearer host-credential', $headers);
+            self::assertContains('User-Agent: nowo-crm-kit', $headers);
+        }
+        $big = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"portalId": 1, "pad": "' . str_repeat('x', 70000) . '"}'));
+        $this->fails(static fn (): HubSpotAccountId => (new HttpHubSpotReader($big->withOptions(['timeout' => 900]), 65536))->accountId($token), HubSpotException::BAD_RESPONSE);
+    }
+
     public function testTheSodiumBox(): void
     {
         $box     = new SodiumCrmSecretBox(['k1' => str_repeat('a', 32), 'k2' => str_repeat('b', 32)], 'k2');

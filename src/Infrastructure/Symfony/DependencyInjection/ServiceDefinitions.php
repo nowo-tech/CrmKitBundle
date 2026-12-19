@@ -734,7 +734,8 @@ final class ServiceDefinitions
     }
 
     /**
-     * The HubSpot import (0.10.0, only with `import.hubspot.enabled`): the kit's own HttpClient, the reader, the store,
+     * The HubSpot import (0.10.0, only with `import.hubspot.enabled`): the kit's own HttpClient (0.18.0: or an alias of
+     * the host's `import.hubspot.http_client`), the reader, the store,
      * the default secret box (the secret box alias and the OutboundUrlGuard pin are set by CrmPortsPass), the services
      * and the rotation command. 0.12.0: the engagements writer, with the activities and pipeline stores when on.
      *
@@ -749,8 +750,15 @@ final class ServiceDefinitions
         $p       = self::P;
         $clock   = service($p . 'clock');
         $secrets = is_array($config['secrets'] ?? null) ? $config['secrets'] : [];
-        $s->set($p . 'hubspot.http_client', HttpClientInterface::class)->factory([HubSpotHttpClientFactory::class, 'create'])->args([param($p . 'import.hubspot.http.timeout'), param($p . 'import.hubspot.http.max_duration')]);
-        $s->set(HttpHubSpotReader::class)->args([service($p . 'hubspot.http_client'), param($p . 'import.hubspot.http.max_response_bytes'), null]);
+        $import  = is_array($config['import'] ?? null) ? $config['import'] : [];
+        $host    = is_array($import['hubspot'] ?? null) ? ($import['hubspot']['http_client'] ?? null) : null;
+        if (is_string($host)) {
+            // 0.18.0: the host's client (scoped or decorated, e.g. for outbound call counting); the reader still sets its own safety options per request.
+            $s->alias($p . 'hubspot.http_client', $host);
+        } else {
+            $s->set($p . 'hubspot.http_client', HttpClientInterface::class)->factory([HubSpotHttpClientFactory::class, 'create'])->args([param($p . 'import.hubspot.http.timeout'), param($p . 'import.hubspot.http.max_duration')]);
+        }
+        $s->set(HttpHubSpotReader::class)->args([service($p . 'hubspot.http_client'), param($p . 'import.hubspot.http.max_response_bytes'), null, param($p . 'import.hubspot.http.timeout'), param($p . 'import.hubspot.http.max_duration')]);
         $s->alias(HubSpotReaderInterface::class, HttpHubSpotReader::class);
         $s->set(DoctrineHubSpotStore::class)->args([service(DoctrineTransactionRunner::class)]);
         $s->alias(HubSpotStoreInterface::class, DoctrineHubSpotStore::class);

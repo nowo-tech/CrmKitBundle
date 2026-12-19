@@ -13,10 +13,13 @@ use Nowo\CrmKitBundle\Bridge\OutboundUrlGuard\GuardedHubSpotRequestOptions;
 use Nowo\CrmKitBundle\Domain\Model\HubSpot\ExternalRef;
 use Nowo\CrmKitBundle\Domain\Port\CrmSecretBoxInterface;
 use Nowo\CrmKitBundle\Domain\Service\HubSpotConnectionServiceInterface;
+use Nowo\CrmKitBundle\Domain\Value\HubSpotToken;
 use Nowo\CrmKitBundle\Infrastructure\Crypto\SodiumCrmSecretBox;
 use Nowo\CrmKitBundle\Infrastructure\HubSpot\HttpHubSpotReader;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Messenger\RunCrmImport;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Messenger\RunCrmImportHandler;
+use Nowo\CrmKitBundle\Tests\Fixtures\FixedHostnameDns;
+use Nowo\CrmKitBundle\Tests\Fixtures\RecordingHttpResponses;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestServices;
 use Nowo\DoctrineEncryptBundle\Encryptors\DefuseEncryptor;
 use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistry;
@@ -30,6 +33,8 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\HttpClient\MockHttpClient;
 
+use function array_keys;
+use function is_array;
 use function str_repeat;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
@@ -123,6 +128,38 @@ final class HubSpotKernelTest extends KernelTestCase
         $reader = $this->reader($hosted);
         self::assertSame($hosted->get('test.hubspot_client'), $this->property($reader, 'client'));
         self::assertSame([7, 21], [$this->property($reader, 'timeout'), $this->property($reader, 'maxDuration')]);
+    }
+
+    /**
+     * ZNA-I4 (0.18.1): a scoped framework client set as `import.hubspot.http_client`, with a default `resolve` for the
+     * HubSpot host, and the guard on (`required`): in a real container the address the guard pinned wins over the
+     * host default, and the kit's own safety options stay on the request.
+     */
+    public function testThePinnedResolveWinsOverAScopedHostClientDefault(): void
+    {
+        $import    = ['hubspot' => ['enabled' => true, 'outbound_url_guard' => 'required', 'http_client' => 'crm_scoped']];
+        $container = $this->bootKernel(TestServices::PORTS + ['import' => $import] + self::ON, $this->host(static function (ServicesConfigurator $services, ContainerConfigurator $container): void {
+            $services->set('test.http_responses', RecordingHttpResponses::class)->public();
+            $services->set('test.dns', FixedHostnameDns::class)->args(['93.184.215.14']);
+            $services->set(OutboundUrlGuard::class)->args([true, false, service('test.dns')]);
+            $container->extension('framework', ['http_client' => ['mock_response_factory' => 'test.http_responses', 'scoped_clients' => ['crm_scoped' => [
+                'base_uri' => 'https://api.hubapi.com',
+                'resolve'  => ['api.hubapi.com' => '6.6.6.6'],
+                'headers'  => ['X-Host' => 'kept'],
+            ]]]]);
+        }))->getContainer();
+        self::assertTrue($this->services($container)->has(GuardedHubSpotRequestOptions::class));
+        self::assertSame('1', $this->reader($container)->accountId(new HubSpotToken('fake-key-12345678'))->value);
+        $recorder = $container->get('test.http_responses');
+        self::assertInstanceOf(RecordingHttpResponses::class, $recorder);
+        self::assertCount(1, $recorder->options);
+        $resolve = $recorder->options[0]['resolve'] ?? null;
+        self::assertIsArray($resolve);
+        self::assertContains('api.hubapi.com', array_keys($resolve), 'the address is pinned');
+        foreach ($resolve as $ip) {
+            self::assertSame('93.184.215.14', is_array($ip) ? ($ip[0] ?? null) : $ip, 'the host default 6.6.6.6 lost');
+        }
+        self::assertSame(0, $recorder->options[0]['max_redirects']);
     }
 
     public function testTheMessengerHandler(): void

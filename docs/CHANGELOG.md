@@ -40,6 +40,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Tests
+
+- **A kernel test proves the pin wins over a scoped host client (ZNA-I4).** `HubSpotKernelTest` boots a real container
+  with `import.hubspot.http_client` set to a scoped framework client that has its own default `resolve` for the
+  HubSpot host, and `outbound_url_guard: required` on a fixed DNS answer. The request carries the address the guard
+  pinned, not the host default, and the kit's own safety options stay on it.
+
+### Internal
+
+- Test fixtures `FixedHostnameDns` and `RecordingHttpResponses`. No change to `src/`.
+
 ## [0.18.0] - 2026-12-19
 
 ### Added

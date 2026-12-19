@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.18.1](#to-0181)
 - [To 0.18.0](#to-0180)
 - [To 0.17.0](#to-0170)
   - [From 0.14 to 0.17 (cumulative path)](#from-014-to-017-cumulative-path)
@@ -39,6 +40,10 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.18.1
+
+Nothing to do: tests and documentation only, no change to `src/`. `composer update nowo-tech/crm-kit-bundle`.
 
 ## To 0.18.0
 

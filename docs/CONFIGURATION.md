@@ -466,14 +466,21 @@ The host client must:
 - **Not log `Authorization` headers or request / response bodies.** The header carries the tenant's HubSpot token and
   the bodies carry CRM records (personal data). A counting decorator should record the method, host, status and
   duration only.
-- **Not retry** (no `retry_failed`, no retrying decorator). The kit has its own bounded retries
-  (`import.hubspot.rate_limit`, only in the resume command and the background run, never in a web request); a
-  transport-level retry of a POST or PATCH could duplicate records or double the portal's daily quota use.
+- **Not retry** (no `retry_failed`, no retrying decorator). The kit sends no writes to HubSpot (GETs and read-only
+  POST searches only), so a retry duplicates nothing there; its cost is the portal's shared daily quota and bypassing
+  the kit's own bounded backoff (`import.hubspot.rate_limit`, which honours `Retry-After` and pauses on the daily
+  limit, only in the resume command and the background run, never in a web request).
 - **Not be the framework's `http_client` service** unless that is intended: it brings in the profiler and the HTTP
   client logger, which record the requests (headers included) in the profiler data in debug. Declare a dedicated
   scoped client instead.
 
-A client with a proxy or extra default headers keeps them (the kit only overrides the options above).
+Every other default of the host client still reaches `api.hubapi.com`: extra headers (a `Cookie`, for example), a
+default `query`, `bindto`, `local_cert` / `cafile`, and `resolve` while `outbound_url_guard` does not pin. Keep the
+client dedicated to HubSpot, with no defaults meant for other hosts.
+
+A proxy (the host client's `proxy` option, or the `https_proxy` / `all_proxy` environment variables) takes the
+OutboundUrlGuard pin out of play: the proxy, not the pinned address, decides where the connection goes. A
+TLS-inspecting proxy also sees the token and the CRM bodies in clear; treat such a proxy as part of the trust boundary.
 
 ## Roles and affiliation purposes
 

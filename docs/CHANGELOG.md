@@ -49,6 +49,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   [CONFIGURATION.md](CONFIGURATION.md#host-http-client-0180) for what the host client must not do (log the
   `Authorization` header or bodies, retry).
 
+### Documentation
+
+- SECURITY.md: the token is out of the profiler and the HTTP-client log only while `import.hubspot.http_client` is
+  null; with a host client the host is responsible. CONFIGURATION.md: other host-client defaults still reach HubSpot,
+  a proxy takes the OutboundUrlGuard pin out of play, and why not to retry (quota and the kit's backoff; the kit sends
+  no writes).
+
 ### Changed
 
 - Dependency updates (2026-12). The own form-level error box of the record and pipeline form pages shows only on UiKit before 2.82, which prints it itself.

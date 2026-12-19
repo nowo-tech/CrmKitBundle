@@ -159,9 +159,11 @@ stylesheet and `nowo-crm-kit.css`, both self-hosted (`style-src 'self'`).
   sealed token is kept. Rotation (`nowo:crm-kit:secrets:rotate`, both boxes since 0.10.1) writes a new seal only after
   it opened again to the same token, and leaves every token it cannot re-seal unchanged. The sodium keys come from the
   environment only: they are never container parameters (only the box's own service definition receives them).
-- **In use**: unsealed for one HubSpot call, sent only as `Authorization: Bearer` to `https://api.hubapi.com` by the
-  kit's own HttpClient (not the framework's `http_client`, so no profiler or HTTP-client log sees it). It is never put
-  in a URL, a property, a log, an exception, an audit entry or a page; the connect field is a password input, never
+- **In use**: unsealed for one HubSpot call, sent only as `Authorization: Bearer` to `https://api.hubapi.com` (the
+  token-info check also carries it in the JSON body) by the kit's own HttpClient (not the framework's `http_client`, so
+  no profiler or HTTP-client log sees it). That holds only while `import.hubspot.http_client` is `null` (the default):
+  with a host client (0.18.0) the host is responsible for it, so that client must not be profiled and must not log
+  headers or bodies ([CONFIGURATION.md](CONFIGURATION.md#host-http-client-0180)). It is never put in a URL, a property, a log, an exception, an audit entry or a page; the connect field is a password input, never
   pre-filled or re-rendered. `HubSpotToken` keeps its plaintext out of its own properties (in the local frame of a
   suspended generator that only the object holds, collected with it), so `var_dump()`, `print_r()`, Symfony's
   VarDumper (`dump()`, the profiler, Twig's `dump`), `(array)` casts and traces show no value; it refuses cloning and

@@ -14,6 +14,7 @@ use Nowo\CrmKitBundle\Domain\Model\HubSpot\ExternalRef;
 use Nowo\CrmKitBundle\Domain\Port\CrmSecretBoxInterface;
 use Nowo\CrmKitBundle\Domain\Service\HubSpotConnectionServiceInterface;
 use Nowo\CrmKitBundle\Infrastructure\Crypto\SodiumCrmSecretBox;
+use Nowo\CrmKitBundle\Infrastructure\HubSpot\HttpHubSpotReader;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Messenger\RunCrmImport;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Messenger\RunCrmImportHandler;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestServices;
@@ -23,9 +24,11 @@ use Nowo\DoctrineEncryptBundle\Encryptors\EncryptorRegistryInterface;
 use Nowo\DoctrineEncryptBundle\Encryptors\HaliteEncryptor;
 use Nowo\DoctrineEncryptBundle\Encryptors\MysqlAesEncryptor;
 use Nowo\OutboundUrlGuardBundle\Guard\OutboundUrlGuard;
+use ReflectionProperty;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
+use Symfony\Component\HttpClient\MockHttpClient;
 
 use function str_repeat;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
@@ -33,7 +36,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 /**
  * The HubSpot container (0.10.0): the mapping group and services only while enabled, the secret box choices (sodium
  * default, a host box, the DoctrineEncrypt bridge and its refusal), the OutboundUrlGuard pin (auto, required, off),
- * the Messenger handler and its refusal without a bus.
+ * the Messenger handler and its refusal without a bus; 0.18.0: the host HttpClient option.
  */
 final class HubSpotKernelTest extends KernelTestCase
 {
@@ -105,6 +108,23 @@ final class HubSpotKernelTest extends KernelTestCase
         $this->bootKernel(TestServices::PORTS + ['import' => ['hubspot' => ['enabled' => true, 'outbound_url_guard' => 'required']]] + self::ON);
     }
 
+    /**
+     * 0.18.0: `import.hubspot.http_client` null (default) keeps the kit's own client; a service id hands the reader the
+     * host's client, with the kit's deadlines still passed to the reader for every request.
+     */
+    public function testTheHostHttpClientOption(): void
+    {
+        $default = $this->reader($this->bootKernel(TestServices::PORTS + self::ON)->getContainer());
+        self::assertNotInstanceOf(MockHttpClient::class, $this->property($default, 'client'));
+        self::assertSame([10, 30], [$this->property($default, 'timeout'), $this->property($default, 'maxDuration')]);
+        $hosted = $this->bootKernel(TestServices::PORTS + ['import' => ['hubspot' => ['enabled' => true, 'http_client' => 'test.hubspot_client', 'http' => ['timeout' => 7, 'max_duration' => 21]]]] + self::ON, $this->host(static function (ServicesConfigurator $services): void {
+            $services->set('test.hubspot_client', MockHttpClient::class)->public();
+        }))->getContainer();
+        $reader = $this->reader($hosted);
+        self::assertSame($hosted->get('test.hubspot_client'), $this->property($reader, 'client'));
+        self::assertSame([7, 21], [$this->property($reader, 'timeout'), $this->property($reader, 'maxDuration')]);
+    }
+
     public function testTheMessengerHandler(): void
     {
         $container = $this->bootKernel(TestServices::PORTS + ['import' => ['messenger' => ['enabled' => true]], 'actor_email_lookup' => 'test.ports'], $this->host(static function (ServicesConfigurator $services, ContainerConfigurator $container): void {
@@ -125,6 +145,19 @@ final class HubSpotKernelTest extends KernelTestCase
         self::assertInstanceOf(ContainerInterface::class, $services);
 
         return $services;
+    }
+
+    private function reader(ContainerInterface $container): HttpHubSpotReader
+    {
+        $reader = $this->services($container)->get(HttpHubSpotReader::class);
+        self::assertInstanceOf(HttpHubSpotReader::class, $reader);
+
+        return $reader;
+    }
+
+    private function property(object $object, string $name): mixed
+    {
+        return (new ReflectionProperty($object, $name))->getValue($object);
     }
 
     private function box(ContainerInterface $container): CrmSecretBoxInterface

@@ -10,7 +10,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * The kit's own HttpClient for HubSpot (0.10.0, design section 9.3): not the framework's `http_client` service, so
  * the profiler and the HTTP client logger never see the `Authorization` header. No redirects, peer and host checks
- * on, idle timeout and total duration from `import.hubspot.http`.
+ * on, idle timeout and total duration from `import.hubspot.http`. 0.18.0: used only while `import.hubspot.http_client`
+ * is null; {@see HttpHubSpotReader} sets the same options on every request, whichever client it has.
  *
  * @internal
  */

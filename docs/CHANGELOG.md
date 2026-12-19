@@ -39,6 +39,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `import.hubspot.http_client` (default `null`, the kit's own client as before): the service id of a host
+  `HttpClientInterface` for the HubSpot calls, for example a scoped client decorated to count outbound calls. The
+  reader now sets its safety options on every request (constant host, `max_redirects: 0`, `timeout` / `max_duration`,
+  `verify_peer` / `verify_host`, host `auth_basic` / `auth_bearer` cleared, the body cap while streaming), so a host
+  client cannot loosen them; the OutboundUrlGuard pin still applies. See
+  [CONFIGURATION.md](CONFIGURATION.md#host-http-client-0180) for what the host client must not do (log the
+  `Authorization` header or bodies, retry).
+
 ### Changed
 
 - Dependency updates (2026-12). The own form-level error box of the record and pipeline form pages shows only on UiKit before 2.82, which prints it itself.

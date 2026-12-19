@@ -12,6 +12,7 @@ use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
 
 use function array_map;
+use function is_array;
 use function range;
 use function str_repeat;
 
@@ -35,9 +36,13 @@ final class ConfigurationTreeTest extends TestCase
     public function testHubSpotIsOffByDefaultAndNeedsASecretBox(): void
     {
         $config = $this->process([]);
-        /** @var array{hubspot: array{enabled: bool}, messenger: array{enabled: bool}, max_rows: int} $import */
+        /** @var array{hubspot: array{enabled: bool, http_client: string|null}, messenger: array{enabled: bool}, max_rows: int} $import */
         $import = $config['import'];
         self::assertFalse($import['hubspot']['enabled']);
+        self::assertNull($import['hubspot']['http_client'], '0.18.0: the kit\'s own client by default');
+        $hosted = $this->process(['import' => ['hubspot' => ['http_client' => 'App\\Http\\CountingClient']]])['import'] ?? null;
+        self::assertIsArray($hosted);
+        self::assertSame('App\\Http\\CountingClient', is_array($hosted['hubspot'] ?? null) ? ($hosted['hubspot']['http_client'] ?? null) : null);
         self::assertSame(5000, $import['max_rows'], 'the import keys stay');
         self::assertFalse($import['messenger']['enabled']);
         self::assertSame(['box' => null, 'keys' => [], 'current_key' => null, 'doctrine_encrypt' => ['profile' => null, 'key_id' => 'doctrine_encrypt', 'previous' => []]], $config['secrets'] ?? null);
@@ -129,6 +134,10 @@ final class ConfigurationTreeTest extends TestCase
         yield 'hubspot browse limit' => [['import' => ['hubspot' => ['browse_rate_limit' => ['limit' => 0]]]], 'browse_rate_limit'];
         yield 'hubspot page size' => [['import' => ['hubspot' => ['page_size' => 500]]], 'page_size'];
         yield 'hubspot guard' => [['import' => ['hubspot' => ['outbound_url_guard' => 'maybe']]], 'outbound_url_guard'];
+        yield 'hubspot http_client empty' => [['import' => ['hubspot' => ['http_client' => '']]], 'http_client'];
+        yield 'hubspot http_client array' => [['import' => ['hubspot' => ['http_client' => ['x']]]], 'http_client'];
+        yield 'hubspot http_client self' => [['import' => ['hubspot' => ['http_client' => 'nowo_crm_kit.hubspot.http_client']]], 'http_client'];
+        yield 'hubspot http_client at' => [['import' => ['hubspot' => ['http_client' => '@http_client']]], 'http_client'];
     }
 
     /**

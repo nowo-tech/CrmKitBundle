@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[0.18.0] - 2026-12-19](#0180---2026-12-19)
 - [[0.17.0] - 2026-11-30](#0170---2026-11-30)
 - [[0.16.2] - 2026-11-30](#0162---2026-11-30)
 - [[0.16.1] - 2026-11-29](#0161---2026-11-29)
@@ -39,6 +40,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-19
+
 ### Added
 
 - `import.hubspot.http_client` (default `null`, the kit's own client as before): the service id of a host
@@ -60,7 +63,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Dependency updates (2026-12). The own form-level error box of the record and pipeline form pages shows only on UiKit before 2.82, which prints it itself.
 - Demo: Symfony 8.2.
-
 
 ## [0.17.0] - 2026-11-30
 

@@ -74,7 +74,9 @@ final class ApiQuoteTest extends ApiTestCase
         self::assertNull(is_array($lines[0] ?? null) ? ($lines[0]['unit_price'] ?? null) : 'x');
         $list = $ops->list($this->principal(amounts: false), $this->acme(), new RecordId($deal))->jsonSerialize();
         self::assertCount(1, is_array($list['quotes'] ?? null) ? $list['quotes'] : []);
-        self::assertCount(1, is_array($ops->list($p, $this->acme(), new RecordId($deal))->jsonSerialize()['quotes'] ?? null) ? $ops->list($p, $this->acme(), new RecordId($deal))->jsonSerialize()['quotes'] : []);
+        $owned = $ops->list($p, $this->acme(), new RecordId($deal))->jsonSerialize()['quotes'] ?? null;
+        self::assertIsArray($owned);
+        self::assertCount(1, $owned);
 
         $updated = $ops->update($p, $this->acme(), $this->key(), new RecordId($id), new RecordVersion(1), CrmApiQuoteDraft::fromArray(['terms' => '']));
         self::assertSame(2, $this->facts($updated->result)['version'] ?? null);

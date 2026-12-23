@@ -468,10 +468,12 @@ final class PipelineTest extends CrmTestCase
         self::assertStringContainsString('acme deals: 2', $tester->getDisplay());
 
         // Retention: a deal trashed past trash_days is purged with its rows; a purged company unlinks its deals.
-        $purger = $this->service(RecordPurger::class);
-        self::assertSame(0, $purger->purge(new TenantRef('acme'), true)['deals'] ?? -1);
+        $purger    = $this->service(RecordPurger::class);
+        $dryBefore = $purger->purge(new TenantRef('acme'), true);
+        self::assertSame(0, $dryBefore['deals'] ?? -1);
         $this->clock()->modify('+31 days');
-        self::assertSame(1, $purger->purge(new TenantRef('acme'), true)['deals'] ?? -1);
+        $dryAfter = $purger->purge(new TenantRef('acme'), true);
+        self::assertSame(1, $dryAfter['deals'] ?? -1);
         self::assertSame(1, $purger->purge(new TenantRef('acme'))['deals'] ?? -1);
         $this->expectNotFound(fn () => $this->service(DealReader::class)->deal($two, true));
         $this->records()->trash(SubjectType::Company, $acme, $reader->record(SubjectType::Company, $acme)->version);

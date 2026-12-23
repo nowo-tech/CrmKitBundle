@@ -141,8 +141,8 @@ final class PipelineValuesTest extends TestCase
         self::assertSame([false, true, true], [StageKind::Open->closes(), StageKind::Won->closes(), StageKind::Lost->closes()]);
         self::assertSame(['deals', false, 'deals'], [SubjectType::Deal->segment(), SubjectType::Deal->isRecord(), SubjectType::Deal->resource()->value]);
         self::assertNull(SubjectType::fromSegment('deals'));
-        self::assertSame('party', FunnelKind::Party->value);
-        self::assertSame('cancelled', NextActionStatus::Cancelled->value);
+        self::assertSame(FunnelKind::Party, FunnelKind::from('party'));
+        self::assertSame(NextActionStatus::Cancelled, NextActionStatus::from('cancelled'));
     }
 
     public function testEntities(): void

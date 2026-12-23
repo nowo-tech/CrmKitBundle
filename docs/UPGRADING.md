@@ -80,11 +80,34 @@ preferred language. Every host:
    `contactLanguagesOf()`: a host class implementing either must add the method (the bundle's own services do).
    `RecordFields::CONTACT` ends with `language`: code that expects the exact list of contact fields (CSV export
    columns, `RecordView::$values` keys) sees one more. `ListQuery`, `ImportView`, `RecordValidator::values()`,
-   `HubSpotMapper::map()`, `HubSpotRecordWriter` and `PartyCatalogue` gain optional trailing arguments only.
+   `HubSpotMapper::map()`, `HubSpotRecordWriter` and `PartyCatalogue` gain optional trailing arguments only. The
+   internal store ports gain one method each, so a host that replaces a store adapter must add it:
+   `CrmStoreInterface::importNotes()` and `CrmBatchLookupStoreInterface::contactLanguages()`.
 4. **Templates.** A host template that overrides `import/show.html.twig` or `import/dialog.html.twig` may print
    `import.warnings` (note key => rows), as the bundle's templates do. The contacts list gains the `language` filter
    (folded under *More filters* by default; a host that sets `ui.filters_more.contacts` decides) and column.
 5. **HubSpot.** New imports map `hs_language` to the language by default; no new scope.
+6. **An existing custom field for the language.** A host that already has a contact custom field with the key
+   `language`, `lang`, `locale` or `preferred_language` sees, after upgrading: the CSV import's suggested mapping sends
+   those columns to the new core field, not to the custom field (change it on the mapping step if needed); the form, the detail page and the export show two language fields; and
+   a new custom field with the key `language` is refused (reserved). To move the values once, copy them into the new
+   column (replace `language` in the JSON path with your field's key), check them, then archive the custom field:
+
+   ```sql
+   -- MySQL 8.4 / MariaDB 11.4
+   UPDATE nowo_crm_contact SET language = JSON_UNQUOTE(JSON_EXTRACT(custom, '$.language'))
+    WHERE language IS NULL AND CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(custom, '$.language'))) BETWEEN 2 AND 35;
+   -- PostgreSQL 16
+   UPDATE nowo_crm_contact SET language = custom->>'language'
+    WHERE language IS NULL AND LENGTH(custom->>'language') BETWEEN 2 AND 35;
+   -- SQLite
+   UPDATE nowo_crm_contact SET language = json_extract(custom, '$.language')
+    WHERE language IS NULL AND LENGTH(json_extract(custom, '$.language')) BETWEEN 2 AND 35;
+   ```
+
+   The SQL copies the text as stored: it neither normalises the case nor checks the tag or `contact_locales`. A
+   malformed tag is shown as stored and refused when that contact is next saved with it, so fix such rows first
+   (`SELECT id, language FROM nowo_crm_contact WHERE language IS NOT NULL`).
 
 ## To 0.18.1
 

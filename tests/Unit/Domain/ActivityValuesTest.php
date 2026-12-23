@@ -55,7 +55,7 @@ final class ActivityValuesTest extends TestCase
         self::assertSame(FeedKind::Call, FeedKind::ofActivity(ActivityKind::Call));
         self::assertSame(FeedKind::Meeting, FeedKind::ofActivity(ActivityKind::Meeting));
         self::assertNull(FeedKind::ofActivity(ActivityKind::Created));
-        self::assertSame('in', ActivityDirection::In->value);
+        self::assertSame(ActivityDirection::In, ActivityDirection::from('in'));
     }
 
     public function testSmallValues(): void

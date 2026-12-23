@@ -271,6 +271,7 @@ CREATE TABLE nowo_crm_contact (
     email_key VARCHAR(254) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE `utf8mb4_0900_bin`,
     mobile VARCHAR(40) DEFAULT NULL,
     job_title VARCHAR(120) DEFAULT NULL,
+    language VARCHAR(35) DEFAULT NULL,
     erased_at DATETIME DEFAULT NULL,
     UNIQUE INDEX nowo_crm_contact_email (tenant_id, email_key),
     INDEX nowo_crm_contact_sort (tenant_id, status, sort_key),
@@ -550,6 +551,7 @@ CREATE TABLE nowo_crm_contact (
     email_key VARCHAR(254) DEFAULT NULL,
     mobile VARCHAR(40) DEFAULT NULL,
     job_title VARCHAR(120) DEFAULT NULL,
+    language VARCHAR(35) DEFAULT NULL,
     erased_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
     PRIMARY KEY (id)
 );

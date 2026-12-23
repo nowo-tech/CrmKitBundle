@@ -58,6 +58,16 @@ interface CrmBatchLookupStoreInterface
     public function affiliatedCompanies(TenantRef $tenant, array $contactIds): array;
 
     /**
+     * 0.19.0: the preferred language of the active contacts; with `$grantedPurpose` only those whose latest consent
+     * decision for it is granted.
+     *
+     * @param non-empty-list<string> $contactIds canonical record ids
+     *
+     * @return array<string, string|null> only contacts that matched
+     */
+    public function contactLanguages(TenantRef $tenant, array $contactIds, ?string $grantedPurpose): array;
+
+    /**
      * Every stored role key and tag name key of the records (configured or not; the caller filters).
      *
      * @param non-empty-list<SubjectRef> $subjects

@@ -306,6 +306,16 @@ interface CrmStoreInterface
      */
     public function importRows(string $importId, int $limit, bool $pendingOnly): array;
 
+    /**
+     * 0.19.0: how many created or updated rows of an import carry each of the given notes (one grouped query; notes
+     * no row carries are left out).
+     *
+     * @param non-empty-list<string> $notes row message keys
+     *
+     * @return array<string, int>
+     */
+    public function importNotes(string $importId, array $notes): array;
+
     /** Claims an import in preview (conditional UPDATE); whether this call won. */
     public function claimImport(TenantRef $tenant, string $id, int $version, string $token, string $mappingJson, string $policy, DateTimeImmutable $now): bool;
 

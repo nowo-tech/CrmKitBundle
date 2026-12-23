@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.19.0](#to-0190)
 - [To 0.18.1](#to-0181)
 - [To 0.18.0](#to-0180)
 - [To 0.17.0](#to-0170)
@@ -40,6 +41,50 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.19.0
+
+From **0.18.1**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+Planned as **0.19.0** (Beacon request 2026-12-23, [spec 008](../specs/008-contact-language/spec.md)): a contact's
+preferred language. Every host:
+
+1. **Schema.** `crm_contact` gains one nullable column. Generate a migration with `doctrine:migrations:diff` on the
+   bundle's entity manager, or apply (default prefix `nowo_`; the same statement on MySQL 8.4, MariaDB 11.4,
+   PostgreSQL 16 and SQLite):
+
+   ```sql
+   -- up
+   ALTER TABLE nowo_crm_contact ADD language VARCHAR(35) DEFAULT NULL;
+   -- down
+   ALTER TABLE nowo_crm_contact DROP COLUMN language;
+   ```
+
+   Existing contacts start without a language (null). Nothing else changes in the schema.
+2. **Option.** `contact_locales` (default `[]`: any well-formed BCP 47 tag, a text field on the form). To offer a
+   closed list, set it, e.g. Beacon:
+
+   ```yaml
+   nowo_crm_kit:
+       contact_locales: [en, es, de, fr, it, nl, pt]
+   ```
+
+   Tags are case-normalised (`pt_pt` = `pt-PT`); a value outside the list is refused by the form, the API and the CSV
+   import, and dropped with a counted row note by the HubSpot import (after trying its primary language). A tag
+   stored before the list changed is kept and stays editable.
+3. **Breaking for custom code only.** `CrmCatalogueInterface` gains `locales()` and `CrmBatchLookupInterface` gains
+   `contactLanguagesOf()`: a host class implementing either must add the method (the bundle's own services do).
+   `RecordFields::CONTACT` ends with `language`: code that expects the exact list of contact fields (CSV export
+   columns, `RecordView::$values` keys) sees one more. `ListQuery`, `ImportView`, `RecordValidator::values()`,
+   `HubSpotMapper::map()`, `HubSpotRecordWriter` and `PartyCatalogue` gain optional trailing arguments only.
+4. **Templates.** A host template that overrides `import/show.html.twig` or `import/dialog.html.twig` may print
+   `import.warnings` (note key => rows), as the bundle's templates do. The contacts list gains the `language` filter
+   (folded under *More filters* by default; a host that sets `ui.filters_more.contacts` decides) and column.
+5. **HubSpot.** New imports map `hs_language` to the language by default; no new scope.
 
 ## To 0.18.1
 

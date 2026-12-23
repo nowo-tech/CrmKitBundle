@@ -15,6 +15,13 @@
             <ul>
                 {% for outcome, count in import.counts %}<li data-testid="crm-import-count" data-outcome="{{ outcome }}">{{ ('import.outcome.' ~ outcome)|trans({}, _d) }}: {{ count }}</li>{% endfor %}
             </ul>
+            {#- 0.19.0: rows written with a note (a HubSpot language or country that was dropped), counted -#}
+            {% if import.warnings is not empty %}
+                <p>{{ 'import.warnings'|trans({}, _d) }}</p>
+                <ul data-testid="crm-import-warnings">
+                    {% for note, count in import.warnings %}<li data-testid="crm-import-warning" data-note="{{ note }}">{{ note|trans({}, _d) }}: {{ count }}</li>{% endfor %}
+                </ul>
+            {% endif %}
         </div>
     </section>
     <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-import-rows">

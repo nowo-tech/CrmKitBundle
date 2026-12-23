@@ -10,8 +10,10 @@ use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Model\FieldDefinition;
 use Nowo\CrmKitBundle\Domain\Model\RecordFields;
 use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
+use Nowo\CrmKitBundle\Domain\Value\LocaleCode;
 
 use function array_key_exists;
+use function in_array;
 use function mb_strlen;
 use function preg_match;
 use function strtoupper;
@@ -26,15 +28,17 @@ use function trim;
 final class RecordValidator
 {
     /**
-     * Clean core values (only the keys given).
+     * Clean core values (only the keys given). 0.19.0: a `locale` value is case-normalised ({@see LocaleCode}) and,
+     * with `$locales`, must be one of them (`error.language_not_allowed`).
      *
      * @param array<string, string|null> $raw
+     * @param list<string> $locales `contact_locales` (canonical tags); [] = any well-formed tag
      *
      * @throws InvalidInputException
      *
      * @return array<string, string|null>
      */
-    public static function values(SubjectType $type, array $raw, bool $creating): array
+    public static function values(SubjectType $type, array $raw, bool $creating, array $locales = []): array
     {
         $fields = RecordFields::of($type);
         $clean  = [];
@@ -58,8 +62,13 @@ final class RecordValidator
             }
             if ($kind === 'country') {
                 $value = strtoupper($value);
+            } elseif ($kind === 'locale') {
+                $value = LocaleCode::normalize($value) ?? $value;
             }
             $error = self::check($value, $max, $kind);
+            if ($error === null && $kind === 'locale' && $locales !== [] && !in_array($value, $locales, true)) {
+                $error = 'error.language_not_allowed';
+            }
             if ($error !== null) {
                 $errors[$field] = $error;
 
@@ -165,6 +174,7 @@ final class RecordValidator
             'url'     => preg_match('#\Ahttps?://[^\s/?\#]+[^\s]*\z#iD', $value) === 1 ? null : 'error.url',
             'phone'   => preg_match('#\A\+?[0-9 ()./-]{3,40}\z#D', $value) === 1 ? null : 'error.phone',
             'country' => preg_match('/\A[A-Z]{2}\z/D', $value) === 1 ? null : 'error.country',
+            'locale'  => LocaleCode::isValid($value) ? null : 'error.language',
             default   => null,
         };
     }

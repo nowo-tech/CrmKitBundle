@@ -12,6 +12,7 @@ use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\SearchType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Translation\TranslatableMessage;
@@ -47,6 +48,13 @@ final class FilterType extends AbstractType
                 $this->addTypedField('purpose', ChoiceType::class, ['label' => 'list.filter.purpose', 'choices' => $options['purposes'], 'required' => false, 'placeholder' => 'list.filter.any_purpose']);
                 // 0.10.2: a checkbox instead of a three-state select whose "Any …" placeholder did not fit the field.
                 $this->addTypedField('primary_contact', CheckboxType::class, ['label' => 'list.filter.primary_contacts_only', 'required' => false, 'value' => '1']);
+            }
+            if ($options['languages'] !== null) {
+                // 0.19.0: contacts by preferred language: the configured tags and "No language set" (`none`), or a
+                // text field for any tag when contact_locales is empty. Labels come translated from the caller.
+                $this->addTypedField('language', $options['languages'] === [] ? TextType::class : ChoiceType::class, $options['languages'] === []
+                    ? ['label' => 'list.filter.language', 'required' => false, 'attr' => ['maxlength' => 35, 'autocomplete' => 'off', 'spellcheck' => 'false']]
+                    : ['label' => 'list.filter.language', 'choices' => $options['languages'], 'required' => false, 'placeholder' => 'list.filter.any_language', 'choice_translation_domain' => false]);
             }
             if ($options['companies'] !== null) {
                 // 0.10.2: contacts of one company (ListQuery::$companyId).
@@ -115,14 +123,16 @@ final class FilterType extends AbstractType
             'roles'              => [],
             'purposes'           => [],
             'companies'          => null,
+            'languages'          => null,
             'per_page'           => [],
         ]);
+        $resolver->setAllowedTypes('languages', ['null', 'array']);
         $resolver->setAllowedTypes('per_page', 'int[]');
         $resolver->setAllowedTypes('companies', ['null', 'array']);
     }
 
     /**
-     * Field names `q, tag, role, purpose, primary_contact, company, owner, status, created_from, created_to,
+     * Field names `q, tag, role, purpose, primary_contact, language, company, owner, status, created_from, created_to,
      * updated_from, updated_to, per_page`.
      */
     public function getBlockPrefix(): string

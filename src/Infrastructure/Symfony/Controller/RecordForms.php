@@ -78,6 +78,25 @@ final readonly class RecordForms
     }
 
     /**
+     * 0.19.0: the configured contact languages (form and filter choices: tag => tag), plus `$current` (a stored tag no
+     * longer configured stays selectable on its contact's form). [] when `contact_locales` is empty (a text field).
+     *
+     * @return array<string, string>
+     */
+    public function locales(?string $current = null): array
+    {
+        $locales = [];
+        foreach ($this->catalogue->locales() as $tag) {
+            $locales[$tag] = $tag;
+        }
+        if ($locales !== [] && $current !== null) {
+            $locales[$current] = $current;
+        }
+
+        return $locales;
+    }
+
+    /**
      * The reader.
      */
     public function reader(): CrmReaderInterface
@@ -164,7 +183,7 @@ final readonly class RecordForms
             $tags[$tag->name] = $tag->id;
         }
 
-        return $this->ui->form(RecordType::class, $data, ['subject_type' => $type, 'fields' => $fields, 'owners' => $owners, 'tags' => $tags, 'roles' => $this->roles(), 'versioned' => $view instanceof RecordView], 'crm_record');
+        return $this->ui->form(RecordType::class, $data, ['subject_type' => $type, 'fields' => $fields, 'owners' => $owners, 'tags' => $tags, 'roles' => $this->roles(), 'locales' => $type === SubjectType::Contact ? $this->locales($view?->values['language'] ?? null) : [], 'versioned' => $view instanceof RecordView], 'crm_record');
     }
 
     /**

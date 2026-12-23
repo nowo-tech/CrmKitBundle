@@ -69,6 +69,9 @@ list:
         any_tag: 'Cualquier etiqueta'
         any_role: 'Cualquier rol'
         any_purpose: 'Cualquier finalidad'
+        language: 'Idioma'
+        any_language: 'Cualquier idioma'
+        language_none: 'Sin idioma'
         any_primary_contact: 'Cualquier ajuste de contacto principal'
         any_owner: 'Cualquier responsable'
         per_page: 'Filas por página'
@@ -97,6 +100,9 @@ field:
     first_name: Nombre de pila
     last_name: Apellidos
     job_title: Cargo
+    language: 'Idioma preferido'
+    language_none: 'Sin indicar'
+    language_help: 'Usa una etiqueta de idioma como es o pt-PT.'
     owner: Responsable
     owner_none: Sin responsable
     tags: Etiquetas
@@ -415,6 +421,7 @@ import:
             object: 'Objeto'
             id: 'Id de HubSpot'
         country_unknown: 'País sin poner (no es un código de dos letras)'
+        language_dropped: 'Idioma sin poner (no es una etiqueta de idioma o no se ofrece)'
         activities_off: 'No importado: las actividades están desactivadas.'
         tasks_off: 'No importado: las próximas acciones (embudos) están desactivadas.'
         no_record: 'Ninguna empresa o contacto importado de esta cuenta al que asociarlo.'
@@ -492,6 +499,7 @@ import:
         done: Terminada
         failed: Fallida
         cancelled: Cancelada
+    warnings: 'Filas con una nota'
     outcome:
         pending: En espera
         created: Creado
@@ -638,6 +646,8 @@ error:
     url: 'No es una dirección web (http:// o https://).'
     phone: No es un número de teléfono.
     country: Usa el código de país de dos letras (ES, FR…).
+    language: 'Usa una etiqueta de idioma como es o pt-PT.'
+    language_not_allowed: 'Este idioma no se ofrece.'
     contact_name: Un contacto necesita un nombre o unos apellidos.
     email_taken: Otro contacto ya tiene este correo electrónico.
     owner_unknown: Esta persona no puede ser responsable de registros.

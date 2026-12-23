@@ -23,6 +23,8 @@ final readonly class ImportView
      * @param bool $awaitingPerson an unattended run paused before a row that needs a person: "Continue" takes it at once
      * @param DateTimeImmutable|null $resumeAfter 0.10.0: a paused HubSpot import waits until then
      * @param string|null $errorCode 0.10.0: why a HubSpot import paused or failed
+     * @param array<string, int> $warnings 0.19.0: created or updated rows per row note (e.g. a HubSpot language that
+     *                                     was dropped, `import.hubspot.language_dropped`)
      */
     public function __construct(
         public string $id,
@@ -44,6 +46,7 @@ final readonly class ImportView
         public bool $awaitingPerson = false,
         public ?DateTimeImmutable $resumeAfter = null,
         public ?string $errorCode = null,
+        public array $warnings = [],
     ) {
     }
 }

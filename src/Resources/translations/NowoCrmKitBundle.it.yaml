@@ -69,6 +69,9 @@ list:
         any_tag: 'Qualsiasi etichetta'
         any_role: 'Qualsiasi ruolo'
         any_purpose: 'Qualsiasi finalità'
+        language: 'Lingua'
+        any_language: 'Qualsiasi lingua'
+        language_none: 'Nessuna lingua'
         any_primary_contact: 'Qualsiasi impostazione di contatto principale'
         any_owner: 'Qualsiasi responsabile'
         per_page: 'Righe per pagina'
@@ -97,6 +100,9 @@ field:
     first_name: Nome
     last_name: Cognome
     job_title: Qualifica
+    language: 'Lingua preferita'
+    language_none: 'Non indicata'
+    language_help: 'Usa un codice di lingua come es o pt-PT.'
     owner: Responsabile
     owner_none: Nessun responsabile
     tags: Tag
@@ -415,6 +421,7 @@ import:
             object: 'Oggetto'
             id: 'Id HubSpot'
         country_unknown: 'Paese non impostato (non è un codice di due lettere)'
+        language_dropped: 'Lingua non impostata (non è un codice di lingua o non è disponibile)'
         activities_off: 'Non importato: le attività sono disattivate.'
         tasks_off: 'Non importato: le prossime azioni (funnel) sono disattivate.'
         no_record: 'Nessuna azienda o contatto importato da questo account a cui collegarlo.'
@@ -492,6 +499,7 @@ import:
         done: Terminata
         failed: Non riuscita
         cancelled: Annullata
+    warnings: 'Righe con una nota'
     outcome:
         pending: In attesa
         created: Creato
@@ -638,6 +646,8 @@ error:
     url: 'Non è un indirizzo web (http:// o https://).'
     phone: Non è un numero di telefono.
     country: Usa il codice paese di due lettere (ES, FR…).
+    language: 'Usa un codice di lingua come es o pt-PT.'
+    language_not_allowed: 'Questa lingua non è disponibile.'
     contact_name: Un contatto richiede un nome o un cognome.
     email_taken: Un altro contatto ha già questa e-mail.
     owner_unknown: Questa persona non può essere responsabile di record.

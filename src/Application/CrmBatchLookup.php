@@ -9,6 +9,7 @@ use Nowo\CrmKitBundle\Domain\Read\RolesAndTags;
 use Nowo\CrmKitBundle\Domain\Service\CrmBatchLookupInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmDealBatchLookupInterface;
 use Nowo\CrmKitBundle\Domain\Value\CompanyDomain;
+use Nowo\CrmKitBundle\Domain\Value\ConsentPurpose;
 use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
@@ -16,6 +17,7 @@ use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use function array_chunk;
 use function array_fill_keys;
 use function array_intersect_key;
+use function array_key_exists;
 use function array_keys;
 use function array_replace;
 use function array_values;
@@ -167,6 +169,34 @@ final readonly class CrmBatchLookup implements CrmBatchLookupInterface, CrmDealB
         foreach (array_chunk(array_keys($ids), self::CHUNK) as $chunk) {
             // Only asked ids are taken (a port that returns more cannot add any).
             $result += array_intersect_key($this->store->companiesOfDeals($tenant, $chunk), $ids);
+        }
+
+        return $result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function contactLanguagesOf(TenantRef $tenant, array $contactIds, ?string $grantedPurpose = null): array
+    {
+        $purpose = $grantedPurpose === null ? null : (new ConsentPurpose($grantedPurpose))->value;
+        $ids     = [];
+        foreach ($contactIds as $id) {
+            if (RecordId::isValid($id)) {
+                $ids[$id] = true;
+            }
+        }
+        $found = [];
+        foreach (array_chunk(array_keys($ids), self::CHUNK) as $chunk) {
+            // Only asked ids are taken (a port that returns more cannot add any).
+            $found += array_intersect_key($this->store->contactLanguages($tenant, $chunk, $purpose), $ids);
+        }
+
+        $result = [];
+        foreach (array_keys($ids) as $id) {
+            if (array_key_exists($id, $found)) {
+                $result[$id] = $found[$id];
+            }
         }
 
         return $result;

@@ -27,8 +27,9 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use function array_combine;
 
 /**
- * A company or contact: the core fields of its type ({@see RecordFields}), the owner, the party roles, the tags and one field per active
- * custom field (`custom_<key>`). The service validates; the form only shapes the input.
+ * A company or contact: the core fields of its type ({@see RecordFields}; 0.19.0: the contact's language is a select
+ * of `locales` when configured), the owner, the party roles, the tags and one field per active custom field
+ * (`custom_<key>`). The service validates; the form only shapes the input.
  *
  * @extends AbstractType<mixed>
  */
@@ -57,8 +58,18 @@ final class RecordType extends AbstractType
                     'phone'    => TelType::class,
                     default    => TextType::class,
                 };
-                $extra = $kind === 'url' ? ['default_protocol' => null] : [];
-                $this->addTypedField($name, $class, ['label' => 'field.' . $name, 'required' => $name === 'name', 'attr' => ['maxlength' => $max]] + $extra);
+                if ($kind === 'locale' && $options['locales'] !== []) {
+                    // 0.19.0: the configured languages (contact_locales); without them a text field takes any tag.
+                    $this->addTypedField($name, ChoiceType::class, ['label' => 'field.' . $name, 'choices' => $options['locales'], 'required' => false, 'placeholder' => 'field.language_none', 'choice_translation_domain' => false]);
+
+                    continue;
+                }
+                $extra = match ($kind) {
+                    'url'    => ['default_protocol' => null],
+                    'locale' => ['help' => 'field.language_help', 'attr' => ['maxlength' => $max, 'autocomplete' => 'off', 'spellcheck' => 'false']],
+                    default  => [],
+                };
+                $this->addTypedField($name, $class, $extra + ['label' => 'field.' . $name, 'required' => $name === 'name', 'attr' => ['maxlength' => $max]]);
             }
             $this->addTypedField('owner', ChoiceType::class, ['label' => 'field.owner', 'choices' => $options['owners'], 'required' => false, 'placeholder' => 'field.owner_none', 'choice_translation_domain' => false]);
             if ($options['roles'] !== []) {
@@ -102,6 +113,7 @@ final class RecordType extends AbstractType
             'owners'             => [],
             'tags'               => [],
             'roles'              => [],
+            'locales'            => [],
             'fields'             => [],
         ]);
         $resolver->setRequired('subject_type');

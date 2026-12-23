@@ -107,6 +107,7 @@ nowo_crm_kit:
         keep_member_reasons: false # 0.17.0: keep a member's forecast override reasons when the member is anonymised
     roles:
         catalogue: [customer, supplier, partner]   # party roles; ≤ 32 distinct keys ^[a-z][a-z0-9_]{0,31}$
+    contact_locales: []            # 0.19.0: a contact's preferred languages, ≤ 64 BCP 47 tags (en, pt-PT; case and "_" normalised); [] = any well-formed tag
     affiliations:
         purposes: [billing, orders, technical, general]   # what a contact is a company's contact for; same rule
     search:

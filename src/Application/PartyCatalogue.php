@@ -6,12 +6,14 @@ namespace Nowo\CrmKitBundle\Application;
 
 use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Service\CrmCatalogueInterface;
+use Nowo\CrmKitBundle\Domain\Value\LocaleCode;
 
 use function array_values;
 use function in_array;
 
 /**
- * The configured party roles and affiliation purposes (contract section 6.8), validated by the configuration tree.
+ * The configured party roles, affiliation purposes and (0.19.0) contact languages (contract section 6.8), validated by
+ * the configuration tree.
  * Input keys are checked against them exactly (`===`); stored keys that are no longer configured are hidden from
  * views, lists and filters but kept in the database. Stateless (configuration only).
  */
@@ -20,9 +22,44 @@ final readonly class PartyCatalogue implements CrmCatalogueInterface
     /**
      * @param list<string> $roles keys of `roles.catalogue`
      * @param list<string> $purposes keys of `affiliations.purposes`
+     * @param list<string> $locales 0.19.0: `contact_locales`, canonical BCP 47 tags; [] = any well-formed tag
      */
-    public function __construct(private array $roles = ['customer', 'supplier', 'partner'], private array $purposes = ['billing', 'orders', 'technical', 'general'])
+    public function __construct(private array $roles = ['customer', 'supplier', 'partner'], private array $purposes = ['billing', 'orders', 'technical', 'general'], private array $locales = [])
     {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function locales(): array
+    {
+        return $this->locales;
+    }
+
+    /**
+     * Whether a canonical tag may be stored as a contact's language: any tag when `contact_locales` is empty.
+     */
+    public function allowsLocale(string $tag): bool
+    {
+        return $this->locales === [] || in_array($tag, $this->locales, true);
+    }
+
+    /**
+     * The tag a lenient source (the HubSpot import) stores for a raw value: the canonical tag when it is allowed, else
+     * its primary language when that is allowed (`pt-br` with `[pt]` becomes `pt`), else null (dropped).
+     */
+    public function resolveLocale(string $raw): ?string
+    {
+        $tag = LocaleCode::normalize($raw);
+        if ($tag === null) {
+            return null;
+        }
+        if ($this->allowsLocale($tag)) {
+            return $tag;
+        }
+        $language = (new LocaleCode($tag))->language();
+
+        return $this->allowsLocale($language) ? $language : null;
     }
 
     /**

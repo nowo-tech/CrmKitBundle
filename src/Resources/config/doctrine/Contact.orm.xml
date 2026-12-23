@@ -19,6 +19,7 @@
         <field name="emailKey" column="email_key" type="string" length="254" nullable="true"/>
         <field name="mobile" column="mobile" type="string" length="40" nullable="true"/>
         <field name="jobTitle" column="job_title" type="string" length="120" nullable="true"/>
+        <field name="language" column="language" type="string" length="35" nullable="true"/>
         <field name="erasedAt" column="erased_at" type="nowo_crm_utc_datetime" nullable="true"/>
     </entity>
 </doctrine-mapping>

@@ -618,9 +618,32 @@ $records->update($contactId, new RecordInput(SubjectType::Contact, ['job_title' 
 
 Core fields: companies `name` (required), `legal_name`, `tax_id`, `website` (http(s)), `email`, `phone`, `industry`,
 `street`, `postal_code`, `city`, `region`, `country` (ISO 3166-1 alpha-2), `description`; contacts `first_name`,
-`last_name` (one of the two required), `email`, `phone`, `mobile`, `job_title` and the address fields. Values are
-trimmed, empty strings become null, and every error is collected into one `InvalidInputException` (field ⇒
-translation key).
+`last_name` (one of the two required), `email`, `phone`, `mobile`, `job_title`, the address fields and (0.19.0)
+`language`. Values are trimmed, empty strings become null, and every error is collected into one
+`InvalidInputException` (field ⇒ translation key).
+
+### A contact's preferred language (0.19.0)
+
+`language` is a BCP 47 tag stored in canonical case (`ES` ⇒ `es`, `pt_pt` ⇒ `pt-PT`; `LocaleCode`), null when not set.
+With `contact_locales` configured only those tags are accepted (`error.language_not_allowed`; a malformed tag is
+`error.language`); a stored tag that is no longer offered stays on edit. The contacts list filters by it
+(`?language=es`, `?language=none`), the API returns it in `values.language` and the HubSpot import maps `hs_language`.
+
+A host job that writes to contacts in their language (greetings, closure notices) reads the languages in one query per
+500 contacts, optionally only of the contacts that consent to a purpose now; it is a system API (no permission or
+visibility check, never with request input):
+
+```php
+use Nowo\CrmKitBundle\Domain\Service\CrmBatchLookupInterface;
+use Nowo\CrmKitBundle\Domain\Value\TenantRef;
+
+/** @var CrmBatchLookupInterface $lookup */
+$languages = $lookup->contactLanguagesOf(new TenantRef($tenantId), $contactIds, 'marketing_email');
+foreach ($languages as $contactId => $language) {
+    $notice = $templates->closureNotice($language ?? $defaultLanguage);   // the host's own choice of template
+}
+// Contacts that are not active, not of the tenant or not consenting are not in $languages.
+```
 
 ### Linking from a host page
 

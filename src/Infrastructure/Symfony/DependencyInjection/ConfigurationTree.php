@@ -8,6 +8,7 @@ use Nowo\CrmKitBundle\Domain\Service\CrmQuoteNumberFormatValidator;
 use Nowo\CrmKitBundle\Domain\Value\AffiliationPurpose;
 use Nowo\CrmKitBundle\Domain\Value\CallOutcomeKey;
 use Nowo\CrmKitBundle\Domain\Value\ConsentPurpose;
+use Nowo\CrmKitBundle\Domain\Value\LocaleCode;
 use Nowo\CrmKitBundle\Domain\Value\LostReasonKey;
 use Nowo\CrmKitBundle\Domain\Value\RoleKey;
 use Nowo\CrmKitBundle\Domain\Value\TimeZoneId;
@@ -19,6 +20,7 @@ use Symfony\Component\HttpClient\HttpClient;
 use function array_filter;
 use function array_key_exists;
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function class_exists;
 use function count;
@@ -58,6 +60,9 @@ final class ConfigurationTree
 
     /** Built-in call outcomes of the activities (0.11.0; labels `call_outcome.<key>`). */
     public const DEFAULT_CALL_OUTCOMES = ['connected', 'left_voicemail', 'no_answer', 'busy', 'wrong_number'];
+
+    /** Most tags in `contact_locales` (0.19.0). */
+    public const MAX_LOCALES = 64;
 
     /** Most keys per catalogue. */
     public const MAX_KEYS = 32;
@@ -134,6 +139,11 @@ final class ConfigurationTree
                 ->validate()->ifTrue(static fn (array $v): bool => !self::keys($v, RoleKey::PATTERN))->thenInvalid('roles.catalogue holds at most 32 distinct keys of 1-32 characters of a-z, 0-9 or "_", starting with a letter.')->end()
             ->end()
         ->end()->end();
+        $children->arrayNode('contact_locales')->info('0.19.0: the preferred languages a contact may have, BCP 47 tags (e.g. [en, es, de, fr, it, nl, pt] or pt-PT); case and "_" are normalised (pt_pt = pt-PT). The form and the list filter offer them; the form, the API and the CSV import refuse any other; the HubSpot import keeps a tag whose primary language is listed (pt-BR => pt) and drops the rest with a counted row note. [] (default) = any well-formed tag (a text field).')
+            ->scalarPrototype()->end()->defaultValue([])
+            ->validate()->ifTrue(static fn (array $v): bool => !self::locales($v))->thenInvalid('contact_locales holds at most ' . self::MAX_LOCALES . ' distinct BCP 47 language tags such as "es" or "pt-PT" (no extensions or private use).')->end()
+            ->validate()->always(static fn (array $v): array => array_map(static fn (mixed $t): string => (string) LocaleCode::normalize(is_string($t) ? $t : ''), $v))->end()
+        ->end();
         $children->arrayNode('affiliations')->addDefaultsIfNotSet()->children()
             ->arrayNode('purposes')->info('What a contact can be a company\'s contact for (several per affiliation); labels: purpose.<key> in the NowoCrmKitBundle domain.')
                 ->scalarPrototype()->end()->defaultValue(self::DEFAULT_PURPOSES)
@@ -580,6 +590,25 @@ final class ConfigurationTree
         }
 
         return count($value) <= self::MAX_KEYS && count(array_unique($value)) === count($value);
+    }
+
+    /**
+     * Whether a value is a list of at most {@see self::MAX_LOCALES} well-formed language tags, distinct once normalised.
+     *
+     * @param array<mixed> $value
+     */
+    private static function locales(array $value): bool
+    {
+        $tags = [];
+        foreach ($value as $tag) {
+            $canonical = is_string($tag) ? LocaleCode::normalize($tag) : null;
+            if ($canonical === null || in_array($canonical, $tags, true)) {
+                return false;
+            }
+            $tags[] = $canonical;
+        }
+
+        return count($tags) <= self::MAX_LOCALES;
     }
 
     /**

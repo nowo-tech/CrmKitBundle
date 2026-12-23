@@ -41,6 +41,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **A contact's preferred language** (Beacon request 2026-12-23, spec 008): the nullable core field `language`
+  (`crm_contact.language` VARCHAR(35)), a BCP 47 tag stored in canonical case (`pt_pt` ⇒ `pt-PT`; the `LocaleCode`
+  value). New option `contact_locales` (default `[]` = any well-formed tag) restricts it; `CrmCatalogueInterface::locales()`
+  exposes it. Form (a select of the configured tags, else a text field), detail page, contacts list filter `language`
+  (a tag or `none`, folded under *More filters*) and column, CSV export, merge preview, API `values.language` and the
+  MCP tools; labels in the 7 locales. An edit keeps a stored tag that is no longer offered.
+- CSV import: a `language` / `lang` / `locale` / `preferred language` / `hs_language` column maps to it (validated like
+  the form). HubSpot import: `hs_language` is mapped by default, normalised, falls back to its primary language when
+  only that is offered (`pt-br` ⇒ `pt`) and is otherwise dropped with the row note `import.hubspot.language_dropped`;
+  the row is still written.
+- `ImportView::$warnings`: created or updated rows per row note (the dropped language, the unknown country), shown on
+  the import page and modal.
+- `CrmBatchLookupInterface::contactLanguagesOf($tenant, $contactIds, ?$grantedPurpose)`: the language of many active
+  contacts in one query per chunk, optionally only those whose current consent for a purpose is granted (host jobs
+  writing to contacts in their language).
+
+### Upgrade
+
+- One nullable column on `crm_contact` (UPGRADING "To 0.19.0", SQL up and down). Custom implementations of
+  `CrmCatalogueInterface` or `CrmBatchLookupInterface` add the new method.
+
 ## [0.18.1] - 2026-12-19
 
 ### Tests

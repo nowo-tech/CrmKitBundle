@@ -69,6 +69,9 @@ list:
         any_tag: 'Beliebiges Etikett'
         any_role: 'Beliebige Rolle'
         any_purpose: 'Beliebiger Zweck'
+        language: 'Sprache'
+        any_language: 'Jede Sprache'
+        language_none: 'Keine Sprache angegeben'
         any_primary_contact: 'Beliebige Einstellung Hauptkontakt'
         any_owner: 'Beliebiger Verantwortlicher'
         per_page: 'Zeilen pro Seite'
@@ -97,6 +100,9 @@ field:
     first_name: Vorname
     last_name: Nachname
     job_title: Position
+    language: 'Bevorzugte Sprache'
+    language_none: 'Nicht angegeben'
+    language_help: 'Verwende ein Sprachkürzel wie es oder pt-PT.'
     owner: Verantwortlich
     owner_none: Keine verantwortliche Person
     tags: Tags
@@ -415,6 +421,7 @@ import:
             object: 'Objekt'
             id: 'HubSpot-ID'
         country_unknown: 'Land nicht gesetzt (kein Zweibuchstabencode)'
+        language_dropped: 'Sprache nicht gesetzt (kein Sprachkürzel oder nicht angeboten)'
         activities_off: 'Nicht importiert: Aktivitäten sind ausgeschaltet.'
         tasks_off: 'Nicht importiert: nächste Schritte (Trichter) sind ausgeschaltet.'
         no_record: 'Kein importiertes Unternehmen und kein importierter Kontakt dieses Kontos, dem es zugeordnet werden kann.'
@@ -492,6 +499,7 @@ import:
         done: Abgeschlossen
         failed: Fehlgeschlagen
         cancelled: Abgebrochen
+    warnings: 'Zeilen mit Hinweis'
     outcome:
         pending: Wartend
         created: Angelegt
@@ -638,6 +646,8 @@ error:
     url: 'Keine Webadresse (http:// oder https://).'
     phone: Keine Telefonnummer.
     country: Verwenden Sie den zweibuchstabigen Ländercode (ES, FR…).
+    language: 'Verwende ein Sprachkürzel wie es oder pt-PT.'
+    language_not_allowed: 'Diese Sprache wird nicht angeboten.'
     contact_name: Ein Kontakt braucht einen Vor- oder Nachnamen.
     email_taken: Ein anderer Kontakt hat diese E-Mail bereits.
     owner_unknown: Diese Person kann keine Datensätze verantworten.

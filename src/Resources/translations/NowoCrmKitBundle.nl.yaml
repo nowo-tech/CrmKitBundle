@@ -69,6 +69,9 @@ list:
         any_tag: 'Elk label'
         any_role: 'Elke rol'
         any_purpose: 'Elk doel'
+        language: 'Taal'
+        any_language: 'Elke taal'
+        language_none: 'Geen taal ingesteld'
         any_primary_contact: 'Elke instelling hoofdcontact'
         any_owner: 'Elke eigenaar'
         per_page: 'Rijen per pagina'
@@ -97,6 +100,9 @@ field:
     first_name: Voornaam
     last_name: Achternaam
     job_title: Functie
+    language: 'Voorkeurstaal'
+    language_none: 'Niet ingesteld'
+    language_help: 'Gebruik een taalcode zoals es of pt-PT.'
     owner: Verantwoordelijke
     owner_none: Geen verantwoordelijke
     tags: Tags
@@ -415,6 +421,7 @@ import:
             object: 'Object'
             id: 'HubSpot-id'
         country_unknown: 'Land niet ingevuld (geen tweeletterige code)'
+        language_dropped: 'Taal niet ingesteld (geen taalcode, of niet aangeboden)'
         activities_off: 'Niet geïmporteerd: activiteiten staan uit.'
         tasks_off: 'Niet geïmporteerd: volgende acties (trechters) staan uit.'
         no_record: 'Geen geïmporteerd bedrijf of contact van dit account om het aan te koppelen.'
@@ -492,6 +499,7 @@ import:
         done: Voltooid
         failed: Mislukt
         cancelled: Geannuleerd
+    warnings: 'Rijen met een opmerking'
     outcome:
         pending: Wachtend
         created: Aangemaakt
@@ -638,6 +646,8 @@ error:
     url: 'Geen webadres (http:// of https://).'
     phone: Geen telefoonnummer.
     country: Gebruik de landcode van twee letters (ES, FR…).
+    language: 'Gebruik een taalcode zoals es of pt-PT.'
+    language_not_allowed: 'Deze taal wordt niet aangeboden.'
     contact_name: Een contact heeft een voornaam of een achternaam nodig.
     email_taken: Een ander contact heeft dit e-mailadres al.
     owner_unknown: Deze persoon kan geen verantwoordelijke voor records zijn.

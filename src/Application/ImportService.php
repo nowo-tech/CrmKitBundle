@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Application;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
+use Nowo\CrmKitBundle\Application\HubSpot\HubSpotMapper;
 use Nowo\CrmKitBundle\Application\HubSpot\HubSpotRunner;
 use Nowo\CrmKitBundle\Application\Port\ImportRunDispatcherInterface;
 use Nowo\CrmKitBundle\Application\Shared\DuplicateRowException;
@@ -183,7 +184,7 @@ final readonly class ImportService implements ImportServiceInterface
                 [$input, , , $purposes, $primary] = ImportMapping::input($import->getSubjectType(), $row->getData(), $mapping);
                 try {
                     $this->extras($input->roles, $purposes, $primary);
-                    $values = RecordValidator::values($import->getSubjectType(), $input->values, $import->getSubjectType() === SubjectType::Company);
+                    $values = RecordValidator::values($import->getSubjectType(), $input->values, $import->getSubjectType() === SubjectType::Company, $this->catalogue->locales());
                     if ($import->getSubjectType() === SubjectType::Contact) {
                         RecordValidator::contactName($values);
                         $email    = $values['email'] ?? null;
@@ -220,6 +221,7 @@ final readonly class ImportService implements ImportServiceInterface
                 $import->isAwaitingPerson(),
                 $import->getResumeAfter(),
                 $import->getErrorCode(),
+                $this->support->store->importNotes($import->getId(), [HubSpotMapper::COUNTRY_UNKNOWN, HubSpotMapper::LANGUAGE_DROPPED]),
             );
         });
     }
@@ -487,7 +489,7 @@ final readonly class ImportService implements ImportServiceInterface
         [$input, $tagNames, $company, $purposes, $primary] = ImportMapping::input($type, $row->getData(), $import->getMapping());
         try {
             [$roles, $purposes, $primaryContact] = $this->extras($input->roles, $purposes, $primary);
-            $values                              = RecordValidator::values($type, $input->values, $type === SubjectType::Company);
+            $values                              = RecordValidator::values($type, $input->values, $type === SubjectType::Company, $this->catalogue->locales());
             $tagIds                              = [];
             foreach ($tagNames as $name) {
                 $tagId = $tags[mb_strtolower($name, 'UTF-8')] ?? null;

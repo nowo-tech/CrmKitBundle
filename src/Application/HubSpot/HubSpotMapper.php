@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Application\HubSpot;
 
+use Nowo\CrmKitBundle\Application\PartyCatalogue;
 use Nowo\CrmKitBundle\Domain\Enum\HubSpotObject;
 use Nowo\CrmKitBundle\Domain\Model\RecordFields;
 use Nowo\CrmKitBundle\Domain\Read\HubSpot\HubSpotProperty;
@@ -59,8 +60,15 @@ final class HubSpotMapper
         'state'            => 'region',
         'zip'              => 'postal_code',
         'country'          => 'country',
+        'hs_language'      => 'language',
         'hubspot_owner_id' => 'owner',
     ];
+
+    /**
+     * 0.19.0: row note of a language that is not a well-formed BCP 47 tag or not in `contact_locales` (neither the tag
+     * nor its primary language): the value is dropped, the row is written. The import counts these rows.
+     */
+    public const LANGUAGE_DROPPED = 'import.hubspot.language_dropped';
 
     /** Row note of a country that is not an ISO 3166 alpha-2 code (the field is left as it is). */
     public const COUNTRY_UNKNOWN = 'import.hubspot.country_unknown';
@@ -113,13 +121,15 @@ final class HubSpotMapper
 
     /**
      * The CRM values of one HubSpot record: core values and custom values (non-empty only), the HubSpot owner id
-     * (null when not mapped or empty) and the row note (null, or {@see self::COUNTRY_UNKNOWN}).
+     * (null when not mapped or empty) and the row note (null, {@see self::COUNTRY_UNKNOWN} or, 0.19.0,
+     * {@see self::LANGUAGE_DROPPED}; the country note wins when both apply). A language is normalised (`pt-br` becomes
+     * `pt-BR`) and resolved against `contact_locales` ({@see PartyCatalogue::resolveLocale()}).
      *
      * @param array<array-key, string> $mapping property => target
      *
      * @return array{values: array<string, string>, custom: array<string, string>, owner: string|null, note: string|null}
      */
-    public static function map(HubSpotObject $object, HubSpotRecord $record, array $mapping): array
+    public static function map(HubSpotObject $object, HubSpotRecord $record, array $mapping, PartyCatalogue $catalogue = new PartyCatalogue()): array
     {
         $fields = RecordFields::of($object->subjectType());
         $values = [];
@@ -143,6 +153,13 @@ final class HubSpotMapper
                     $values['country'] = strtoupper($value);
                 } else {
                     $note = self::COUNTRY_UNKNOWN;
+                }
+            } elseif ($target === 'language') {
+                $language = $catalogue->resolveLocale($value);
+                if ($language !== null) {
+                    $values['language'] = $language;
+                } else {
+                    $note ??= self::LANGUAGE_DROPPED;
                 }
             } elseif (array_key_exists($target, $fields)) {
                 $values[$target] = $value;

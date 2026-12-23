@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Domain\Enum\RecordStatus;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Affiliation;
 use Nowo\CrmKitBundle\Domain\Model\Company;
+use Nowo\CrmKitBundle\Domain\Model\Consent;
 use Nowo\CrmKitBundle\Domain\Model\Contact;
 use Nowo\CrmKitBundle\Domain\Model\HostLink;
 use Nowo\CrmKitBundle\Domain\Model\Pipeline\Deal;
@@ -126,6 +127,39 @@ final readonly class DoctrineCrmBatchLookupStore implements CrmBatchLookupStoreI
             $contact = $row['contact_id'];
             if (is_string($contact) && isset($asked[$contact]) && is_string($row['company_id']) && $row['tenant_id'] === $tenant->value && $row['contact_tenant'] === $tenant->value && $row['company_tenant'] === $tenant->value) {
                 $result[$contact][] = $row['company_id'];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function contactLanguages(TenantRef $tenant, array $contactIds, ?string $grantedPurpose): array
+    {
+        $em     = $this->em();
+        $sql    = 'SELECT c.id, c.tenant_id, c.language FROM ' . $this->table($em, Contact::class) . ' c WHERE c.tenant_id = ? AND c.id IN (?) AND c.status = ?';
+        $params = [$tenant->value, $contactIds, RecordStatus::Active->value];
+        $types  = [ParameterType::STRING, ArrayParameterType::STRING, ParameterType::STRING];
+        if ($grantedPurpose !== null) {
+            // The current state of a purpose is its latest decision (recorded_at, then id): a granted row with no later
+            // row of the same contact and purpose.
+            $consents = $this->table($em, Consent::class);
+            $sql .= ' AND EXISTS (SELECT 1 FROM ' . $consents . ' g WHERE g.tenant_id = c.tenant_id AND g.contact_id = c.id AND g.purpose = ? AND g.granted = ?'
+                . ' AND NOT EXISTS (SELECT 1 FROM ' . $consents . ' l WHERE l.tenant_id = g.tenant_id AND l.contact_id = g.contact_id AND l.purpose = g.purpose'
+                . ' AND (l.recorded_at > g.recorded_at OR (l.recorded_at = g.recorded_at AND l.id > g.id))))';
+            $params[] = $grantedPurpose;
+            $params[] = true;
+            $types[]  = ParameterType::STRING;
+            $types[]  = ParameterType::BOOLEAN;
+        }
+        $asked  = array_fill_keys($contactIds, true);
+        $result = [];
+        foreach ($em->getConnection()->fetchAllAssociative($sql, $params, $types) as $row) {
+            $id = $row['id'];
+            if (is_string($id) && isset($asked[$id]) && $row['tenant_id'] === $tenant->value) {
+                $result[$id] = is_string($row['language']) ? $row['language'] : null;
             }
         }
 

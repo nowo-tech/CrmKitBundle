@@ -478,7 +478,7 @@ final class ServiceDefinitions
         $s->set(WriteSupport::class)->args([service(CrmAccess::class), service(CrmStoreInterface::class), service(TransactionRunnerInterface::class), service(IdGeneratorInterface::class), service(CrmAuditSinkInterface::class), $events]);
         $s->set(PlanCounter::class)->args([service(CrmStoreInterface::class), service(CrmPlanLimitsInterface::class)])->public();
         $s->set(Taggings::class)->args([service(WriteSupport::class)]);
-        $s->set(PartyCatalogue::class)->args([param($p . 'roles.catalogue'), param($p . 'affiliations.purposes')]);
+        $s->set(PartyCatalogue::class)->args([param($p . 'roles.catalogue'), param($p . 'affiliations.purposes'), param($p . 'contact_locales')]);
         $s->alias(CrmCatalogueInterface::class, PartyCatalogue::class)->public();
         $s->set(Roles::class)->args([service(WriteSupport::class), service(PartyCatalogue::class)]);
         $s->set(RecordViews::class)->args([service(CrmStoreInterface::class), service(CrmActorDirectoryInterface::class), service(PartyCatalogue::class), service(CrmActorResolverInterface::class)]);
@@ -767,7 +767,7 @@ final class ServiceDefinitions
             $s->set($p . 'default.secret_box', SodiumCrmSecretBox::class)->args([$secrets['keys'], $secrets['current_key']]);
         }
         $s->set(HubSpotTokenOpener::class)->args([service(CrmSecretBoxInterface::class), service(HubSpotStoreInterface::class), service(TransactionRunnerInterface::class)]);
-        $s->set(HubSpotRecordWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(PlanCounter::class), param($p . 'security.resource_scoping')]);
+        $s->set(HubSpotRecordWriter::class)->args([service(WriteSupport::class), service(HubSpotStoreInterface::class), service(PlanCounter::class), param($p . 'security.resource_scoping'), service(PartyCatalogue::class)]);
         $s->set(HubSpotEngagementWriter::class)->args([
             service(WriteSupport::class),
             service(HubSpotStoreInterface::class),

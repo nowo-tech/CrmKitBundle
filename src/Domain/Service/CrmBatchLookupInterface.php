@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Domain\Service;
 
+use InvalidArgumentException;
 use Nowo\CrmKitBundle\Domain\Read\RolesAndTags;
 use Nowo\CrmKitBundle\Domain\Value\CompanyDomain;
+use Nowo\CrmKitBundle\Domain\Value\ConsentPurpose;
 use Nowo\CrmKitBundle\Domain\Value\EmailAddress;
 use Nowo\CrmKitBundle\Domain\Value\HostObjectRef;
 use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
@@ -93,4 +95,22 @@ interface CrmBatchLookupInterface
      * @return list<SubjectRef>
      */
     public function existing(TenantRef $tenant, array $subjects): array;
+
+    /**
+     * 0.19.0: the preferred language of each active contact (a canonical BCP 47 tag such as `es` or `pt-PT`, null when
+     * not set), for a job that writes to contacts in their own language (greetings, closure notices). With
+     * `$grantedPurpose`, only the contacts whose current consent for that purpose (the latest decision, as
+     * {@see ConsentServiceInterface::current()}) is granted. One query per chunk, consents included.
+     *
+     * Keys are the contact ids, input order; unlike the other lookups, an input that is not a canonical lowercase UUID,
+     * not an active contact of the tenant or (with `$grantedPurpose`) not consenting is left out.
+     *
+     * @param list<string> $contactIds
+     * @param string|null $grantedPurpose a consent purpose key ({@see ConsentPurpose})
+     *
+     * @throws InvalidArgumentException when `$grantedPurpose` is not a valid purpose key
+     *
+     * @return array<string, string|null>
+     */
+    public function contactLanguagesOf(TenantRef $tenant, array $contactIds, ?string $grantedPurpose = null): array;
 }

@@ -65,6 +65,17 @@ final class CrmBatchLookupTest extends TestCase
         self::assertCount(501, $found, 'ids the store adds are dropped');
     }
 
+    public function testContactLanguagesRunOneStoreQueryPerChunkInInputOrder(): void
+    {
+        $store            = new RecordingBatchStore();
+        $tenant           = new TenantRef('acme');
+        $ids              = array_map(static fn (int $i): string => sprintf('01900000-0000-7000-8000-%012d', $i), range(1, 501));
+        $store->languages = [$ids[500] => 'es', $ids[0] => null, 'not-asked' => 'en'];
+        $found            = (new CrmBatchLookup($store, new PartyCatalogue([])))->contactLanguagesOf($tenant, [...$ids, 'nope', $ids[0]], 'marketing_email');
+        self::assertSame([500, 1], array_map(count(...), $store->calls));
+        self::assertSame([$ids[0] => null, $ids[500] => 'es'], $found, 'input order; keys the store adds are dropped');
+    }
+
     public function testLinkedSubjectsRolesAndTags(): void
     {
         $store  = new RecordingBatchStore();
@@ -179,6 +190,16 @@ final class RecordingBatchStore implements CrmBatchLookupStoreInterface
 
     /** @var list<int> */
     public array $dealCalls = [];
+
+    /** @var array<string, string|null> 0.19.0 */
+    public array $languages = [];
+
+    public function contactLanguages(TenantRef $tenant, array $contactIds, ?string $grantedPurpose): array
+    {
+        $this->calls[] = $contactIds;
+
+        return $this->languages;
+    }
 
     public function contactIdsByEmailKeys(TenantRef $tenant, array $emailKeys): array
     {

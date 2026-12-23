@@ -33,6 +33,9 @@ class Contact extends CrmRecord
 
     private ?string $jobTitle = null;
 
+    /** 0.19.0: the preferred language, a canonical BCP 47 tag (null: not set). */
+    private ?string $language = null;
+
     private ?DateTimeImmutable $erasedAt = null;
 
     /**
@@ -77,7 +80,7 @@ class Contact extends CrmRecord
 
     /**
      * Erases the personal data (contract section 16.3): the name becomes the placeholder, every other personal value
-     * is removed.
+     * (0.19.0: the preferred language too) is removed.
      */
     public function erase(string $placeholder, DateTimeImmutable $now, ?string $actor): void
     {
@@ -101,6 +104,7 @@ class Contact extends CrmRecord
             'last_name'  => $this->lastName,
             'mobile'     => $this->mobile,
             'job_title'  => $this->jobTitle,
+            'language'   => $this->language,
             default      => throw new LogicException(sprintf('Unknown contact field "%s".', $field)),
         };
     }
@@ -111,6 +115,7 @@ class Contact extends CrmRecord
             'first_name' => $this->firstName = $value,
             'last_name'  => $this->lastName  = $value,
             'mobile'     => $this->mobile    = $value,
+            'language'   => $this->language  = $value,
             default      => $this->jobTitle  = $value,
         };
     }

@@ -69,6 +69,9 @@ list:
         any_tag: 'Any tag'
         any_role: 'Any role'
         any_purpose: 'Any purpose'
+        language: 'Language'
+        any_language: 'Any language'
+        language_none: 'No language set'
         any_primary_contact: 'Any primary-contact setting'
         any_owner: 'Any owner'
         per_page: 'Rows per page'
@@ -97,6 +100,9 @@ field:
     first_name: First name
     last_name: Last name
     job_title: Job title
+    language: 'Preferred language'
+    language_none: 'Not set'
+    language_help: 'Use a language tag such as es or pt-PT.'
     owner: Owner
     owner_none: No owner
     tags: Tags
@@ -415,6 +421,7 @@ import:
             object: 'Object'
             id: 'HubSpot id'
         country_unknown: 'Country not set (not a two-letter code)'
+        language_dropped: 'Language not set (not a language tag, or not offered)'
         activities_off: 'Not imported: activities are switched off.'
         tasks_off: 'Not imported: next actions (funnels) are switched off.'
         no_record: 'No imported company or contact of this account to attach it to.'
@@ -492,6 +499,7 @@ import:
         done: Finished
         failed: Failed
         cancelled: Cancelled
+    warnings: 'Rows with a note'
     outcome:
         pending: Waiting
         created: Created
@@ -638,6 +646,8 @@ error:
     url: 'Not a web address (http:// or https://).'
     phone: Not a phone number.
     country: Use the two-letter country code (ES, FR…).
+    language: 'Use a language tag such as es or pt-PT.'
+    language_not_allowed: 'This language is not offered.'
     contact_name: A contact needs a first or a last name.
     email_taken: Another contact already has this e-mail.
     owner_unknown: This person cannot own records.

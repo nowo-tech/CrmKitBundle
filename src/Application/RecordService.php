@@ -97,7 +97,7 @@ final readonly class RecordService implements RecordServiceInterface
     public function createChecked(RecordInput $input, ?callable $check = null, ?array $affiliation = null): string
     {
         $context = $this->support->access->context(CrmPermission::Create);
-        $values  = RecordValidator::values($input->type, $input->values, true);
+        $values  = RecordValidator::values($input->type, $input->values, true, $this->catalogue->locales());
         $owner   = $this->owner($context, $input);
         $roles   = $input->roles === null ? [] : $this->catalogue->checkRoles($input->roles);
         if ($affiliation !== null) {
@@ -162,8 +162,10 @@ final readonly class RecordService implements RecordServiceInterface
     public function update(string $id, RecordInput $input, int $expectedVersion): int
     {
         $context = $this->support->access->base();
-        $values  = RecordValidator::values($input->type, $input->values, false);
-        $roles   = $input->roles === null ? null : $this->catalogue->checkRoles($input->roles);
+        // 0.19.0: the allowed languages are checked once the record is loaded (an unchanged stored language that is no
+        // longer offered is kept, so the contact stays editable).
+        $values = RecordValidator::values($input->type, $input->values, false);
+        $roles  = $input->roles === null ? null : $this->catalogue->checkRoles($input->roles);
 
         return $this->guardEmail($context, $input, $id, function () use ($context, $id, $input, $values, $expectedVersion, $roles): int {
             return $this->support->write(function (Effects $effects) use ($context, $id, $input, $values, $expectedVersion, $roles): int { // @igor-ignore - the runner calls this closure at once and keeps nothing
@@ -171,6 +173,10 @@ final readonly class RecordService implements RecordServiceInterface
                 $record = $this->support->load($context, $input->type, $id, CrmPermission::Edit);
                 if ($record->getVersion() !== $expectedVersion) {
                     throw new ConflictException(ConflictException::STALE, $id);
+                }
+                $language = $values['language'] ?? null;
+                if ($language !== null && $language !== $record->value('language') && !$this->catalogue->allowsLocale($language)) {
+                    throw InvalidInputException::field('language', 'error.language_not_allowed');
                 }
                 $wanted  = $input->owner === '' ? null : $input->owner;
                 $owner   = $input->setOwner && $wanted !== $record->getOwnerId() ? $this->owner($context, $input) : $record->getOwnerId();

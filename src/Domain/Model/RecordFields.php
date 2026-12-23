@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Nowo\CrmKitBundle\Domain\Model;
 
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Value\LocaleCode;
 
 /**
  * The core fields of companies and contacts (contract section 6.2): name => [max length, kind, required]. Forms,
  * validation, import mapping, CSV export and the merge preview are all driven by this list.
  *
- * Kinds: `text`, `textarea`, `email`, `url`, `phone`, `country` (ISO 3166-1 alpha-2).
+ * Kinds: `text`, `textarea`, `email`, `url`, `phone`, `country` (ISO 3166-1 alpha-2), `locale` (0.19.0: a BCP 47
+ * tag, {@see LocaleCode}, checked against `contact_locales`).
  */
 final class RecordFields
 {
@@ -31,7 +33,7 @@ final class RecordFields
         'description' => [5000, 'textarea', false],
     ];
 
-    /** Fields of a contact (a first or a last name is required). */
+    /** Fields of a contact (a first or a last name is required; 0.19.0: `language`, the preferred language). */
     public const CONTACT = [
         'first_name'  => [120, 'text', false],
         'last_name'   => [120, 'text', false],
@@ -44,6 +46,7 @@ final class RecordFields
         'city'        => [120, 'text', false],
         'region'      => [120, 'text', false],
         'country'     => [2, 'country', false],
+        'language'    => [35, 'locale', false],
     ];
 
     /**

@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Application\HubSpot;
 
 use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\HubSpot\Port\HubSpotStoreInterface;
+use Nowo\CrmKitBundle\Application\PartyCatalogue;
 use Nowo\CrmKitBundle\Application\PlanCounter;
 use Nowo\CrmKitBundle\Application\RecordValidator;
 use Nowo\CrmKitBundle\Application\WriteSupport;
@@ -59,7 +60,7 @@ final readonly class HubSpotRecordWriter
      * @param bool $ownerRule `security.resource_scoping`: an unattended run writes only records without an owner or
      *                        owned by the run's actor (the person who confirmed); any other needs a person
      */
-    public function __construct(private WriteSupport $support, private HubSpotStoreInterface $store, private PlanCounter $counter, private bool $ownerRule = false)
+    public function __construct(private WriteSupport $support, private HubSpotStoreInterface $store, private PlanCounter $counter, private bool $ownerRule = false, private PartyCatalogue $catalogue = new PartyCatalogue())
     {
     }
 
@@ -105,7 +106,7 @@ final readonly class HubSpotRecordWriter
         $mapped  = [];
         $keys    = [];
         foreach ($records as $record) {
-            $mapped[$record->id->value] = HubSpotMapper::map($object, $record, $mapping);
+            $mapped[$record->id->value] = HubSpotMapper::map($object, $record, $mapping, $this->catalogue);
             if (!isset($targets[$record->id->value])) {
                 $keys[$record->id->value] = $this->key($type, $mapped[$record->id->value]['values']);
             }
@@ -223,7 +224,7 @@ final readonly class HubSpotRecordWriter
         }
 
         try {
-            $values = RecordValidator::values($type, $mapped['values'], false);
+            $values = RecordValidator::values($type, $mapped['values'], false, $this->catalogue->locales());
             if ($record instanceof Contact && ($values['email'] ?? null) !== null) {
                 $other = $this->support->store->contactByEmailKey($context->tenant, mb_strtolower((string) $values['email'], 'UTF-8'));
                 if ($other instanceof Contact && $other->getId() !== $record->getId()) {
@@ -262,7 +263,7 @@ final readonly class HubSpotRecordWriter
     private function create(CrmContext $context, SubjectType $type, array $mapped, array $owners, array $fields, string $importId): array
     {
         try {
-            $values = RecordValidator::values($type, $mapped['values'], true);
+            $values = RecordValidator::values($type, $mapped['values'], true, $this->catalogue->locales());
             if ($type === SubjectType::Contact) {
                 // (An e-mail stored meanwhile by another writer is refused by its unique key: the page settles again.)
                 RecordValidator::contactName($values);

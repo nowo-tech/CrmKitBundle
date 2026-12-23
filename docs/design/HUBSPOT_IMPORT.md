@@ -355,6 +355,7 @@ preselected; custom HubSpot properties default to "skip". Values go through the 
 | `phone`, `address`, `city`, `state`, `zip`, `industry`, `description` | `phone`, `street`, `city`, `region`, `postal_code`, `industry`, `description` | Truncation is refused (row `invalid` with the field), as in CSV |
 | `country` | `country` | ISO 3166 alpha-2 as is; an English country name through `symfony/intl` when installed; else not set (row note `country_unknown`) |
 | contact `firstname`, `lastname`, `email`, `phone`, `mobilephone`, `jobtitle`, address fields | `first_name`, `last_name`, `email`, `phone`, `mobile`, `job_title`, address | `email` through `EmailAddress` (invalid ⇒ row `invalid`) |
+| contact `hs_language` (0.19.0) | `language` | normalised (`pt-br` ⇒ `pt-BR`); not in `contact_locales` ⇒ its primary language when listed, else dropped with the row note `import.hubspot.language_dropped` (row written, counted in `ImportView::$warnings`) |
 | `hubspot_owner_id` | `owner` | owner id → owner e-mail (owners stage) → `CrmActorEmailLookupInterface` → actor; unmatched ⇒ no owner on create, owner kept on update |
 | contact ↔ company association | affiliation | Only to a company with a ref of the same account; HubSpot's primary label (type 1) ⇒ `is_primary` when the contact has no primary company yet; others plain; role / purposes not set |
 | list (contacts or companies) | tag | Existing tag (exact `TagName::key()`) or created on confirmation (name ≤ 60, invalid names refused at mapping); membership ⇒ tagging (add only) |

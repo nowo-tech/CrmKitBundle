@@ -667,6 +667,27 @@ final readonly class DoctrineCrmStore implements CrmStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function importNotes(string $importId, array $notes): array
+    {
+        $rows = $this->connection()->fetchAllAssociative(
+            'SELECT import_id, message, COUNT(*) AS n FROM ' . $this->table(ImportRow::class) . ' WHERE import_id = ? AND outcome IN (?) AND message IN (?) GROUP BY import_id, message',
+            [$importId, [RowOutcome::Created->value, RowOutcome::Updated->value], $notes],
+            [ParameterType::STRING, ArrayParameterType::STRING, ArrayParameterType::STRING],
+        );
+        $counts = [];
+        foreach ($rows as $row) {
+            // Byte-exact re-check (case-insensitive collations).
+            if ($row['import_id'] === $importId && in_array($row['message'], $notes, true)) {
+                $counts[(string) $row['message']] = is_numeric($row['n']) ? (int) $row['n'] : 0;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function claimImport(TenantRef $tenant, string $id, int $version, string $token, string $mappingJson, string $policy, DateTimeImmutable $now): bool
     {
         return $this->connection()->executeStatement(
@@ -1131,6 +1152,12 @@ final readonly class DoctrineCrmStore implements CrmStoreInterface
         if ($query->role !== null) {
             $qb->andWhere('EXISTS (SELECT 1 FROM ' . RoleAssignment::class . ' ro WHERE ro.subjectId = r.id AND ro.subjectType = :roleType AND ro.roleKey = :role AND ro.tenantId = :tenant)')
                 ->setParameter('roleType', $query->type)->setParameter('role', $query->role);
+        }
+        // 0.19.0: the preferred language (stored canonical, so an exact match).
+        if ($query->type === SubjectType::Contact && $query->languageNone) {
+            $qb->andWhere('r.language IS NULL');
+        } elseif ($query->type === SubjectType::Contact && $query->language !== null) {
+            $qb->andWhere('r.language = :language')->setParameter('language', $query->language);
         }
         if ($query->type === SubjectType::Contact && ($query->companyId !== null || $query->purpose !== null || $query->primaryContactOnly)) {
             // One affiliation that matches every affiliation filter at once (company, purpose, primary contact).

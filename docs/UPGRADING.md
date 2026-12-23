@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.19.0](#to-0190)
 - [To 0.18.1](#to-0181)
 - [To 0.18.0](#to-0180)
 - [To 0.17.0](#to-0170)
@@ -40,6 +41,73 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.19.0
+
+From **0.18.1**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+Planned as **0.19.0** (Beacon request 2026-12-23, [spec 008](../specs/008-contact-language/spec.md)): a contact's
+preferred language. Every host:
+
+1. **Schema.** `crm_contact` gains one nullable column. Generate a migration with `doctrine:migrations:diff` on the
+   bundle's entity manager, or apply (default prefix `nowo_`; the same statement on MySQL 8.4, MariaDB 11.4,
+   PostgreSQL 16 and SQLite):
+
+   ```sql
+   -- up
+   ALTER TABLE nowo_crm_contact ADD language VARCHAR(35) DEFAULT NULL;
+   -- down
+   ALTER TABLE nowo_crm_contact DROP COLUMN language;
+   ```
+
+   Existing contacts start without a language (null). Nothing else changes in the schema.
+2. **Option.** `contact_locales` (default `[]`: any well-formed BCP 47 tag, a text field on the form). To offer a
+   closed list, set it, e.g. Beacon:
+
+   ```yaml
+   nowo_crm_kit:
+       contact_locales: [en, es, de, fr, it, nl, pt]
+   ```
+
+   Tags are case-normalised (`pt_pt` = `pt-PT`); a value outside the list is refused by the form, the API and the CSV
+   import, and dropped with a counted row note by the HubSpot import (after trying its primary language). A tag
+   stored before the list changed is kept and stays editable.
+3. **Breaking for custom code only.** `CrmCatalogueInterface` gains `locales()` and `CrmBatchLookupInterface` gains
+   `contactLanguagesOf()`: a host class implementing either must add the method (the bundle's own services do).
+   `RecordFields::CONTACT` ends with `language`: code that expects the exact list of contact fields (CSV export
+   columns, `RecordView::$values` keys) sees one more. `ListQuery`, `ImportView`, `RecordValidator::values()`,
+   `HubSpotMapper::map()`, `HubSpotRecordWriter` and `PartyCatalogue` gain optional trailing arguments only. The
+   internal store ports gain one method each, so a host that replaces a store adapter must add it:
+   `CrmStoreInterface::importNotes()` and `CrmBatchLookupStoreInterface::contactLanguages()`.
+4. **Templates.** A host template that overrides `import/show.html.twig` or `import/dialog.html.twig` may print
+   `import.warnings` (note key => rows), as the bundle's templates do. The contacts list gains the `language` filter
+   (folded under *More filters* by default; a host that sets `ui.filters_more.contacts` decides) and column.
+5. **HubSpot.** New imports map `hs_language` to the language by default; no new scope.
+6. **An existing custom field for the language.** A host that already has a contact custom field with the key
+   `language`, `lang`, `locale` or `preferred_language` sees, after upgrading: the CSV import's suggested mapping sends
+   those columns to the new core field, not to the custom field (change it on the mapping step if needed); the form, the detail page and the export show two language fields; and
+   a new custom field with the key `language` is refused (reserved). To move the values once, copy them into the new
+   column (replace `language` in the JSON path with your field's key), check them, then archive the custom field:
+
+   ```sql
+   -- MySQL 8.4 / MariaDB 11.4
+   UPDATE nowo_crm_contact SET language = JSON_UNQUOTE(JSON_EXTRACT(custom, '$.language'))
+    WHERE language IS NULL AND CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(custom, '$.language'))) BETWEEN 2 AND 35;
+   -- PostgreSQL 16
+   UPDATE nowo_crm_contact SET language = custom->>'language'
+    WHERE language IS NULL AND LENGTH(custom->>'language') BETWEEN 2 AND 35;
+   -- SQLite
+   UPDATE nowo_crm_contact SET language = json_extract(custom, '$.language')
+    WHERE language IS NULL AND LENGTH(json_extract(custom, '$.language')) BETWEEN 2 AND 35;
+   ```
+
+   The SQL copies the text as stored: it neither normalises the case nor checks the tag or `contact_locales`. A
+   malformed tag is shown as stored and refused when that contact is next saved with it, so fix such rows first
+   (`SELECT id, language FROM nowo_crm_contact WHERE language IS NOT NULL`).
 
 ## To 0.18.1
 

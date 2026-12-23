@@ -52,7 +52,7 @@ final readonly class UiOptions
      */
     public const FILTER_FIELDS = [
         'companies' => ['tag', 'role', 'owner', 'status', 'created_from', 'created_to', 'updated_from', 'updated_to'],
-        'contacts'  => ['tag', 'role', 'purpose', 'primary_contact', 'company', 'owner', 'status', 'created_from', 'created_to', 'updated_from', 'updated_to'],
+        'contacts'  => ['tag', 'role', 'purpose', 'primary_contact', 'language', 'company', 'owner', 'status', 'created_from', 'created_to', 'updated_from', 'updated_to'],
         'deals'     => ['funnel', 'status', 'owner', 'stage', 'company', 'contact', 'stale', 'expected_close_from', 'expected_close_to'],
     ];
 
@@ -61,7 +61,7 @@ final readonly class UiOptions
      */
     public const DEFAULT_FILTERS_MORE = [
         'companies' => ['role', 'created_from', 'created_to', 'updated_from', 'updated_to'],
-        'contacts'  => ['role', 'purpose', 'primary_contact', 'company', 'created_from', 'created_to', 'updated_from', 'updated_to'],
+        'contacts'  => ['role', 'purpose', 'primary_contact', 'language', 'company', 'created_from', 'created_to', 'updated_from', 'updated_to'],
         'deals'     => ['stage', 'company', 'contact', 'stale', 'expected_close_from', 'expected_close_to'],
     ];
 

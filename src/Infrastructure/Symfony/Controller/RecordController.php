@@ -19,6 +19,7 @@ use Nowo\CrmKitBundle\Domain\Service\ListQuery;
 use Nowo\CrmKitBundle\Domain\Service\MergeServiceInterface;
 use Nowo\CrmKitBundle\Domain\Service\RecordServiceInterface;
 use Nowo\CrmKitBundle\Domain\Value\ExactId;
+use Nowo\CrmKitBundle\Domain\Value\LocaleCode;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\FilterType;
@@ -64,6 +65,9 @@ final readonly class RecordController
     /** Request attribute of the empty state's extra actions (0.10.2; read by the bundle's `empty` partial). */
     public const EMPTY_ACTIONS = UiSupport::EMPTY_ACTIONS;
 
+    /** 0.19.0: the language filter value of contacts without a preferred language. */
+    public const LANGUAGE_NONE = 'none';
+
     /**
      * Wires the collaborators.
      */
@@ -101,7 +105,7 @@ final readonly class RecordController
                 $tags[$tag->name] = $tag->id;
             }
             // 0.10.2: owner "Mine" / "No owner", the company of a contact, created / changed day ranges.
-            $filters = $this->ui->form(FilterType::class, null, ['tags' => $tags, 'owners' => $this->ui->ownerChoices($this->forms->owners()), 'roles' => $this->forms->roles(), 'purposes' => $subject === SubjectType::Contact ? $this->forms->affiliationPurposes() : [], 'companies' => $subject === SubjectType::Contact ? $this->forms->records(SubjectType::Company) : null, 'per_page' => $this->ui->filterPerPage()], '');
+            $filters = $this->ui->form(FilterType::class, null, ['tags' => $tags, 'owners' => $this->ui->ownerChoices($this->forms->owners()), 'roles' => $this->forms->roles(), 'purposes' => $subject === SubjectType::Contact ? $this->forms->affiliationPurposes() : [], 'companies' => $subject === SubjectType::Contact ? $this->forms->records(SubjectType::Company) : null, 'languages' => $subject === SubjectType::Contact ? $this->languageChoices() : null, 'per_page' => $this->ui->filterPerPage()], '');
             $filters->handleRequest($request);
             $query  = $this->query($request, $subject, $tags);
             $result = $this->reader->list($query);
@@ -143,7 +147,7 @@ final readonly class RecordController
             }
             $columns = $subject === SubjectType::Company
                 ? [new Column('label', UiSupport::label('field.name'), true, required: true, sortKey: 'name'), new Column('city', UiSupport::label('field.city'), priority: 2), new Column('email', UiSupport::label('field.email'), priority: 3), new Column('owner', UiSupport::label('field.owner'), priority: 3), new Column('roles', UiSupport::label('field.roles'), priority: 2), new Column('tags', UiSupport::label('field.tags'), priority: 2), new Column('created', UiSupport::label('list.col.created'), true, priority: 3, sortKey: 'created'), new Column('updated', UiSupport::label('list.col.updated'), true, priority: 3, sortKey: 'updated')]
-                : [new Column('label', UiSupport::label('field.contact_name'), true, required: true, sortKey: 'name'), new Column('email', UiSupport::label('field.email')), new Column('phone', UiSupport::label('field.phone'), priority: 2), new Column('owner', UiSupport::label('field.owner'), priority: 3), new Column('roles', UiSupport::label('field.roles'), priority: 2), new Column('tags', UiSupport::label('field.tags'), priority: 2), new Column('created', UiSupport::label('list.col.created'), true, priority: 3, sortKey: 'created'), new Column('updated', UiSupport::label('list.col.updated'), true, priority: 3, sortKey: 'updated')];
+                : [new Column('label', UiSupport::label('field.contact_name'), true, required: true, sortKey: 'name'), new Column('email', UiSupport::label('field.email')), new Column('phone', UiSupport::label('field.phone'), priority: 2), new Column('language', UiSupport::label('field.language'), priority: 3), new Column('owner', UiSupport::label('field.owner'), priority: 3), new Column('roles', UiSupport::label('field.roles'), priority: 2), new Column('tags', UiSupport::label('field.tags'), priority: 2), new Column('created', UiSupport::label('list.col.created'), true, priority: 3, sortKey: 'created'), new Column('updated', UiSupport::label('list.col.updated'), true, priority: 3, sortKey: 'updated')];
 
             return $this->ui->render('@NowoCrmKit/record/list.html.twig', [
                 'page' => new ListPage(
@@ -620,7 +624,22 @@ final readonly class RecordController
             createdTo: ListFilters::day($q['created_to'] ?? null),
             updatedFrom: ListFilters::day($q['updated_from'] ?? null),
             updatedTo: ListFilters::day($q['updated_to'] ?? null),
+            language: $type === SubjectType::Contact && is_string($q['language'] ?? null) ? LocaleCode::normalize($q['language']) : null,
+            languageNone: $type === SubjectType::Contact && ($q['language'] ?? null) === self::LANGUAGE_NONE,
         );
+    }
+
+    /**
+     * 0.19.0: the language filter choices of contacts (label => value): the configured tags and "No language set"; []
+     * without `contact_locales` (the filter is a text field).
+     *
+     * @return array<string, string>
+     */
+    private function languageChoices(): array
+    {
+        $locales = $this->forms->locales();
+
+        return $locales === [] ? [] : $locales + [$this->ui->trans('list.filter.language_none') => self::LANGUAGE_NONE];
     }
 
     /**
@@ -631,17 +650,18 @@ final readonly class RecordController
     private function row(RecordView $view): array
     {
         return [
-            'id'      => $view->id,
-            'version' => $view->version,
-            'label'   => $view->label,
-            'city'    => $view->values['city'] ?? null,
-            'email'   => $view->values['email'] ?? null,
-            'phone'   => $view->values['phone'] ?? $view->values['mobile'] ?? null,
-            'owner'   => $view->ownerName ?? $view->ownerId,
-            'roles'   => implode(', ', array_map(fn (string $r): string => $this->ui->trans('role.' . $r), $view->roles)),
-            'tags'    => implode(', ', array_map(static fn (TagView $t): string => $t->name, $view->tags)),
-            'created' => $view->createdAt->format('Y-m-d'),
-            'updated' => $view->updatedAt->format('Y-m-d'),
+            'id'       => $view->id,
+            'version'  => $view->version,
+            'label'    => $view->label,
+            'city'     => $view->values['city'] ?? null,
+            'email'    => $view->values['email'] ?? null,
+            'phone'    => $view->values['phone'] ?? $view->values['mobile'] ?? null,
+            'language' => $view->values['language'] ?? null,
+            'owner'    => $view->ownerName ?? $view->ownerId,
+            'roles'    => implode(', ', array_map(fn (string $r): string => $this->ui->trans('role.' . $r), $view->roles)),
+            'tags'     => implode(', ', array_map(static fn (TagView $t): string => $t->name, $view->tags)),
+            'created'  => $view->createdAt->format('Y-m-d'),
+            'updated'  => $view->updatedAt->format('Y-m-d'),
         ];
     }
 

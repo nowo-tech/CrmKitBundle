@@ -61,6 +61,11 @@ final class ImportMapping
         'role'         => 'roles',
         'party_roles'  => 'roles',
         'purpose'      => 'purposes',
+        // 0.19.0: the contact's preferred language.
+        'lang'               => 'language',
+        'locale'             => 'language',
+        'preferred_language' => 'language',
+        'hs_language'        => 'language',
     ];
 
     /** Cells read as "yes" in a `primary_contact` column (trimmed, lowercase). */

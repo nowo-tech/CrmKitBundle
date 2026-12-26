@@ -15,6 +15,7 @@ use function array_map;
 use function is_array;
 use function range;
 use function str_repeat;
+use function var_export;
 
 /**
  * The strict configuration tree (contract section 10).
@@ -68,6 +69,29 @@ final class ConfigurationTreeTest extends TestCase
         self::assertSame('dialog', $config['ui']['record_create'] ?? null);
         self::assertSame('dialog_inline', $this->process(['ui' => ['admin_create' => 'dialog_inline']])['ui']['admin_create'] ?? null, 'the deprecated 0.6.1 dialog');
         self::assertSame([5, 15], $this->process(['ui' => ['page_size' => 15, 'list_per_page' => [5, 15]]])['ui']['list_per_page'] ?? null);
+    }
+
+    /**
+     * 0.20.0: `ui.admin_segment` (default `admin`) is one kebab-case segment the UI does not use at its top level;
+     * `ui.admin_redirects` is on by default.
+     */
+    public function testTheAdminSegment(): void
+    {
+        $config = $this->process([]);
+        self::assertSame('admin', $config['ui']['admin_segment'] ?? null);
+        self::assertTrue($config['ui']['admin_redirects'] ?? null);
+        $config = $this->process(['ui' => ['admin_segment' => 'settings', 'admin_redirects' => false]]);
+        self::assertSame('settings', $config['ui']['admin_segment'] ?? null);
+        self::assertFalse($config['ui']['admin_redirects'] ?? null);
+        self::assertSame('crm-admin-2', $this->process(['ui' => ['admin_segment' => 'crm-admin-2']])['ui']['admin_segment'] ?? null);
+        foreach (['', 'Admin', 'a/b', '/settings', 'a--b', '-a', 'a_b', "admin\n", 'companies', 'next-actions', 7, null] as $bad) {
+            try {
+                $this->process(['ui' => ['admin_segment' => $bad]]);
+                self::fail('accepted ' . var_export($bad, true));
+            } catch (InvalidConfigurationException $e) {
+                self::assertStringContainsString('ui.admin_segment', $e->getMessage());
+            }
+        }
     }
 
     public function testPipelineFormsStayInlineByDefault(): void

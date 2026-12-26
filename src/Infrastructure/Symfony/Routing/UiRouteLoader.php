@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\Routing;
 
+use InvalidArgumentException;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminRedirectController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastUi;
@@ -24,13 +26,25 @@ use Symfony\Component\Config\Loader\Loader;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
+use function in_array;
+use function is_string;
+use function preg_match;
 use function rtrim;
+
+use const PHP_INT_MIN;
 
 /**
  * Route loader `nowo_crm_kit_ui` (contract section 11.1), only when `ui.enabled` (REQ-UI-001: routes are opt-in); the
  * funnel pages (0.3.0) only with `pipeline.enabled` too; the forecast and goal pages (0.17.0) only with
  * `forecast.enabled`. The
  * host imports it with its prefix: `{resource: ., type: nowo_crm_kit_ui}`. Route names `nowo_crm_kit_*`.
+ * 0.20.0: the administration pages (tags, custom fields, settings, funnels and stages) live under
+ * `<ui.path>/<ui.admin_segment>/…` (default `admin`: the 0.19 routes, unchanged). With another segment the Settings page
+ * is `<segment>/general` instead of `<segment>/settings` ({@see self::settingsSlug()}), and — unless
+ * `ui.admin_redirects: false` — every old `<ui.path>/admin/…` address gets a redirect route
+ * (`nowo_crm_kit_admin_redirect_<name>`, {@see AdminRedirectController}) with the old route's methods and requirements,
+ * added with the lowest priority so that no host route is ever shadowed by one. `load()` builds a new collection on
+ * each call and keeps no state.
  */
 final class UiRouteLoader extends Loader
 {
@@ -43,12 +57,54 @@ final class UiRouteLoader extends Loader
     /** 0.10.0: route attribute of the routes whose every denial answers 404 (the HubSpot routes, design FR-001). */
     public const HIDDEN_ATTRIBUTE = '_nowo_crm_kit_hidden';
 
+    /** 0.20.0: the default `ui.admin_segment` (the URLs of 0.19). */
+    public const DEFAULT_ADMIN_SEGMENT = 'admin';
+
+    /** 0.20.0: one kebab-case path segment. */
+    public const ADMIN_SEGMENT_PATTERN = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D';
+
+    /**
+     * 0.20.0: the first path segments the UI already uses under `ui.path` (record types and the other areas), refused as
+     * `ui.admin_segment` so the administration pages never share an address space with another area.
+     */
+    public const RESERVED_SEGMENTS = ['companies', 'contacts', 'deals', 'funnels', 'notes', 'links', 'affiliations', 'import', 'next-actions', 'forecast', 'goals', 'quotes', 'products', 'line-items', 'activities', 'templates'];
+
+    /** 0.20.0: route attribute of a redirect route — the name of the route it redirects to. */
+    public const REDIRECT_ATTRIBUTE = '_nowo_crm_kit_redirect';
+
+    /** 0.20.0: name prefix of the redirect routes (followed by the target's name without `nowo_crm_kit_`). */
+    public const REDIRECT_ROUTE_PREFIX = 'nowo_crm_kit_admin_redirect_';
+
+    /** 0.20.0: priority of the redirect routes: after every other route of the application. */
+    public const REDIRECT_PRIORITY = PHP_INT_MIN;
+
     /**
      * Wires the settings.
      */
-    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false, private readonly bool $quotes = false, private readonly bool $forecast = false)
+    public function __construct(private readonly bool $enabled = false, private readonly string $path = '/crm', private readonly bool $pipeline = false, private readonly bool $hubspot = false, private readonly bool $activities = false, private readonly bool $templates = false, private readonly bool $catalog = false, private readonly bool $quotes = false, private readonly bool $forecast = false, private readonly string $adminSegment = self::DEFAULT_ADMIN_SEGMENT, private readonly bool $adminRedirects = true)
     {
+        if (!self::adminSegmentValid($adminSegment)) {
+            throw new InvalidArgumentException('ui.admin_segment is one kebab-case path segment that the UI does not already use at its top level.');
+        }
         parent::__construct();
+    }
+
+    /**
+     * 0.20.0: whether a value is a valid `ui.admin_segment` (one kebab-case segment, not reserved).
+     */
+    public static function adminSegmentValid(mixed $segment): bool
+    {
+        return is_string($segment) && preg_match(self::ADMIN_SEGMENT_PATTERN, $segment) === 1 && !in_array($segment, self::RESERVED_SEGMENTS, true);
+    }
+
+    /**
+     * 0.20.0: the last segment of the Settings page under the admin segment: `settings` with the default `admin`
+     * (`<ui.path>/admin/settings`, as before), `general` with any other (so `settings` gives `<ui.path>/settings/general`
+     * and never takes the host's `<ui.path>/settings`).
+     */
+    public static function settingsSlug(string $adminSegment): string
+    {
+        return $adminSegment === self::DEFAULT_ADMIN_SEGMENT ? 'settings' : 'general';
     }
 
     /**
@@ -60,13 +116,14 @@ final class UiRouteLoader extends Loader
         if (!$this->enabled) {
             return $routes;
         }
-        $base = rtrim($this->path, '/');
-        $id   = ['id' => RecordId::REQUIREMENT];
-        $seg  = ['type' => SubjectType::SEGMENT_REQUIREMENT];
-        $r    = RecordController::class . '::';
-        $p    = RecordPartsController::class . '::';
-        $a    = AdminController::class . '::';
-        $i    = ImportController::class . '::';
+        $redirects = new RouteCollection();
+        $base      = rtrim($this->path, '/');
+        $id        = ['id' => RecordId::REQUIREMENT];
+        $seg       = ['type' => SubjectType::SEGMENT_REQUIREMENT];
+        $r         = RecordController::class . '::';
+        $p         = RecordPartsController::class . '::';
+        $a         = AdminController::class . '::';
+        $i         = ImportController::class . '::';
         $this->add($routes, 'home', $base === '' ? '/' : $base, $r . 'home', ['GET']);
         $this->add($routes, 'list', $base . '/{type}', $r . 'list', ['GET'], $seg);
         $this->add($routes, 'new', $base . '/{type}/new', $r . 'create', ['GET', 'POST'], $seg);
@@ -103,28 +160,32 @@ final class UiRouteLoader extends Loader
             $this->add($routes, 'hubspot_mapping', $base . '/import/hubspot/{id}/mapping', $h . 'mapping', ['GET', 'POST'], $id, true);
         }
         $this->add($routes, 'import_show', $base . '/import/{id}', $i . 'show', ['GET', 'POST'], $id);
-        $this->add($routes, 'tags', $base . '/admin/tags', $a . 'tags', ['GET', 'POST']);
-        $this->add($routes, 'tag_edit', $base . '/admin/tags/{id}', $a . 'tag', ['GET', 'POST'], $id);
-        $this->add($routes, 'fields', $base . '/admin/fields', $a . 'fields', ['GET', 'POST']);
-        $this->add($routes, 'field_edit', $base . '/admin/fields/{id}', $a . 'field', ['GET', 'POST'], $id);
-        $this->add($routes, 'settings', $base . '/admin/settings', $a . 'settings', ['GET', 'POST']);
+        $this->admin($routes, $redirects, $base, 'tags', '/tags', $a . 'tags', ['GET', 'POST']);
+        $this->admin($routes, $redirects, $base, 'tag_edit', '/tags/{id}', $a . 'tag', ['GET', 'POST'], $id);
+        $this->admin($routes, $redirects, $base, 'fields', '/fields', $a . 'fields', ['GET', 'POST']);
+        $this->admin($routes, $redirects, $base, 'field_edit', '/fields/{id}', $a . 'field', ['GET', 'POST'], $id);
+        $this->admin($routes, $redirects, $base, 'settings', '/settings', $a . 'settings', ['GET', 'POST'], newSuffix: '/' . self::settingsSlug($this->adminSegment));
         if ($this->pipeline) {
-            $this->pipeline($routes, $base, $id);
+            $this->pipeline($routes, $redirects, $base, $id);
         }
         if ($this->pipeline && $this->catalog) {
-            $this->catalog($routes, $base, $id);
+            $this->catalog($routes, $redirects, $base, $id);
         }
         if ($this->pipeline && $this->catalog && $this->quotes) {
             $this->quotes($routes, $base, $id);
         }
         if ($this->pipeline && $this->forecast) {
-            $this->forecast($routes, $base, $id);
+            $this->forecast($routes, $redirects, $base, $id);
         }
         if ($this->activities) {
             $this->activities($routes, $base, $id, $seg);
         }
         if ($this->activities && $this->templates) {
             $this->templates($routes, $base, $id);
+        }
+        // 0.20.0: last, and with the lowest priority, so a host route at the same address always wins.
+        foreach ($redirects->all() as $name => $route) {
+            $routes->add($name, $route, self::REDIRECT_PRIORITY);
         }
 
         return $routes;
@@ -136,7 +197,7 @@ final class UiRouteLoader extends Loader
      *
      * @param array<string, string> $id
      */
-    private function pipeline(RouteCollection $routes, string $base, array $id): void
+    private function pipeline(RouteCollection $routes, RouteCollection $redirects, string $base, array $id): void
     {
         $d = PipelineController::class . '::';
         $f = PipelineAdminController::class . '::';
@@ -154,12 +215,12 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'lifecycle', $base . '/{type}/{id}/lifecycle', $d . 'lifecycle', ['GET', 'POST'], ['type' => SubjectType::SEGMENT_REQUIREMENT] + $id);
         $this->add($routes, 'funnel_stats', $base . '/funnels/{id}/stats', $f . 'stats', ['GET'], $id);
         $this->add($routes, 'funnel_stats_csv', $base . '/funnels/{id}/stats.csv', $f . 'statsCsv', ['GET'], $id);
-        $this->add($routes, 'funnels', $base . '/admin/funnels', $f . 'funnels', ['GET', 'POST']);
-        $this->add($routes, 'funnel_new', $base . '/admin/funnels/new', $f . 'funnelNew', ['GET', 'POST']);
-        $this->add($routes, 'funnel_edit', $base . '/admin/funnels/{id}', $f . 'funnel', ['GET', 'POST'], $id);
-        $this->add($routes, 'stage_new', $base . '/admin/funnels/{id}/stages/new', $f . 'stageNew', ['GET', 'POST'], $id);
-        $this->add($routes, 'stage_edit', $base . '/admin/stages/{id}', $f . 'stage', ['GET', 'POST'], $id);
-        $this->add($routes, 'stage_move', $base . '/admin/stages/{id}/move/{direction}', $f . 'moveStage', ['POST'], $id + ['direction' => 'up|down']);
+        $this->admin($routes, $redirects, $base, 'funnels', '/funnels', $f . 'funnels', ['GET', 'POST']);
+        $this->admin($routes, $redirects, $base, 'funnel_new', '/funnels/new', $f . 'funnelNew', ['GET', 'POST']);
+        $this->admin($routes, $redirects, $base, 'funnel_edit', '/funnels/{id}', $f . 'funnel', ['GET', 'POST'], $id);
+        $this->admin($routes, $redirects, $base, 'stage_new', '/funnels/{id}/stages/new', $f . 'stageNew', ['GET', 'POST'], $id);
+        $this->admin($routes, $redirects, $base, 'stage_edit', '/stages/{id}', $f . 'stage', ['GET', 'POST'], $id);
+        $this->admin($routes, $redirects, $base, 'stage_move', '/stages/{id}/move/{direction}', $f . 'moveStage', ['POST'], $id + ['direction' => 'up|down']);
     }
 
     /**
@@ -169,7 +230,7 @@ final class UiRouteLoader extends Loader
      *
      * @param array<string, string> $id
      */
-    private function forecast(RouteCollection $routes, string $base, array $id): void
+    private function forecast(RouteCollection $routes, RouteCollection $redirects, string $base, array $id): void
     {
         $c   = ForecastController::class . '::';
         $g   = GoalController::class . '::';
@@ -184,7 +245,7 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'goal_new', $base . '/goals/new', $g . 'create', ['GET', 'POST']);
         $this->add($routes, 'goal_edit', $base . '/goals/{id}/edit', $g . 'edit', ['GET', 'POST'], $id);
         $this->add($routes, 'goal_delete', $base . '/goals/{id}/delete', $g . 'delete', ['POST'], $id);
-        $this->add($routes, 'funnel_forecast', $base . '/admin/funnels/{id}/forecast', $c . 'mapping', ['GET', 'POST'], $id);
+        $this->admin($routes, $redirects, $base, 'funnel_forecast', '/funnels/{id}/forecast', $c . 'mapping', ['GET', 'POST'], $id);
     }
 
     /**
@@ -212,7 +273,7 @@ final class UiRouteLoader extends Loader
      *
      * @param array<string, string> $id
      */
-    private function catalog(RouteCollection $routes, string $base, array $id): void
+    private function catalog(RouteCollection $routes, RouteCollection $redirects, string $base, array $id): void
     {
         $c = CatalogController::class . '::';
         $this->add($routes, 'products', $base . '/products', $c . 'list', ['GET']);
@@ -222,7 +283,7 @@ final class UiRouteLoader extends Loader
         $this->add($routes, 'line_item_new', $base . '/deals/{id}/line-items/new', $c . 'addLine', ['GET', 'POST'], $id);
         $this->add($routes, 'line_item_edit', $base . '/line-items/{id}', $c . 'editLine', ['GET', 'POST'], $id);
         $this->add($routes, 'line_item_remove', $base . '/line-items/{id}/remove', $c . 'removeLine', ['POST'], $id);
-        $this->add($routes, 'funnel_amount', $base . '/admin/funnels/{id}/amount/{state}', $c . 'amountSource', ['POST'], $id + ['state' => 'on|off']);
+        $this->admin($routes, $redirects, $base, 'funnel_amount', '/funnels/{id}/amount/{state}', $c . 'amountSource', ['POST'], $id + ['state' => 'on|off']);
     }
 
     /**
@@ -260,6 +321,25 @@ final class UiRouteLoader extends Loader
         // 0.14.0 (Beacon request 2026-11-28): `type` is a route parameter (only `contacts`, its default), so a breadcrumb can
         // name the contact's page as parent; the generated URL does not change.
         $this->add($routes, 'mail_write', $base . '/{type}/{id}/write-email', $c . 'write', ['GET', 'POST'], ['type' => SubjectType::Contact->segment()] + $id, defaults: ['type' => SubjectType::Contact->segment()]);
+    }
+
+    /**
+     * 0.20.0: adds one administration route under `<base>/<ui.admin_segment>` and, with another segment than `admin` and
+     * `ui.admin_redirects`, its redirect route from the old `<base>/admin<suffix>` (same methods and requirements; the
+     * redirect routes are added to the collection last, by {@see self::load()}).
+     *
+     * @param list<string> $methods
+     * @param array<string, string> $requirements
+     * @param string|null $newSuffix the suffix under the configured segment when it differs from the old one (Settings)
+     */
+    private function admin(RouteCollection $routes, RouteCollection $redirects, string $base, string $name, string $suffix, string $controller, array $methods, array $requirements = [], ?string $newSuffix = null): void
+    {
+        $this->add($routes, $name, $base . '/' . $this->adminSegment . ($newSuffix ?? $suffix), $controller, $methods, $requirements);
+        if ($this->adminSegment === self::DEFAULT_ADMIN_SEGMENT || !$this->adminRedirects) {
+            return;
+        }
+        $defaults = ['_controller' => AdminRedirectController::class, self::ROUTE_ATTRIBUTE => true, self::REDIRECT_ATTRIBUTE => 'nowo_crm_kit_' . $name];
+        $redirects->add(self::REDIRECT_ROUTE_PREFIX . $name, new Route($base . '/' . self::DEFAULT_ADMIN_SEGMENT . $suffix, $defaults, $requirements, [], '', [], $methods));
     }
 
     /**

@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.20.0](#to-0200)
 - [To 0.19.0](#to-0190)
 - [To 0.18.1](#to-0181)
 - [To 0.18.0](#to-0180)
@@ -41,6 +42,36 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.20.0
+
+From **0.19.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
+
+Planned as **0.20.0** (Beacon decision D-20261226-14): a configurable admin segment. **Nothing to do**: the default
+`ui.admin_segment: admin` keeps every route of 0.19 (paths, methods, requirements, names) and adds none. No schema,
+template or translation change.
+
+To move the administration pages, e.g. Beacon:
+
+```yaml
+nowo_crm_kit:
+    ui:
+        admin_segment: settings   # <ui.path>/settings/{tags,fields,funnels,general}
+```
+
+1. **Links.** Route names do not change: `path('nowo_crm_kit_settings')` and the rest follow. Hard-coded
+   `/admin/…` URLs in the host (menus, tests, docs) move to the new segment; the Settings page is `<segment>/general`
+   with any segment other than `admin`.
+2. **Old addresses.** With `ui.admin_redirects: true` (default) bookmarks of `<ui.path>/admin/…` keep working (301
+   for GET / HEAD, 308 for POST); a host route at the same address wins over a redirect. Set it to `false` once nobody
+   uses them.
+3. **Firewall.** A rule on the CRM's path covers the new addresses. A rule aimed at the administration pages alone
+   names the new segment; with `settings`, match `^…/settings/(tags|fields|funnels|stages|general)(/|$)` rather than
+   `^…/settings`, which would also catch a host page there ([CONFIGURATION.md](CONFIGURATION.md#security-req-ui-002)).
 
 ## To 0.19.0
 

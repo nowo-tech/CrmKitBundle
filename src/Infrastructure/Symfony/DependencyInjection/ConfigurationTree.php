@@ -13,6 +13,7 @@ use Nowo\CrmKitBundle\Domain\Value\LostReasonKey;
 use Nowo\CrmKitBundle\Domain\Value\RoleKey;
 use Nowo\CrmKitBundle\Domain\Value\TimeZoneId;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\UiOptions;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Routing\UiRouteLoader;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\NodeBuilder;
 use Symfony\Component\HttpClient\HttpClient;
@@ -158,6 +159,10 @@ final class ConfigurationTree
             ->scalarNode('path')->defaultValue('/crm')
                 ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || !str_starts_with($v, '/'))->thenInvalid('ui.path starts with "/".')->end()
             ->end()
+            ->scalarNode('admin_segment')->defaultValue(UiRouteLoader::DEFAULT_ADMIN_SEGMENT)->info('0.20.0: the URL segment of the administration pages (tags, custom fields, settings, funnels and stages): <ui.path>/<admin_segment>/tags, ... One kebab-case path segment (a-z, 0-9, single hyphens), not one the UI already uses at its top level (' . implode(', ', UiRouteLoader::RESERVED_SEGMENTS) . '). Default admin: the URLs of 0.19. With another segment the Settings page is <ui.path>/<admin_segment>/general (so admin_segment: settings gives <ui.path>/settings/general, never <ui.path>/settings). Route names do not change.')
+                ->validate()->ifTrue(static fn (mixed $v): bool => !UiRouteLoader::adminSegmentValid($v))->thenInvalid('ui.admin_segment is one kebab-case path segment (a-z, 0-9, single hyphens, e.g. "settings") that the UI does not already use at its top level (' . implode(', ', UiRouteLoader::RESERVED_SEGMENTS) . '); got %s.')->end()
+            ->end()
+            ->booleanNode('admin_redirects')->defaultTrue()->info('0.20.0 (with an admin_segment other than admin): the old <ui.path>/admin/... addresses redirect to the new ones, 301 for GET / HEAD and 308 for POST, query string and parameters kept, after the same area check as the pages; the redirect routes come after every host route. false = no redirect routes (the old addresses are no longer routed by the CRM).')->end()
             ->integerNode('page_size')->defaultValue(25)->min(10)->max(100)->end()
             ->scalarNode('layout')->defaultNull()->info('Twig layout of the pages; null = UiKit admin layout.')->end()
             ->enumNode('row_actions')->values(['buttons', 'menu'])->defaultValue('buttons')->info('0.6.0: buttons = every row action as a button (as before); menu = Open and Edit stay as icon buttons, the others (Restore, Move to trash) go into the UiKit row-actions menu, Delete last.')->end()

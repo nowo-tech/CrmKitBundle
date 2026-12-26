@@ -542,6 +542,10 @@ configuration) switch it off or reorder it; the number of results per page and t
 
 ### Admin segment (0.20.0)
 
+`ui.admin_segment` and `ui.admin_redirects` are build-time settings: the routes are compiled into the route cache, so
+they take literal values only (no `%env()%`), and a cache clear applies a change. Later minors may reserve new first
+segments when new UI areas are added; the container build then names the conflict.
+
 Beacon decision D-20261226-14 ("linear menu URLs"). The administration pages — tags, custom fields, settings, funnels
 and stages, with their sub-pages (13 routes: `tags`, `tag_edit`, `fields`, `field_edit`, `settings`, `funnels`,
 `funnel_new`, `funnel_edit`, `stage_new`, `stage_edit`, `stage_move`, `funnel_amount`, `funnel_forecast`) — live under

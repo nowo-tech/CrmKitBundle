@@ -47,8 +47,9 @@ purposes (contract section 6.8) with the same model: no new permission, deny by 
   checks: a `kernel.controller` listener requires `view` on every bundle route (nobody signed in ⇒ the firewall's
   entry point), each action asks its own permission through `CrmKitGuard` and the services ask again.
   **(0.20.0)** The administration pages move with `ui.admin_segment`; the redirects of their old `/admin/…`
-  addresses are bundle routes too, so the firewall and the `view` check run before any redirect (nothing is
-  answered to someone the old page refused), and the redirects come after every host route (lowest priority). An
+  addresses are bundle routes too, so the firewall and the `view` check run before any redirect (the page it
+  leads to then asks its own permission, e.g. `manage`), and the redirects come after every host route (lowest
+  priority). An
   `access_control` rule aimed at the administration pages alone must name the configured segment
   ([CONFIGURATION.md](CONFIGURATION.md#security-req-ui-002)).
   **`security.allow_unauthenticated: true` is a footgun**: it opens the pages to anonymous visitors (actor

@@ -18,6 +18,7 @@
   - [Rows per page and the create dialog (0.8.0)](#rows-per-page-and-the-create-dialog-080)
   - [Filter bars (0.10.2)](#filter-bars-0102)
   - [Import steps opened directly (0.10.3)](#import-steps-opened-directly-0103)
+  - [Admin segment (0.20.0)](#admin-segment-0200)
   - [Area tab icons](#area-tab-icons)
 - [Activities (0.11.0)](#activities-0110)
 - [E-mail templates (0.13.0)](#e-mail-templates-0130)
@@ -115,6 +116,8 @@ nowo_crm_kit:
     ui:
         enabled: false             # routes are opt-in (REQ-UI-001)
         path: /crm                 # starts with "/"; base path of the routes (under the import prefix)
+        admin_segment: admin       # 0.20.0: segment of the administration pages, <path>/<admin_segment>/tags, ...
+        admin_redirects: true      # 0.20.0: with another segment, redirect the old <path>/admin/... (301 / 308)
         page_size: 25              # 10..100, default rows per list page
         layout: null               # Twig layout of the pages; null = UiKit's admin layout
         row_actions: buttons       # 0.6.0: buttons | menu (Restore, Move to trash in the UiKit row-actions menu)
@@ -259,6 +262,14 @@ security:
     access_control:
         - { path: ^/admin/crm, roles: IS_AUTHENTICATED_FULLY }
 ```
+
+**(0.20.0)** The administration pages live under `ui.path` and `ui.admin_segment` (default `admin`), so a rule on the
+CRM's path covers them whatever the segment. A rule written for the administration pages alone names the segment:
+with the default `^/admin/crm/admin/`, with `admin_segment: settings`
+`^/admin/crm/settings/(tags|fields|funnels|stages|general)(/|$)` (not `^/admin/crm/settings`, which would also match
+a host page at `<ui.path>/settings`). The redirects of the old addresses
+([Admin segment](#admin-segment-0200)) are CRM routes under the same path: the firewall and the bundle's area check
+(`view`) run before them, exactly as they ran on the old pages, and the page they lead to asks its own permission.
 
 The 0.1.0 key `access.roles` is gone (see [UPGRADING.md](UPGRADING.md#to-020)); the root key `access_checker` still
 works in 0.2.0 and is removed in 0.3.0.
@@ -528,6 +539,46 @@ configuration) switch it off or reorder it; the number of results per page and t
   menus on row actions (`nowo_ui_kit.theme.context_menus: true`) and the focus-mode toggle
   (`nowo_ui_kit.theme.focus_mode.enabled: true`); without them the kebab menus still work and the toggle renders
   nothing.
+
+### Admin segment (0.20.0)
+
+`ui.admin_segment` and `ui.admin_redirects` are build-time settings: the routes are compiled into the route cache, so
+they take literal values only (no `%env()%`), and a cache clear applies a change. Later minors may reserve new first
+segments when new UI areas are added; the container build then names the conflict.
+
+Beacon decision D-20261226-14 ("linear menu URLs"). The administration pages — tags, custom fields, settings, funnels
+and stages, with their sub-pages (13 routes: `tags`, `tag_edit`, `fields`, `field_edit`, `settings`, `funnels`,
+`funnel_new`, `funnel_edit`, `stage_new`, `stage_edit`, `stage_move`, `funnel_amount`, `funnel_forecast`) — live under
+`<ui.path>/<ui.admin_segment>/`.
+
+```yaml
+nowo_crm_kit:
+    ui:
+        admin_segment: settings    # default admin
+        admin_redirects: true      # default true
+```
+
+- `ui.admin_segment` (default `admin`): one kebab-case path segment (`^[a-z0-9]+(?:-[a-z0-9]+)*$`: a-z, 0-9, single
+  hyphens), checked when the container is built. A first segment the UI already uses under `ui.path` is refused
+  (`companies`, `contacts`, `deals`, `funnels`, `notes`, `links`, `affiliations`, `import`, `next-actions`,
+  `forecast`, `goals`, `quotes`, `products`, `line-items`, `activities`, `templates`). With `admin` the routes are
+  those of 0.19, byte for byte (same paths, methods, requirements, defaults, order; no redirect route).
+- **The Settings page:** `<segment>/settings` with the default `admin` (`/crm/admin/settings`, unchanged), and
+  `<segment>/general` with any other segment. So `admin_segment: settings` gives `/crm/settings/tags`,
+  `/crm/settings/fields`, `/crm/settings/funnels` and `/crm/settings/general`, and the CRM never takes
+  `/crm/settings` itself: the host can put its own page there. The slug follows the segment; it has no option of its
+  own.
+- **Route names do not change** (`nowo_crm_kit_tags`, `nowo_crm_kit_settings`, …): every link the bundle generates,
+  and every `path()` of the host, follows the new addresses with no change.
+- `ui.admin_redirects` (default `true`, only with a segment other than `admin`): every old `<ui.path>/admin/…`
+  address gets a redirect route `nowo_crm_kit_admin_redirect_<name>` with the old route's methods and requirements. It
+  answers **301** for `GET` / `HEAD` and **308** for `POST` (method and body kept), to the same page under the new
+  segment, with the path parameters and the query string (normalised by Symfony) kept; another method answers 405, a
+  path that broke the old requirements 404, as before. The redirect routes are added last with the lowest priority
+  (`PHP_INT_MIN`), so a host route at the same address always wins, and they are CRM routes: the firewall and the area
+  check (`view`; nobody signed in ⇒ the entry point, no tenant / CRM off ⇒ 404, no `view` ⇒ 403) run before the
+  redirect, exactly as on the old pages. `false`: no redirect route (the old addresses are no longer routed by the
+  CRM).
 
 ### Rows per page and the create dialog (0.8.0)
 

@@ -42,6 +42,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Planned as **0.20.0**.
+
+### Added
+
+- **Configurable admin segment** (Beacon decision D-20261226-14, "linear menu URLs"): `ui.admin_segment` (default
+  `admin`) is the URL segment of the 13 administration routes (tags, custom fields, settings, funnels, stages and
+  their sub-pages), `<ui.path>/<ui.admin_segment>/…`. One kebab-case segment, checked at container build; the first
+  segments the UI already uses (`companies`, `deals`, `funnels`, …) are refused. With another segment than `admin`
+  the Settings page is `<segment>/general`, so `admin_segment: settings` gives `<ui.path>/settings/{tags,fields,
+  funnels,general}` and leaves `<ui.path>/settings` to the host. Route names do not change, so generated URLs follow.
+- **Redirects of the old addresses** (`ui.admin_redirects`, default `true`, only with another segment): routes
+  `nowo_crm_kit_admin_redirect_<name>` on every old `<ui.path>/admin/…` path, with the old methods and requirements,
+  answer 301 (GET / HEAD) or 308 (POST) to the new page, path parameters and query string kept
+  (`AdminRedirectController`). Added last with the lowest priority, so they never shadow a host route; the firewall
+  and the area check run before them, as on the old pages.
+
+### Unchanged
+
+- The default `admin` keeps the 0.19 route collection byte for byte (snapshot test
+  `tests/Fixtures/ui-routes-0.19.json`) and adds no route.
+
+### Upgrade
+
+- Nothing to do (UPGRADING "To 0.20.0"). Hosts that move the segment check `access_control` rules aimed at the
+  administration pages alone.
+
 ## [0.19.0] - 2026-12-23
 
 ### Added

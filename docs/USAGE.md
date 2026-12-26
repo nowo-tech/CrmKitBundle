@@ -875,6 +875,11 @@ Under the import prefix and `ui.path` (default `/crm`); names `nowo_crm_kit_<nam
 | `fields`, `field_edit` | `/admin/fields`, `/admin/fields/{id}` (change, archive) | GET, POST | manage |
 | `settings` | `/admin/settings` | GET, POST | manage |
 
+**(0.20.0)** `/admin` in these tables is `ui.admin_segment` (default `admin`), and with any other segment the Settings
+page is `/<segment>/general`: `admin_segment: settings` gives `/settings/tags`, `/settings/fields`, `/settings/funnels`,
+`/settings/general`. The route names stay; the old `/admin/…` addresses redirect (301 for GET / HEAD, 308 for POST)
+unless `ui.admin_redirects: false` ([CONFIGURATION.md](CONFIGURATION.md#admin-segment-0200)).
+
 Templates live under `@NowoCrmKit/` and extend UiKit's page templates; a host overrides one through Symfony's bundle
 template path (`templates/bundles/NowoCrmKitBundle/…`) if it must, but the brand comes from UiKit tokens.
 
@@ -1635,7 +1640,7 @@ lost and trashed deals are not in the forecast.
 | open, its stage mapped | the stage's category | stage |
 | open, stage not mapped | `pipeline` | stage |
 
-- **Stage mapping** (`manage`): *Funnels → Forecast categories* (`/admin/funnels/{id}/forecast`) sets one category per
+- **Stage mapping** (`manage`): *Funnels → Forecast categories* (`/<ui.admin_segment>/funnels/{id}/forecast`, default `/admin/…`) sets one category per
   open stage (never `closed`; won and lost stages have none). Audited `crm.forecast.stage_mapped`; not written to any
   deal's history.
 - **Override** (`edit` on the deal and one of: the deal's owner; a manager of the owner's teams with

@@ -222,6 +222,7 @@ use Nowo\CrmKitBundle\Infrastructure\Symfony\Command\SecretsRotateCommand;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ActivityRecordBlock;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminController;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AdminRedirectController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\CatalogDealBlock;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\ForecastController;
@@ -577,7 +578,7 @@ final class ServiceDefinitions
 
         // HTTP.
         $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn, $quotesOn, self::forecastOn($config)])->tag('routing.loader');
-        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn, $quotesOn, self::forecastOn($config)])->tag('routing.loader');
+        $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn, $quotesOn, self::forecastOn($config), param($p . 'ui.admin_segment'), param($p . 'ui.admin_redirects')])->tag('routing.loader');
         $s->set(PublicRouteLoader::class)->args([$quotesOn, param($p . 'quotes.public_path')])->tag('routing.loader');
         $s->set(DomainExceptionListener::class)->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 32]);
         if (interface_exists(ConflictResponseFormatterInterface::class)) {
@@ -1219,6 +1220,8 @@ final class ServiceDefinitions
         foreach ([ActionType::class, AdminFilterType::class, AffiliationType::class, ConsentType::class, FieldDefinitionType::class, FilterType::class, HostLinkType::class, ImportConfirmType::class, ImportUploadType::class, MergePickType::class, MergeType::class, NoteType::class, RecordType::class, SettingsType::class, TagType::class, TagsAssignType::class] as $type) {
             $s->set($type)->tag('form.type');
         }
+        // 0.20.0: the redirects of the old `<ui.path>/admin/…` addresses (routes only with another `ui.admin_segment`).
+        $s->set(AdminRedirectController::class)->args([service('router')])->public()->tag('controller.service_arguments');
         $s->set(AdminController::class)->args([service(UiSupport::class), service(CrmReaderInterface::class), service(TagServiceInterface::class), service(FieldServiceInterface::class), service(CrmSettingsInterface::class), service(CrmAccess::class), service(RemoteDialogResponder::class)->nullOnInvalid(), $forecast ? service(ForecastServiceInterface::class) : null])->public()->tag('controller.service_arguments');
         if ($forecast) {
             $s->set(ForecastSettingsType::class)->tag('form.type');

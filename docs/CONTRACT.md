@@ -617,6 +617,10 @@ the import prefix **and** `ui.path`.
 | `/{companies\|contacts}/export.csv` **(0.1.0)** | GET | manage |
 | `/admin/settings` **(0.1.0)** | GET, POST | manage |
 
+**(0.20.0)** `/admin` is `ui.admin_segment` (default `admin`); with another segment the settings page is
+`/<segment>/general` and the old `/admin/…` addresses redirect (301 GET / HEAD, 308 POST) unless
+`ui.admin_redirects: false` ([CONFIGURATION.md](CONFIGURATION.md#admin-segment-0200)). Route names do not change.
+
 ### 11.2 Public JSON API (versioned, off by default, Q-O6; **0.3.0**, decided by the owner on 2026-11-19, Q-O16)
 
 `<api.prefix>/crm/v1/{companies,contacts}` (list with filters and keyset cursor, get, create, update, trash),

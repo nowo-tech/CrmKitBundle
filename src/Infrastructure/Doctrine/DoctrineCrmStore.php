@@ -50,6 +50,7 @@ use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_slice;
+use function array_unique;
 use function array_values;
 use function count;
 use function implode;
@@ -470,6 +471,29 @@ final readonly class DoctrineCrmStore implements CrmStoreInterface
     public function note(TenantRef $tenant, string $id): ?Note
     {
         return $this->one(Note::class, $tenant, $id);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function notesByIds(TenantRef $tenant, array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->em()->createQueryBuilder()->select('n')->from(Note::class, 'n')
+            ->where('n.id IN (:ids)')->andWhere('n.tenantId = :tenant')
+            ->setParameter('ids', $ids, ArrayParameterType::STRING)->setParameter('tenant', $tenant->value)
+            ->getQuery()->getResult();
+        $notes = [];
+        foreach ($this->exact($rows, Note::class, $tenant) as $note) {
+            if (in_array($note->getId(), $ids, true)) {
+                $notes[$note->getId()] = $note;
+            }
+        }
+
+        return $notes;
     }
 
     /**

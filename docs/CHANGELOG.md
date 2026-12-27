@@ -45,6 +45,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **The timeline loads the notes of a page in one query.** `timeline` / `crm_timeline` used to read each note entry's
+  note on its own; it now reads every note the page names in one query through the internal port
+  `CrmStoreInterface::notesByIds()`, scoped to the tenant like before. The answer is unchanged: the same fields and
+  order, the same `note_author_id` and `text.note`, and a null `note_author_id` and no `text.note` for a note that is
+  gone, belongs to another tenant or is named by a malformed id.
+
 ## [0.22.0] - 2026-12-27
 
 ### Added

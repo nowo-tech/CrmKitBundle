@@ -230,6 +230,7 @@ final readonly class CrmApiReadOperations
         }
         $support = $this->support->as($call->caller);
         $hidden  = $this->hiddenReferences($call, $entries);
+        $notes   = $this->timelineNotes($support, $call->context->tenant, $entries);
         $items   = [];
         foreach ($entries as $entry) {
             // A record named by an entry's parameters (an affiliation's other side) is shown only when the principal
@@ -244,15 +245,48 @@ final readonly class CrmApiReadOperations
             }
             // 0.22.0 (audit ZQX-L1): a note entry carries the note's current body and its author (`note_author_id`),
             // who may differ from the entry's actor (a manager may edit another person's note).
-            $noteId = $entry->params['note'] ?? null;
-            $note   = in_array($entry->kind, CrmApiPresenter::NOTE_KINDS, true) && is_string($noteId) && RecordId::isValid($noteId)
-                ? $support->read(static fn (): ?Note => $support->store->note($call->context->tenant, $noteId))
-                : null;
+            // 0.22.1: the notes of the page come from one query (timelineNotes), never one per entry.
+            $noteId  = self::timelineNoteId($entry);
+            $note    = $noteId === null ? null : ($notes[$noteId] ?? null);
             $body    = $entry->kind !== ActivityKind::NoteDeleted ? $note?->getBody() : null;
             $items[] = CrmApiPresenter::activity($entry, $body, ActivityView::authorOf($note?->getAuthorId()));
         }
 
         return new CrmApiPage($items, $next);
+    }
+
+    /**
+     * The notes the note entries of a timeline page name, keyed by id, read in one query (0.22.1); a note gone, or of
+     * another tenant, is absent.
+     *
+     * @param list<ActivityView> $entries
+     *
+     * @return array<string, Note>
+     */
+    private function timelineNotes(WriteSupport $support, TenantRef $tenant, array $entries): array
+    {
+        $ids = [];
+        foreach ($entries as $entry) {
+            $id = self::timelineNoteId($entry);
+            if ($id !== null) {
+                $ids[$id] = true;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        return $support->read(static fn (): array => $support->store->notesByIds($tenant, array_keys($ids)));
+    }
+
+    /**
+     * The note a timeline entry is about: a note kind naming a well-formed id, else null.
+     */
+    private static function timelineNoteId(ActivityView $entry): ?string
+    {
+        $id = $entry->params['note'] ?? null;
+
+        return in_array($entry->kind, CrmApiPresenter::NOTE_KINDS, true) && is_string($id) && RecordId::isValid($id) ? $id : null;
     }
 
     /**

@@ -23,7 +23,7 @@ final class QueryCountingConnection extends AbstractConnectionMiddleware
     {
         $this->counter->record($sql);
 
-        return parent::prepare($sql);
+        return new QueryCountingStatement(parent::prepare($sql), $this->counter, $this->counter->last());
     }
 
     public function query(string $sql): Result

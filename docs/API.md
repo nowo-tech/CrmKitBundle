@@ -146,12 +146,15 @@ terms, line names, the name typed, the reason, the user agent) is under `text`.
   the `ETag` is the activity's version). Off, with no route and no tool, while `activities.enabled` is false.
 - **Input** (`CrmApiActivityDraft`): `kind` (`call` | `meeting` | `email`) and `occurred_at` (RFC 3339 instant) are
   required; `title`, `body`, `direction` (`in` | `out`), `outcome` (an `activities.call_outcomes` key),
-  `duration_minutes`, `ends_at`, `timezone` (IANA), `place` and `visibility` (`shared` | `subject_shared` |
-  `owner_only`) are optional. Unknown fields, unknown enum values and malformed instants are 400 `INPUT_002`; the
-  rules of the web's log form (title required for meetings and e-mails, direction for calls and e-mails, the outcome
-  list, a duration of 0–1440, a meeting's slot within 7 days and its zone, a place of ≤ 200 characters or an https
-  URL, an e-mail excerpt of ≤ 500, a non-`shared` visibility on calls and e-mails only) are 422 `INPUT_004` per field
-  (`duration_minutes` for the duration). No attendees, `cancelled`, edit or delete in this release.
+  `duration_minutes`, `ends_at`, `timezone` (IANA) and `place` are optional. Unknown fields (also `visibility`),
+  unknown enum values and malformed instants are 400 `INPUT_002`. An API activity is always `shared`, as the web's log
+  form (which never sets a visibility). The rules of that form (title ≤ 200 and required for meetings and e-mails,
+  direction required for calls and e-mails, the outcome list, a duration of 0–1440 minutes, a meeting's slot within
+  7 days and its zone, a place of ≤ 200 characters or an https URL, a body of ≤ 10 000 characters, an e-mail excerpt
+  of ≤ 500) are 422 `INPUT_004` per field (`duration_minutes` for the duration). A field the kind does not have is 422
+  `INPUT_004` too (`activity_error.not_for_kind`), never silently dropped: `direction` is for calls and e-mails,
+  `outcome` and `duration_minutes` for calls, `ends_at`, `timezone` and `place` for meetings. No attendees,
+  `cancelled`, edit or delete in this release.
 - **Checks.** As `note.add`: 404 `ACCESS_001` out of reach, 403 `TOKEN_001` without an edit-level grant, 403
   `ACCESS_002` without the person's `edit` on the record, 409 `CRM_002` on a merged record. The write is the web's
   (`EngagementService`): the record locked `FOR UPDATE`, `edit` checked again, the timeline entry

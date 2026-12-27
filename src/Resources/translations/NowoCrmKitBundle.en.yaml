@@ -959,6 +959,7 @@ activity_error:
     timezone: "Pick a time zone."
     slot: "A meeting ends after it starts, at most 7 days later."
     place: "A place is up to 200 characters, or an https link."
+    not_for_kind: "This field does not apply to this type of activity."
 call_outcome:
     connected: "Connected"
     left_voicemail: "Left voicemail"

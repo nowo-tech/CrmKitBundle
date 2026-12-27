@@ -525,8 +525,12 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   author person sees the hidden fields (the subject of `owner_only`; the body / excerpt and any link of both): the
   activity feed and record pages, the edit dialog and `edit()` (403 for anyone else; only the author may change the
   visibility), SearchKit's activity group, a contact's GDPR export (hidden fields are null). The record timeline,
-  events and audit entries never carry titles or bodies; the API and MCP have no activity operations. Neutral rows
-  still count.
+  events and audit entries never carry titles or bodies. Neutral rows still count.
+- **(0.21.0) `activity.log` / `crm_activity_log`.** The only activity operation of the API and MCP: it logs a
+  `shared` activity only (no visibility input, as the web's log form), through the web's write: the record is locked
+  `FOR UPDATE` and `edit` is checked again inside the unit. The answer names only the associated companies and deals
+  the principal may view; the others are a `linked_hidden` count. `title`, `body`, `place` and `author` are untrusted
+  text under `text`. There is no API read, edit or delete of activities.
 - **Invariant (a): an anonymised or erased author reveals to nobody.** The rule needs an author id that is a person and
   equal (`===`) to the viewer's id; the anonymised placeholder, a system actor id or a missing id never qualify, on
   either side. Anonymising the author replaces the id and leaves the visibility unchanged: the row never falls back to

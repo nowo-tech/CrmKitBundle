@@ -1324,7 +1324,7 @@ paths:
       x-crm-operation: activity.log
       x-mcp-tool: crm_activity_log
       x-capability: edit
-      description: "Logs a call, a meeting or an e-mail (activities.enabled) with the rules of the web's log form: 422 INPUT_004 per field. A contact's activity is associated with the contact's companies and open deals, a company's with its open deals; `linked` lists those the principal may view, `linked_hidden` counts the others. No attendees yet."
+      description: "Logs a call, a meeting or an e-mail (activities.enabled), always shared, with the rules of the web's log form: 422 INPUT_004 per field, also for a field that does not apply to the kind (activity_error.not_for_kind). A contact's activity is associated with the contact's companies and open deals, a company's with its open deals; `linked` lists those the principal may view, `linked_hidden` counts the others. No attendees yet."
       x-since: 0.21.0
       x-codes:
         - ACCESS_001
@@ -1388,7 +1388,7 @@ paths:
       x-crm-operation: activity.log
       x-mcp-tool: crm_activity_log
       x-capability: edit
-      description: "Logs a call, a meeting or an e-mail (activities.enabled) with the rules of the web's log form: 422 INPUT_004 per field. A contact's activity is associated with the contact's companies and open deals, a company's with its open deals; `linked` lists those the principal may view, `linked_hidden` counts the others. No attendees yet."
+      description: "Logs a call, a meeting or an e-mail (activities.enabled), always shared, with the rules of the web's log form: 422 INPUT_004 per field, also for a field that does not apply to the kind (activity_error.not_for_kind). A contact's activity is associated with the contact's companies and open deals, a company's with its open deals; `linked` lists those the principal may view, `linked_hidden` counts the others. No attendees yet."
       x-since: 0.21.0
       x-codes:
         - ACCESS_001
@@ -5174,11 +5174,13 @@ components:
             - string
             - 'null'
           maxLength: 200
+          description: 'Required for meetings and e-mails (the subject).'
         body:
           type:
             - string
             - 'null'
           maxLength: 10000
+          description: 'Plain text; an e-mail excerpt is at most 500 characters.'
         direction:
           type:
             - string
@@ -5187,39 +5189,36 @@ components:
             - in
             - out
             - null
+          description: 'Calls and e-mails only (required there).'
         outcome:
           type:
             - string
             - 'null'
+          description: 'Calls only: an activities.call_outcomes key.'
         duration_minutes:
           type:
             - integer
             - 'null'
           minimum: 0
           maximum: 1440
+          description: 'Calls only.'
         ends_at:
           type:
             - string
             - 'null'
           format: date-time
+          description: 'Meetings only (required there): after occurred_at, at most 7 days later.'
         timezone:
           type:
             - string
             - 'null'
+          description: 'Meetings only (required there): an IANA zone.'
         place:
           type:
             - string
             - 'null'
           maxLength: 200
-        visibility:
-          type:
-            - string
-            - 'null'
-          enum:
-            - shared
-            - subject_shared
-            - owner_only
-            - null
+          description: 'Meetings only: up to 200 characters, or an https URL.'
     NoteDraft:
       type: object
       required:

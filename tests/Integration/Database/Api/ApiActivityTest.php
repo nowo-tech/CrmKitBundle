@@ -19,7 +19,6 @@ use Nowo\CrmKitBundle\Application\Pipeline\DealService;
 use Nowo\CrmKitBundle\Application\Pipeline\FunnelService;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityDirection;
 use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
-use Nowo\CrmKitBundle\Domain\Enum\ActivityVisibility;
 use Nowo\CrmKitBundle\Domain\Enum\FunnelKind;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Service\EngagementServiceInterface;
@@ -80,11 +79,9 @@ final class ApiActivityTest extends ApiTestCase
         $this->service(EngagementServiceInterface::class)->delete($mailId);
         $this->refused(CrmApiCode::NOT_FOUND, fn (): CrmApiWritten => $this->relations()->logActivity($p, $t, $this->key('m-1'), SubjectType::Company, new RecordId($acme), $this->email()));
 
-        // A meeting with its slot, zone and https place; a private call stays readable to its author.
+        // A meeting with its slot, zone and https place.
         $meeting = $this->item($this->relations()->logActivity($p, $t, $this->key(), SubjectType::Contact, new RecordId($ada), CrmApiActivityDraft::fromArray(['kind' => 'meeting', 'title' => 'Kick-off', 'occurred_at' => '2026-12-21T09:00:00Z', 'ends_at' => '2026-12-21T10:30:00Z', 'timezone' => 'Europe/Madrid', 'place' => 'https://meet.example.com/x'])));
         self::assertSame(['meeting', '2026-12-21T10:30:00.000000+00:00', 'Europe/Madrid', null, 'https://meet.example.com/x'], [$meeting->fact('kind'), $meeting->fact('ends_at'), $meeting->fact('timezone'), $meeting->fact('direction'), $meeting->text['place']]);
-        $private = $this->item($this->relations()->logActivity($p, $t, $this->key(), SubjectType::Contact, new RecordId($ada), new CrmApiActivityDraft(ActivityKind::Call, new DateTimeImmutable('2026-12-21 11:00'), body: 'Salary talk', direction: ActivityDirection::In, visibility: ActivityVisibility::OwnerOnly)));
-        self::assertSame(['owner_only', false, 'Salary talk'], [$private->fact('visibility'), $private->fact('redacted'), $private->text['body']]);
     }
 
     public function testTheWebRulesComeBackPerField(): void
@@ -103,13 +100,20 @@ final class ApiActivityTest extends ApiTestCase
         $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiActivityDraft => CrmApiActivityDraft::fromArray(['kind' => 'call', 'occurred_at' => '2026-12-20 09:00']));
         $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiActivityDraft => CrmApiActivityDraft::fromArray(['kind' => 'call', 'occurred_at' => '2026-12-20T09:00:00Z', 'attendees' => []]));
         $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiActivityDraft => CrmApiActivityDraft::fromArray(['kind' => 'call', 'occurred_at' => '2026-12-20T09:00:00Z', 'direction' => 'up']));
-        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiActivityDraft => CrmApiActivityDraft::fromArray(['kind' => 'call', 'occurred_at' => '2026-12-20T09:00:00Z', 'visibility' => 1]));
+        $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiActivityDraft => CrmApiActivityDraft::fromArray(['kind' => 'call', 'occurred_at' => '2026-12-20T09:00:00Z', 'direction' => 1]));
+        // Always shared, as the web's log form: no visibility field.
+        self::assertSame(['field' => 'visibility'], $this->refused(CrmApiCode::INPUT_MALFORMED, static fn (): CrmApiActivityDraft => CrmApiActivityDraft::fromArray(['kind' => 'call', 'occurred_at' => '2026-12-20T09:00:00Z', 'visibility' => 'shared']))->extra);
         $this->refused(CrmApiCode::INPUT_MALFORMED, fn (): CrmApiWritten => $this->relations()->logActivity($p, $t, $this->key(), SubjectType::Deal, $ada, new CrmApiActivityDraft(ActivityKind::Call, $at, direction: ActivityDirection::Out)));
 
         // The activity rules (422 INPUT_004), named after the API's fields.
         self::assertSame(['fields' => ['direction' => 'error.required']], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Call, $at)))->extra);
         self::assertSame(['fields' => ['outcome' => 'activity_error.outcome', 'duration_minutes' => 'activity_error.duration']], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Call, $at, direction: ActivityDirection::Out, outcome: 'nope', durationMinutes: 2000)))->extra);
-        self::assertSame(['fields' => ['title' => 'error.required', 'timezone' => 'activity_error.timezone', 'visibility' => 'activity_error.visibility']], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Meeting, $at, visibility: ActivityVisibility::OwnerOnly)))->extra);
+        self::assertSame(['fields' => ['title' => 'error.required', 'timezone' => 'activity_error.timezone']], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Meeting, $at)))->extra);
+        // A field the kind does not have is refused, never silently dropped.
+        $off = 'activity_error.not_for_kind';
+        self::assertSame(['fields' => ['direction' => $off, 'outcome' => $off, 'duration_minutes' => $off]], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Meeting, $at, 'Kick-off', direction: ActivityDirection::In, outcome: 'busy', durationMinutes: 5, endsAt: $at->modify('+1 hour'), timezone: 'UTC')))->extra);
+        self::assertSame(['fields' => ['ends_at' => $off, 'timezone' => $off, 'place' => $off]], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Call, $at, direction: ActivityDirection::Out, endsAt: $at, timezone: 'UTC', place: 'Office')))->extra);
+        self::assertSame(['fields' => ['outcome' => $off, 'duration_minutes' => $off]], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Email, $at, 'Hi', direction: ActivityDirection::Out, outcome: 'busy', durationMinutes: 1)))->extra);
         self::assertSame(['fields' => ['title' => 'error.required']], $this->refused(CrmApiCode::INPUT_REFUSED, static fn (): CrmApiWritten => $log(new CrmApiActivityDraft(ActivityKind::Email, $at, direction: ActivityDirection::Out)))->extra);
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_engagement'));
         self::assertSame(0, $this->int('SELECT COUNT(*) FROM nowo_crm_api_idempotency'), 'a refused input keeps no key');

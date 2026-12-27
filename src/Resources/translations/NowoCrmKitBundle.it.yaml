@@ -959,6 +959,7 @@ activity_error:
     timezone: "Scegli un fuso orario."
     slot: "Una riunione termina dopo l'inizio, al massimo 7 giorni dopo."
     place: "Un luogo ha fino a 200 caratteri, oppure è un link https."
+    not_for_kind: "Questo campo non si applica a questo tipo di attività."
 call_outcome:
     connected: "Raggiunto"
     left_voicemail: "Messaggio in segreteria"

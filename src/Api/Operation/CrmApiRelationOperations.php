@@ -174,10 +174,11 @@ final readonly class CrmApiRelationOperations
     }
 
     /**
-     * `crm_activity_log` (0.21.0): logs a call, a meeting or an e-mail on a company or a contact, as the web's log form
-     * does (EngagementService: the record locked, `edit` on it, the same validation, the timeline entry, the audit
-     * entry and the event after the commit). A contact's activity is associated with the contact's companies and open
-     * deals, a company's with its open deals; the answer lists the associated records the principal may view.
+     * `crm_activity_log` (0.21.0): logs a call, a meeting or an e-mail (always `shared`) on a company or a contact,
+     * as the web's log form does (EngagementService: the record locked, `edit` on it, the same validation, the
+     * timeline entry, the audit entry and the event after the commit); a field that does not apply to the kind is 422
+     * `INPUT_004` before the write. A contact's activity is associated with the contact's companies and open deals, a
+     * company's with its open deals; the answer lists the associated records the principal may view.
      */
     public function logActivity(CrmApiPrincipal $principal, TenantRef $tenant, IdempotencyKey $key, SubjectType $type, RecordId $id, CrmApiActivityDraft $activity): CrmApiWritten
     {
@@ -195,6 +196,9 @@ final readonly class CrmApiRelationOperations
             function (CrmApiCall $bound) use ($call, $type, $id, $activity, $activities): CrmApiWritten { // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
                 $subject = $this->records->probe($bound, $type, $id);
                 $bound->require(CrmApiCapability::Edit, $subject);
+                if ($activity->inapplicable() !== []) {
+                    throw CrmApiRefusal::refused($activity->inapplicable());
+                }
                 $activityId = CrmApiErrors::run(static fn (): string => self::apiFields(static fn (): string => $activities->service->as($bound->caller)->log($type, $id->value, $activity->input()))); // @igor-ignore - a stateless service bound to this call only
 
                 return new CrmApiWritten($this->activity($call, $activities, $activityId), false, true, 201);

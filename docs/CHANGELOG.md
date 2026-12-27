@@ -50,8 +50,8 @@ Planned as **0.21.0**.
 - **`activity.log` / `crm_activity_log`** (Beacon MCP ↔ web gap, owner approval 2026-12-27): log a call, a meeting
   or an e-mail on a company or a contact through the API, the one write the web had and the API lacked.
   `CrmApiOperation::ActivityLog` (edit, additive, no base version, since 0.21.0), `CrmApiActivityDraft` (`kind`,
-  `occurred_at`, `title`, `body`, `direction`, `outcome`, `duration_minutes`, `ends_at`, `timezone`, `place`,
-  `visibility`), `CrmApiRelationOperations::logActivity()` and the routes `POST /companies/{id}/activities` and
+  `occurred_at`, `title`, `body`, `direction`, `outcome`, `duration_minutes`, `ends_at`, `timezone`, `place`; always
+  `shared`, as the web's form; a field the kind does not have is 422 `INPUT_004`), `CrmApiRelationOperations::logActivity()` and the routes `POST /companies/{id}/activities` and
   `POST /contacts/{id}/activities`. The write is the web's (`EngagementService`, now with a per-call `as()` binder):
   same validation (422 `INPUT_004` per field), record lock, timeline entry, audit entry and event; idempotent by key.
   The answer lists the associated companies and open deals the principal may view (`linked`, `linked_hidden`).

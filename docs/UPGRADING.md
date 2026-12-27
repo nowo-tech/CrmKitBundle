@@ -43,6 +43,16 @@
 
 ## Unreleased
 
+Planned as **0.21.0**: the API operation `activity.log` (MCP tool `crm_activity_log`). **Nothing to do**: no
+configuration, schema, template or translation change. With `api.enabled` and `activities.enabled` the operation is
+offered (MCP hosts list it from `tests/Contract/crm-api-v1.json`; JSON API `POST /{companies|contacts}/{id}/activities`);
+without `activities.enabled` it is unavailable (404 `ACCESS_001`, no route). An MCP host that mirrors the contract adds
+the tool; the default token capabilities cover it like `crm_note_add` (an edit-level grant).
+
+Hosts that build these classes by hand (not through the container): `CrmApiOperations` takes `activities.enabled` as
+its fifth argument, `CrmApiRouteLoader` as its seventh, and `CrmApiRelationOperations` an optional `CrmApiActivities`
+as its ninth (all default off).
+
 ## To 0.20.0
 
 From **0.19.0**:

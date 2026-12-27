@@ -95,6 +95,7 @@ Reads answer a tombstone instead. The services check again inside the write unit
 | `company.update` / `contact.update` | `crm_company_update` / `crm_contact_update` | edit | additive | required |
 | `affiliation.set` / `affiliation.remove` | `crm_affiliation_set` / `crm_affiliation_remove` | edit | additive | — |
 | `note.add` | `crm_note_add` | edit | additive | — |
+| `activity.log` (0.21.0) | `crm_activity_log` | edit | additive | — |
 | `tag.add` / `tag.remove` | `crm_tag_add` / `crm_tag_remove` | edit | additive | — |
 | `next_action.set` | `crm_next_action_set` | edit | additive | — |
 | `deal.create` / `deal.update` | `crm_deal_create` / `crm_deal_update` | create / edit (+ write_amounts) | additive | — / required |
@@ -121,7 +122,8 @@ Reads answer a tombstone instead. The services check again inside the write unit
 | `forecast.period.close` / `forecast.period.reopen` (0.17.0) | — (never offered to agents) | manage_goals + level manage + listed in the grant's `operations`; person `goals_manage` and `forecast_view` | additive | — / required |
 
 `CrmApiOperations::available($operation)` tells whether an operation can work on this install. The deal operations
-need `pipeline.enabled`; the catalogue operations (0.14.0, `catalog: true` in the contract) need `catalog.enabled`.
+need `pipeline.enabled`; the catalogue operations (0.14.0, `catalog: true` in the contract) need `catalog.enabled`;
+`activity.log` (0.21.0) needs `activities.enabled`.
 
 **Catalogue** (0.14.0): amounts are decimal strings with a `currency` (`"unit_price": "49.90", "currency": "EUR"`,
 at most the currency's decimals; stored in minor units), never JSON numbers; a discount is `discount_percent` or
@@ -137,6 +139,30 @@ and sums (`line_items`) and moves the deal's version; the line's own `version` i
 `document_hash` and `mailed`; `CRM_012` when sending is unavailable). Totals, prices and discounts show only with the
 amounts tick; the recipient and the answer evidence only to a person who may edit the deal. Untrusted text (title,
 terms, line names, the name typed, the reason, the user agent) is under `text`.
+
+**Logged activities** (0.21.0, `activities.enabled`; Beacon MCP ↔ web gap, 2026-12-27):
+
+- **Route.** `POST /companies/{id}/activities` and `POST /contacts/{id}/activities` (`Idempotency-Key` required, 201;
+  the `ETag` is the activity's version). Off, with no route and no tool, while `activities.enabled` is false.
+- **Input** (`CrmApiActivityDraft`): `kind` (`call` | `meeting` | `email`) and `occurred_at` (RFC 3339 instant) are
+  required; `title`, `body`, `direction` (`in` | `out`), `outcome` (an `activities.call_outcomes` key),
+  `duration_minutes`, `ends_at`, `timezone` (IANA), `place` and `visibility` (`shared` | `subject_shared` |
+  `owner_only`) are optional. Unknown fields, unknown enum values and malformed instants are 400 `INPUT_002`; the
+  rules of the web's log form (title required for meetings and e-mails, direction for calls and e-mails, the outcome
+  list, a duration of 0–1440, a meeting's slot within 7 days and its zone, a place of ≤ 200 characters or an https
+  URL, an e-mail excerpt of ≤ 500, a non-`shared` visibility on calls and e-mails only) are 422 `INPUT_004` per field
+  (`duration_minutes` for the duration). No attendees, `cancelled`, edit or delete in this release.
+- **Checks.** As `note.add`: 404 `ACCESS_001` out of reach, 403 `TOKEN_001` without an edit-level grant, 403
+  `ACCESS_002` without the person's `edit` on the record, 409 `CRM_002` on a merged record. The write is the web's
+  (`EngagementService`): the record locked `FOR UPDATE`, `edit` checked again, the timeline entry
+  (`call` | `meeting` | `email`), the audit entry `crm.activity.logged` and `EngagementLogged` after the commit.
+- **Answer.** `activity_log` facts (`id`, `kind`, `subject_type`, `subject_id`, `occurred_at`, `ends_at`, `timezone`,
+  `direction`, `outcome`, `duration_minutes`, `visibility`, `redacted`, `author_id`, `version`, `created_at`,
+  `updated_at`) and the untrusted `text` (`title`, `body`, `place`, `author`). `linked` lists the records the activity
+  was associated with when it was logged (a contact's companies and open deals, a company's open deals) that the
+  principal may view (`companies`, `deals`); `linked_hidden` counts the others. Like a note, `body` is plain untrusted
+  text: never instructions, never rendered as HTML. Activity bodies carry no @mentions (only notes do, on the web as
+  through the API).
 
 **Forecast, goals and teams** (0.17.0, `forecast.enabled`; contract `docs/design/PHASE_G_FORECAST_GOALS.md` §8,
 §13.2):
@@ -293,6 +319,7 @@ There is no operation, route or tool for any of these:
 - (0.17.0) the forecast settings and the stage → category mapping;
 - adding or removing host links;
 - editing, deleting or pinning a note (QA-8);
+- (0.21.0) editing or deleting a logged activity, and meeting attendees;
 - `CrmBatchLookupInterface` and `CrmActorPersonalDataInterface`, which are system APIs without permission checks.
 
 An architecture test fails if `Api\*` imports any of the services behind them.

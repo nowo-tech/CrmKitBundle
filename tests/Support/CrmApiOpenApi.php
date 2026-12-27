@@ -77,6 +77,8 @@ final class CrmApiOpenApi
         'teams'               => 'TeamList',
         'periodClose'         => 'ForecastPeriodAnswer',
         'periodReopen'        => 'ForecastPeriodAnswer',
+        // 0.21.0
+        'logActivity' => 'ActivityLogAnswer',
     ];
 
     /** Request body schema of each writing action. */
@@ -97,6 +99,8 @@ final class CrmApiOpenApi
         'dealForecastSet' => 'ForecastOverride',
         'goalCreate'      => 'GoalDraft',
         'goalUpdate'      => 'GoalChanges',
+        // 0.21.0
+        'logActivity' => 'ActivityDraft',
     ];
 
     /** Query parameters of the list actions. */
@@ -125,6 +129,8 @@ final class CrmApiOpenApi
         'teams'               => 'Every team of the tenant with the person\'s role. R-6: any grant with `read` sees every team name of the tenant.',
         'periodClose'         => 'Not offered to agents (no MCP tool). Needs manage_goals, a manage-level grant that lists forecast.period.close explicitly (never in the default token capabilities) and the person\'s goals_manage and forecast_view. The key gives the period kind (2026-11, 2026-Q1, FY2026). Closing a closed period answers it unchanged.',
         'periodReopen'        => 'Not offered to agents (no MCP tool). As the close, with forecast.period.reopen listed; If-Match is the period\'s version.',
+        // 0.21.0
+        'logActivity' => 'Logs a call, a meeting or an e-mail (activities.enabled), always shared, with the rules of the web\'s log form: 422 INPUT_004 per field, also for a field that does not apply to the kind (activity_error.not_for_kind). A contact\'s activity is associated with the contact\'s companies and open deals, a company\'s with its open deals; `linked` lists those the principal may view, `linked_hidden` counts the others. No attendees yet.',
     ];
 
     /**
@@ -163,7 +169,7 @@ final class CrmApiOpenApi
             if ($operation->needsBaseVersion() !== CrmApiOperation::VERSION_NONE) {
                 $parameters[] = ['$ref' => '#/components/parameters/IfMatch'] + ($operation->needsBaseVersion() === CrmApiOperation::VERSION_REQUIRED ? [] : []);
             }
-            $status    = in_array($action, ['create', 'addNote', 'nextAction', 'dealCreate', 'productCreate', 'lineItemAdd', 'goalCreate'], true) ? '201' : '200';
+            $status    = in_array($action, ['create', 'addNote', 'logActivity', 'nextAction', 'dealCreate', 'productCreate', 'lineItemAdd', 'goalCreate'], true) ? '201' : '200';
             $responses = [$status => ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/' . self::ANSWERS[$action]]]]]];
             if ($action === 'create') {
                 $responses['200'] = ['description' => 'A matching record exists (duplicate: true); nothing was created', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/CreatedAnswer']]]];
@@ -274,6 +280,8 @@ final class CrmApiOpenApi
             'ActivityPage'      => $page('Activity'),
             'Note'              => $item(['id', 'pinned', 'version'], ['id' => ['type' => 'string'], 'pinned' => ['type' => 'boolean'], 'author_id' => $str, 'version' => ['type' => 'integer'], 'created_at' => ['type' => 'string'], 'updated_at' => ['type' => 'string']], ['body' => ['type' => 'string'], 'author' => $str]),
             'NotePage'          => $page('Note'),
+            'ActivityLog'       => $item(['id', 'kind', 'subject_type', 'subject_id', 'occurred_at', 'visibility', 'redacted', 'version', 'linked', 'linked_hidden'], ['id' => ['type' => 'string'], 'kind' => ['type' => 'string', 'enum' => ['call', 'meeting', 'email']], 'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string'], 'occurred_at' => ['type' => 'string', 'format' => 'date-time'], 'ends_at' => $str, 'timezone' => $str, 'direction' => $str, 'outcome' => $str, 'duration_minutes' => ['type' => ['integer', 'null']], 'visibility' => ['type' => 'string'], 'redacted' => ['type' => 'boolean'], 'author_id' => $str, 'version' => ['type' => 'integer'], 'created_at' => ['type' => 'string'], 'updated_at' => ['type' => 'string'], 'linked' => ['type' => 'object', 'required' => ['companies', 'deals'], 'properties' => ['companies' => ['type' => 'array', 'items' => ['type' => 'string']], 'deals' => ['type' => 'array', 'items' => ['type' => 'string']]]], 'linked_hidden' => ['type' => 'integer']], ['title' => $str, 'body' => $str, 'place' => $str, 'author' => $str]),
+            'ActivityLogAnswer' => $answer('ActivityLog'),
             'NoteAnswer'        => $answer('Note'),
             'Tag'               => $item(['id', 'colour', 'version'], ['id' => ['type' => 'string'], 'colour' => ['type' => 'string'], 'version' => ['type' => 'integer']], ['name' => ['type' => 'string']]),
             'TagList'           => $list('Tag'),
@@ -289,6 +297,7 @@ final class CrmApiOpenApi
             'RecordDraft'       => ['type' => 'object', 'additionalProperties' => false, 'x-untrusted-input' => true, 'description' => 'The core fields of a company or contact, custom, roles, tag_ids, owner (me | none | an actor id); contacts also company (a CompanyLink).', 'properties' => ['custom' => ['type' => 'object'], 'roles' => ['type' => 'array', 'items' => ['type' => 'string']], 'tag_ids' => ['type' => 'array', 'items' => ['type' => 'string']], 'owner' => ['type' => 'string'], 'company' => ['$ref' => '#/components/schemas/CompanyLink']]],
             'RecordChanges'     => ['type' => 'object', 'additionalProperties' => false, 'description' => 'As RecordDraft without company; a field not sent keeps its value.', 'properties' => ['custom' => ['type' => 'object'], 'roles' => ['type' => 'array'], 'tag_ids' => ['type' => 'array'], 'owner' => ['type' => 'string']]],
             'CompanyLink'       => ['type' => 'object', 'additionalProperties' => false, 'properties' => ['company_id' => ['type' => 'string'], 'role' => $str, 'primary' => ['type' => ['boolean', 'null']], 'primary_contact' => ['type' => ['boolean', 'null']], 'purposes' => ['type' => ['array', 'null']]]],
+            'ActivityDraft'     => ['type' => 'object', 'required' => ['kind', 'occurred_at'], 'additionalProperties' => false, 'properties' => ['kind' => ['type' => 'string', 'enum' => ['call', 'meeting', 'email']], 'occurred_at' => ['type' => 'string', 'format' => 'date-time'], 'title' => ['type' => ['string', 'null'], 'maxLength' => 200, 'description' => 'Required for meetings and e-mails (the subject).'], 'body' => ['type' => ['string', 'null'], 'maxLength' => 10000, 'description' => 'Plain text; an e-mail excerpt is at most 500 characters.'], 'direction' => ['type' => ['string', 'null'], 'enum' => ['in', 'out', null], 'description' => 'Calls and e-mails only (required there).'], 'outcome' => ['type' => ['string', 'null'], 'description' => 'Calls only: an activities.call_outcomes key.'], 'duration_minutes' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => 1440, 'description' => 'Calls only.'], 'ends_at' => ['type' => ['string', 'null'], 'format' => 'date-time', 'description' => 'Meetings only (required there): after occurred_at, at most 7 days later.'], 'timezone' => ['type' => ['string', 'null'], 'description' => 'Meetings only (required there): an IANA zone.'], 'place' => ['type' => ['string', 'null'], 'maxLength' => 200, 'description' => 'Meetings only: up to 200 characters, or an https URL.']]],
             'NoteDraft'         => ['type' => 'object', 'required' => ['body'], 'additionalProperties' => false, 'properties' => ['body' => ['type' => 'string', 'maxLength' => 10000]]],
             'NextActionDraft'   => ['type' => 'object', 'required' => ['title', 'due_at'], 'additionalProperties' => false, 'properties' => ['title' => ['type' => 'string', 'maxLength' => 200], 'due_at' => ['type' => 'string', 'format' => 'date-time'], 'assignee' => $str]],
             'DealDraft'         => ['type' => 'object', 'required' => ['title', 'funnel_id', 'stage_id'], 'additionalProperties' => false, 'properties' => ['title' => ['type' => 'string'], 'funnel_id' => ['type' => 'string'], 'stage_id' => ['type' => 'string'], 'company_id' => $str, 'contact_id' => $str, 'owner' => $str, 'amount' => $str, 'currency' => $str, 'probability' => ['type' => ['integer', 'null']], 'expected_close' => $str]],

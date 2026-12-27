@@ -7,6 +7,7 @@ namespace Nowo\CrmKitBundle\Application\Engagement;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use Nowo\CrmKitBundle\Application\Access\CrmCallerInterface;
 use Nowo\CrmKitBundle\Application\Access\JobCaller;
 use Nowo\CrmKitBundle\Application\CrmContext;
 use Nowo\CrmKitBundle\Application\Engagement\Port\EngagementStoreInterface;
@@ -94,6 +95,17 @@ final readonly class EngagementService implements EngagementServiceInterface, En
         private ?CompanySourceTwins $twins = null,
         private ?ExternalRefHooksInterface $refs = null,
     ) {
+    }
+
+    /**
+     * A copy bound to `$caller` for one call (0.21.0: an API principal, as {@see NoteService::as()}); never assigned
+     * to a property.
+     *
+     * @internal
+     */
+    public function as(CrmCallerInterface $caller): self
+    {
+        return new self($this->support->as($caller), $this->engagements, $this->directory, $this->callOutcomes, $this->pipeline, $this->checker, $this->twins, $this->refs);
     }
 
     /**

@@ -71,6 +71,8 @@ enum CrmApiOperation: string
     case TeamsList            = 'teams.list';
     case ForecastPeriodClose  = 'forecast.period.close';
     case ForecastPeriodReopen = 'forecast.period.reopen';
+    // 0.21.0: log a call, a meeting or an e-mail (`activities.enabled`; Beacon MCP ↔ web gap, 2026-12-27).
+    case ActivityLog = 'activity.log';
 
     public const KIND_READ = 'read';
 
@@ -142,6 +144,7 @@ enum CrmApiOperation: string
             self::GoalUpdate          => 'crm_goal_update',
             self::GoalDelete          => 'crm_goal_delete',
             self::TeamsList           => 'crm_teams',
+            self::ActivityLog         => 'crm_activity_log',
             // 0.17.0: never offered to agents.
             self::LinksList, self::AffiliationsList, self::Identity, self::ForecastPeriodClose, self::ForecastPeriodReopen => null,
         };
@@ -158,10 +161,10 @@ enum CrmApiOperation: string
             self::CompanyCreate, self::ContactCreate, self::DealCreate, self::ProductCreate => CrmApiCapability::Create,
             self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd,
             self::TagAdd, self::TagRemove, self::NextActionSet, self::DealUpdate, self::DealMoveStage, self::ProductUpdate, self::LineItemAdd, self::LineItemUpdate,
-            self::LineItemRemove, self::QuoteCreate, self::QuoteUpdate, self::QuoteRevise, self::QuoteSend, self::DealForecastSet => CrmApiCapability::Edit,
-            self::GoalCreate, self::GoalUpdate, self::GoalDelete, self::ForecastPeriodClose, self::ForecastPeriodReopen           => CrmApiCapability::ManageGoals,
-            self::RecordTrash, self::DealTrash, self::QuoteDelete                                                                 => CrmApiCapability::Trash,
-            default                                                                                                               => CrmApiCapability::Read,
+            self::LineItemRemove, self::QuoteCreate, self::QuoteUpdate, self::QuoteRevise, self::QuoteSend, self::DealForecastSet, self::ActivityLog => CrmApiCapability::Edit,
+            self::GoalCreate, self::GoalUpdate, self::GoalDelete, self::ForecastPeriodClose, self::ForecastPeriodReopen                              => CrmApiCapability::ManageGoals,
+            self::RecordTrash, self::DealTrash, self::QuoteDelete                                                                                    => CrmApiCapability::Trash,
+            default                                                                                                                                  => CrmApiCapability::Read,
         };
     }
 
@@ -265,6 +268,14 @@ enum CrmApiOperation: string
     }
 
     /**
+     * Whether the operation belongs to the logged activities (0.21.0; unavailable while `activities.enabled` is false).
+     */
+    public function activities(): bool
+    {
+        return $this === self::ActivityLog;
+    }
+
+    /**
      * Whether a grant covers the operation only when the host lists it explicitly ({@see CrmApiGrant::$operations};
      * 0.17.0: the period close and reopen, never in the default token capabilities).
      */
@@ -287,10 +298,11 @@ enum CrmApiOperation: string
     public function since(): string
     {
         return match (true) {
-            $this->forecast() => '0.17.0',
-            $this->quotes()   => '0.16.0',
-            $this->catalog()  => '0.14.0',
-            default           => '0.3.0',
+            $this->activities() => '0.21.0',
+            $this->forecast()   => '0.17.0',
+            $this->quotes()     => '0.16.0',
+            $this->catalog()    => '0.14.0',
+            default             => '0.3.0',
         };
     }
 
@@ -328,8 +340,8 @@ enum CrmApiOperation: string
             self::GoalCreate                                        => [CrmApiCode::LIMIT, CrmApiCode::PERIOD_CLOSED],
             self::GoalUpdate, self::GoalDelete                      => [CrmApiCode::PERIOD_CLOSED],
             self::CompanyGet, self::ContactGet, self::Timeline, self::NotesList, self::ConsentsGet, self::LinksList, self::AffiliationsList,
-            self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd, self::TagAdd, self::TagRemove, self::RecordTrash => [CrmApiCode::MERGED],
-            default                                                                                                                                                  => [],
+            self::CompanyUpdate, self::ContactUpdate, self::AffiliationSet, self::AffiliationRemove, self::NoteAdd, self::TagAdd, self::TagRemove, self::RecordTrash, self::ActivityLog => [CrmApiCode::MERGED],
+            default                                                                                                                                                                     => [],
         }];
     }
 }

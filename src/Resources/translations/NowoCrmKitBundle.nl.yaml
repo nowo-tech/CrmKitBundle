@@ -959,6 +959,7 @@ activity_error:
     timezone: "Kies een tijdzone."
     slot: "Een afspraak eindigt na het begin, hoogstens 7 dagen later."
     place: "Een plaats heeft tot 200 tekens, of is een https-link."
+    not_for_kind: "Dit veld geldt niet voor dit type activiteit."
 call_outcome:
     connected: "Bereikt"
     left_voicemail: "Voicemail ingesproken"

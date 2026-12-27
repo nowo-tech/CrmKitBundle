@@ -8,6 +8,7 @@ use JsonException;
 use JsonSerializable;
 use Nowo\CrmKitBundle\Api\CrmApiPrincipal;
 use Nowo\CrmKitBundle\Api\CrmApiRefusal;
+use Nowo\CrmKitBundle\Api\Input\CrmApiActivityDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiAffiliationSpec;
 use Nowo\CrmKitBundle\Api\Input\CrmApiCursor;
 use Nowo\CrmKitBundle\Api\Input\CrmApiDealChanges;
@@ -219,6 +220,14 @@ final readonly class CrmApiController
         $note = CrmApiNoteDraft::fromArray($this->body($request));
 
         return $this->written($this->relations->addNote($this->principal($request), $this->tenant($request), $this->key($request), $this->type($request), $this->id($request), $note)); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
+    /** `POST /{companies|contacts}/{id}/activities` (0.21.0, `activities.enabled`). */
+    public function logActivity(Request $request): JsonResponse
+    {
+        $activity = CrmApiActivityDraft::fromArray($this->body($request));
+
+        return $this->written($this->relations->logActivity($this->principal($request), $this->tenant($request), $this->key($request), $this->type($request), $this->id($request), $activity)); // @igor-ignore - a stateless operation service; the call keeps nothing
     }
 
     /** `PUT` / `DELETE /{companies|contacts}/{id}/tags/{tagId}`. */

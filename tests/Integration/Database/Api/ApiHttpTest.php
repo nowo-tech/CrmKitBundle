@@ -207,9 +207,10 @@ final class ApiHttpTest extends ApiTestCase
         self::assertTrue((new CrmApiRouteLoader(true, '/api/crm/v1'))->supports('.', CrmApiRouteLoader::TYPE));
         self::assertCount(0, (new CrmApiRouteLoader(false, '/x'))->load('.'));
         self::assertLessThan(count(CrmApiRouteLoader::routes()), (new CrmApiRouteLoader(true, '/x', false))->load('.')->count());
-        self::assertCount(count(CrmApiRouteLoader::routes()) - 28, (new CrmApiRouteLoader(true, '/x', true))->load('.'));
-        self::assertCount(count(CrmApiRouteLoader::routes()) - 20, (new CrmApiRouteLoader(true, '/x', true, true))->load('.'));
-        self::assertCount(count(CrmApiRouteLoader::routes()) - 13, (new CrmApiRouteLoader(true, '/x', true, true, true))->load('.'));
-        self::assertCount(count(CrmApiRouteLoader::routes()), (new CrmApiRouteLoader(true, '/x', true, true, true, true))->load('.'));
+        self::assertCount(count(CrmApiRouteLoader::routes()) - 30, (new CrmApiRouteLoader(true, '/x', true))->load('.'));
+        self::assertCount(count(CrmApiRouteLoader::routes()) - 22, (new CrmApiRouteLoader(true, '/x', true, true))->load('.'));
+        self::assertCount(count(CrmApiRouteLoader::routes()) - 15, (new CrmApiRouteLoader(true, '/x', true, true, true))->load('.'));
+        self::assertCount(count(CrmApiRouteLoader::routes()) - 2, (new CrmApiRouteLoader(true, '/x', true, true, true, true))->load('.'));
+        self::assertCount(count(CrmApiRouteLoader::routes()), (new CrmApiRouteLoader(true, '/x', true, true, true, true, true))->load('.'));
     }
 }

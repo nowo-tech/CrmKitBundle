@@ -959,6 +959,7 @@ activity_error:
     timezone: "Wählen Sie eine Zeitzone."
     slot: "Ein Meeting endet nach seinem Beginn, höchstens 7 Tage später."
     place: "Ein Ort hat bis zu 200 Zeichen oder ist ein https-Link."
+    not_for_kind: "Dieses Feld gilt nicht für diese Art von Aktivität."
 call_outcome:
     connected: "Erreicht"
     left_voicemail: "Auf Mailbox gesprochen"

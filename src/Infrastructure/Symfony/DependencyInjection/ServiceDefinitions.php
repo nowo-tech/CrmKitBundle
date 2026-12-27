@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection;
 
+use Nowo\CrmKitBundle\Api\Operation\CrmApiActivities;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalog;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCatalogOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiCursorCodec;
@@ -577,7 +578,7 @@ final class ServiceDefinitions
         $s->set(CountersRebuildCommand::class)->args([service(CrmStoreInterface::class), service(PlanCounter::class), service(TransactionRunnerInterface::class), $housekeeping])->tag('console.command');
 
         // HTTP.
-        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn, $quotesOn, self::forecastOn($config)])->tag('routing.loader');
+        $s->set(CrmApiRouteLoader::class)->args([param($p . 'api.http.enabled'), param($p . 'api_path'), param($p . 'pipeline.enabled'), $catalogOn, $quotesOn, self::forecastOn($config), $activities])->tag('routing.loader');
         $s->set(UiRouteLoader::class)->args([param($p . 'ui.enabled'), param($p . 'ui.path'), param($p . 'pipeline.enabled'), param($p . 'import.hubspot.enabled'), param($p . 'activities.enabled'), param($p . 'templates.enabled'), $catalogOn, $quotesOn, self::forecastOn($config), param($p . 'ui.admin_segment'), param($p . 'ui.admin_redirects')])->tag('routing.loader');
         $s->set(PublicRouteLoader::class)->args([$quotesOn, param($p . 'quotes.public_path')])->tag('routing.loader');
         $s->set(DomainExceptionListener::class)->tag('kernel.event_listener', ['event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 32]);
@@ -632,7 +633,7 @@ final class ServiceDefinitions
                 ->tag('kernel.event_listener', ['event' => self::WORKER_MESSAGE_FAILED, 'method' => 'clear', 'priority' => -2048]);
         }
         if ($api) {
-            self::api($container, $pipeline, $catalog, $quotesOn, self::forecastFallback($config), $forecastOn);
+            self::api($container, $pipeline, $catalog, $quotesOn, self::forecastFallback($config), $forecastOn, $activities);
         }
         if ($ui) {
             self::ui($container, self::tabIcons($config['ui']), $templates, $catalog, $forecastOn);
@@ -1085,7 +1086,7 @@ final class ServiceDefinitions
      * The API (0.3.0, only with `api.enabled`): the operations, the principal caller, the idempotency store and, with
      * `api.http.enabled`, the `/crm/v1` routes' controller and error listener.
      */
-    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false, bool $quotes = false, bool $forecastFallback = false, bool $forecast = false): void
+    private static function api(ContainerConfigurator $container, bool $pipeline, bool $catalog = false, bool $quotes = false, bool $forecastFallback = false, bool $forecast = false, bool $activities = false): void
     {
         $s = $container->services();
         $p = self::P;
@@ -1093,7 +1094,7 @@ final class ServiceDefinitions
         $s->alias(CrmApiIdempotencyStoreInterface::class, DoctrineCrmApiIdempotencyStore::class)->public();
         $s->set(PrincipalCallerFactory::class)->args([service(CrmKitAccessCheckerInterface::class), service(CrmResourceAccessChecker::class), service(ScopedRecordVisibility::class), service(CrmActorDirectoryInterface::class), service(CrmActorResolverInterface::class), $forecastFallback]);
         $s->alias(CrmApiCallerFactoryInterface::class, PrincipalCallerFactory::class)->public();
-        $s->set(CrmApiOperations::class)->args([$pipeline, $catalog, $quotes, $forecast])->public();
+        $s->set(CrmApiOperations::class)->args([$pipeline, $catalog, $quotes, $forecast, $activities])->public();
         $s->set(CrmApiGuard::class)->args([service(CrmAccess::class), service(CrmApiCallerFactoryInterface::class), service(CrmApiOperations::class)]);
         $s->set(CrmApiIdempotency::class)->args([service(CrmApiIdempotencyStoreInterface::class), service($p . 'clock'), param($p . 'api.idempotency_ttl_seconds')]);
         $s->set(CrmApiWriter::class)->args([service(CrmApiGuard::class), service(CrmApiIdempotency::class)]);
@@ -1104,7 +1105,13 @@ final class ServiceDefinitions
             $pipe = service(CrmApiPipeline::class);
         }
         $s->set(CrmApiReadOperations::class)->args([service(CrmApiGuard::class), service(CrmApiRecords::class), service(WriteSupport::class), service(CrmReader::class), service(RecordViews::class), service(CrmApiCursorCodec::class), service(CrmApiOperations::class), param($p . 'gdpr.purposes'), $pipe])->public();
-        $s->set(CrmApiRelationOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), service(RecordService::class), service(NoteService::class), service(TagService::class), service(RecordViews::class), service(WriteSupport::class)])->public();
+        // 0.21.0: activity.log (the activity services only with activities.enabled; the deals store with the funnels).
+        $act = null;
+        if ($activities) {
+            $s->set(CrmApiActivities::class)->args([service(EngagementService::class), service(EngagementStoreInterface::class), $pipeline ? service(PipelineStoreInterface::class) : null]);
+            $act = service(CrmApiActivities::class);
+        }
+        $s->set(CrmApiRelationOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), service(RecordService::class), service(NoteService::class), service(TagService::class), service(RecordViews::class), service(WriteSupport::class), $act])->public();
         $s->set(CrmApiRecordOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiRecords::class), service(CrmApiReadOperations::class), service(RecordService::class), service(CrmReader::class), service(WriteSupport::class)])->public();
         $s->set(CrmApiDealOperations::class)->args([service(CrmApiGuard::class), service(CrmApiWriter::class), service(CrmApiCursorCodec::class), $pipe])->public();
         $cat = null;

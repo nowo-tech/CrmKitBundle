@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.22.0](#to-0220)
 - [To 0.21.0](#to-0210)
 - [To 0.20.0](#to-0200)
 - [To 0.19.0](#to-0190)
@@ -43,6 +44,14 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.22.0
+
+From **0.21.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
 
 From **0.21.0**: **nothing to do**; no schema, template or translation change.
 

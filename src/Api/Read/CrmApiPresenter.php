@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Api\Read;
 
+use Nowo\CrmKitBundle\Api\Port\CrmApiTenant;
+use Nowo\CrmKitBundle\Domain\Enum\ActivityKind;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Read\ActivityView;
 use Nowo\CrmKitBundle\Domain\Read\AffiliationView;
@@ -33,6 +35,7 @@ use Nowo\CrmKitBundle\Domain\Value\Money;
 use function array_map;
 use function array_slice;
 use function count;
+use function in_array;
 
 /**
  * Builds the API's read models from the CRM's views (0.3.0, design §6.4): facts apart from untrusted text
@@ -127,18 +130,40 @@ final class CrmApiPresenter
         return new CrmApiItem('hit', ['type' => $view->type->value, 'id' => $view->id, 'status' => $view->status->value, 'owner_id' => $view->ownerId, 'roles' => $view->roles], ['label' => $view->label]);
     }
 
+    /** The timeline kinds about a note (0.22.0: they carry `note_author_id`). */
+    public const NOTE_KINDS = [ActivityKind::NoteAdded, ActivityKind::NoteEdited, ActivityKind::NoteDeleted];
+
     /**
-     * A timeline entry (`via` / `token` and every other param are text: they may hold names).
+     * A timeline entry (`via` / `token` and every other param are text: they may hold names). **(0.22.0)** `author_id`
+     * is the person id of the entry's actor, null for a system row (a system actor, an anonymised person, no actor):
+     * the person whose name `actor` shows, so a host can hide the entries of an author whose processing is restricted.
+     * A note entry (`note_added`, `note_edited`, `note_deleted`) also carries `note_author_id`: the current author of
+     * the note whose current body `note` shows (null when the note is gone, or its author is a system actor or
+     * anonymised).
      */
-    public static function activity(ActivityView $view, ?string $noteBody): CrmApiItem
+    public static function activity(ActivityView $view, ?string $noteBody, ?string $noteAuthorId = null): CrmApiItem
     {
-        return new CrmApiItem('activity', [
+        $facts = [
             'id'           => $view->id,
             'subject_type' => $view->subjectType->value,
             'subject_id'   => $view->subjectId,
             'kind'         => $view->kind->value,
             'occurred_at'  => CrmApiTime::format($view->occurredAt),
-        ], ['subject_label' => $view->subjectLabel, 'actor' => $view->actorName, 'params' => $view->params, 'note' => $noteBody]);
+            'author_id'    => $view->authorId,
+        ];
+        if (in_array($view->kind, self::NOTE_KINDS, true)) {
+            $facts['note_author_id'] = $noteAuthorId;
+        }
+
+        return new CrmApiItem('activity', $facts, ['subject_label' => $view->subjectLabel, 'actor' => $view->actorName, 'params' => $view->params, 'note' => $noteBody]);
+    }
+
+    /**
+     * A tenant of `tenants.list` (0.22.0): its id and key; the name is untrusted text (a person typed it).
+     */
+    public static function tenant(CrmApiTenant $tenant): CrmApiItem
+    {
+        return new CrmApiItem('tenant', ['id' => $tenant->tenant->value, 'key' => $tenant->key], ['name' => $tenant->name]);
     }
 
     /**

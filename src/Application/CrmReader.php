@@ -179,6 +179,7 @@ final readonly class CrmReader implements CrmReaderInterface
                     $params,
                     $a->getOccurredAt(),
                     SystemActor::isSystemId($actor),
+                    ActivityView::authorOf($actor),
                 );
             }, $entries);
         });

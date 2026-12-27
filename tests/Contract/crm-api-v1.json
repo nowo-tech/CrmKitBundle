@@ -1590,6 +1590,25 @@
                 "CRM_002"
             ],
             "since": "0.21.0"
+        },
+        {
+            "operation": "tenants.list",
+            "tool": "crm_tenant_list",
+            "capability": "read",
+            "kind": "read",
+            "idempotent": true,
+            "idempotency_key": "none",
+            "base_version": "none",
+            "ticks": [],
+            "pipeline": false,
+            "paged": true,
+            "codes": [
+                "ACCESS_001",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_003"
+            ],
+            "since": "0.22.0"
         }
     ]
 }

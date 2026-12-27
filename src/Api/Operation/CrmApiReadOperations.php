@@ -13,6 +13,8 @@ use Nowo\CrmKitBundle\Api\Input\CrmApiPageRequest;
 use Nowo\CrmKitBundle\Api\Input\CrmApiSearchQuery;
 use Nowo\CrmKitBundle\Api\Input\CrmApiSort;
 use Nowo\CrmKitBundle\Api\Input\CrmApiStageFilter;
+use Nowo\CrmKitBundle\Api\Port\CrmApiTenant;
+use Nowo\CrmKitBundle\Api\Port\CrmApiTenantDirectoryInterface;
 use Nowo\CrmKitBundle\Api\Read\CrmApiItem;
 use Nowo\CrmKitBundle\Api\Read\CrmApiList;
 use Nowo\CrmKitBundle\Api\Read\CrmApiPage;
@@ -54,8 +56,9 @@ use function usort;
 
 /**
  * The read operations of the API (0.3.0, design §6.2): search, one company or contact, timeline, notes, consents,
- * tags, links, affiliations and identity. Every call runs the guard, reads through the same store queries and
- * visibility filter as the pages, and pages its lists with sealed keyset cursors. Stateless.
+ * tags, links, affiliations, identity and **(0.22.0)** the principal's tenants. Every call runs the guard, reads
+ * through the same store queries and visibility filter as the pages, and pages its lists with sealed keyset cursors.
+ * Stateless.
  */
 final readonly class CrmApiReadOperations
 {
@@ -64,6 +67,7 @@ final readonly class CrmApiReadOperations
 
     /**
      * @param list<string> $consentPurposes `gdpr.purposes`
+     * @param CrmApiTenantDirectoryInterface|null $tenants (0.22.0) the candidates of `tenants.list` (null: none)
      */
     public function __construct(
         private CrmApiGuard $guard,
@@ -75,6 +79,7 @@ final readonly class CrmApiReadOperations
         private CrmApiOperations $operations,
         private array $consentPurposes = [],
         private ?CrmApiPipeline $pipeline = null,
+        private ?CrmApiTenantDirectoryInterface $tenants = null,
     ) {
     }
 
@@ -234,14 +239,17 @@ final readonly class CrmApiReadOperations
                 if (is_string($named) && isset($hidden[$type->value . ':' . $named])) {
                     $params         = $entry->params;
                     $params[$param] = null;
-                    $entry          = new ActivityView($entry->id, $entry->subjectType, $entry->subjectId, $entry->subjectLabel, $entry->kind, $entry->actorName, $params, $entry->occurredAt, $entry->systemActor);
+                    $entry          = new ActivityView($entry->id, $entry->subjectType, $entry->subjectId, $entry->subjectLabel, $entry->kind, $entry->actorName, $params, $entry->occurredAt, $entry->systemActor, $entry->authorId);
                 }
             }
+            // 0.22.0 (audit ZQX-L1): a note entry carries the note's current body and its author (`note_author_id`),
+            // who may differ from the entry's actor (a manager may edit another person's note).
             $noteId = $entry->params['note'] ?? null;
-            $body   = in_array($entry->kind, [ActivityKind::NoteAdded, ActivityKind::NoteEdited], true) && is_string($noteId) && RecordId::isValid($noteId)
-                ? $support->read(static fn (): ?string => $support->store->note($call->context->tenant, $noteId)?->getBody())
+            $note   = in_array($entry->kind, CrmApiPresenter::NOTE_KINDS, true) && is_string($noteId) && RecordId::isValid($noteId)
+                ? $support->read(static fn (): ?Note => $support->store->note($call->context->tenant, $noteId))
                 : null;
-            $items[] = CrmApiPresenter::activity($entry, $body);
+            $body    = $entry->kind !== ActivityKind::NoteDeleted ? $note?->getBody() : null;
+            $items[] = CrmApiPresenter::activity($entry, $body, ActivityView::authorOf($note?->getAuthorId()));
         }
 
         return new CrmApiPage($items, $next);
@@ -364,6 +372,49 @@ final readonly class CrmApiReadOperations
     }
 
     /**
+     * `crm_tenant_list` (0.22.0, MCP discovery): the tenants where the CRM is on for the principal, by name, keyset-paged.
+     * The candidates come from {@see CrmApiTenantDirectoryInterface}; a candidate the principal's reach leaves out, whose
+     * CRM is off or unknown, or where the grant or the person may not `read`, is left out (never refused), so the list
+     * reveals nothing the principal could not open. Each item is the tenant's id, key and (untrusted) name only.
+     */
+    public function tenants(CrmApiPrincipal $principal, CrmApiPageRequest $page): CrmApiPage
+    {
+        $filter = CrmApiCursorCodec::filterHash([]);
+        $key    = $page->cursor instanceof CrmApiCursor ? $this->cursors->open($page->cursor, CrmApiOperation::TenantsList, $filter) : null;
+        if ($key !== null && (!is_string($key['v'] ?? null) || !is_string($key['id'] ?? null))) {
+            throw CrmApiRefusal::of('INPUT_003');
+        }
+        $sortKey    = static fn (CrmApiTenant $t): string => mb_strtolower($t->name, 'UTF-8');
+        $candidates = [];
+        foreach (array_slice($this->tenants?->tenantsOf($principal) ?? [], 0, CrmApiTenantDirectoryInterface::MAX_TENANTS) as $tenant) {
+            $candidates[$tenant->tenant->value] ??= $tenant;
+        }
+        $candidates = array_values($candidates);
+        usort($candidates, static fn (CrmApiTenant $a, CrmApiTenant $b): int => strcmp($sortKey($a), $sortKey($b)) ?: strcmp($a->tenant->value, $b->tenant->value));
+        $found = [];
+        $next  = null;
+        foreach ($candidates as $tenant) {
+            if ($key !== null && (strcmp($sortKey($tenant), $key['v']) ?: strcmp($tenant->tenant->value, $key['id'])) <= 0) {
+                continue;
+            }
+            try {
+                $this->guard->call($principal, $tenant->tenant, CrmApiOperation::TenantsList)->require(CrmApiCapability::Read);
+            } catch (CrmApiRefusal) {
+                continue;
+            }
+            if (count($found) === $page->limit) {
+                $last = $found[$page->limit - 1];
+                $next = $this->cursors->seal(CrmApiOperation::TenantsList, $filter, ['v' => $sortKey($last), 'id' => $last->tenant->value]);
+
+                break;
+            }
+            $found[] = $tenant;
+        }
+
+        return new CrmApiPage(array_map(CrmApiPresenter::tenant(...), $found), $next);
+    }
+
+    /**
      * One record, or its tombstone.
      */
     private function record(CrmApiOperation $operation, SubjectType $type, CrmApiPrincipal $principal, TenantRef $tenant, RecordId $id): CrmApiItem
@@ -434,7 +485,7 @@ final readonly class CrmApiReadOperations
         $rows    = $support->read(static fn (): array => $support->store->activities($call->context->tenant, [[SubjectType::Deal, $id]], $limit, $before));
         $names   = $this->views->actorNames($call->context->tenant, array_map(static fn (Activity $a): ?string => $a->getActorId(), $rows));
 
-        return array_map(static fn (Activity $a): ActivityView => new ActivityView($a->getId(), $a->getSubjectType(), $a->getSubjectId(), null, $a->getKind(), ActivityView::actorLabel($a->getActorId(), $a->getParams(), $names), $a->getParams(), $a->getOccurredAt(), SystemActor::isSystemId($a->getActorId())), $rows);
+        return array_map(static fn (Activity $a): ActivityView => new ActivityView($a->getId(), $a->getSubjectType(), $a->getSubjectId(), null, $a->getKind(), ActivityView::actorLabel($a->getActorId(), $a->getParams(), $names), $a->getParams(), $a->getOccurredAt(), SystemActor::isSystemId($a->getActorId()), ActivityView::authorOf($a->getActorId())), $rows);
     }
 
     /**

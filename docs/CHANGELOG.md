@@ -44,6 +44,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Timeline authors** (Beacon MCP CRM tools, owner approval 2026-12-27): every `timeline` / `crm_timeline` item
+  carries `author_id`, the person id of the entry's actor (the person `text.actor` names), null for a system row (a
+  system actor, an anonymised person, no actor), so a host can hide the items of authors whose processing is
+  restricted (GDPR Art. 18). The PHP read model has it too: `ActivityView::$authorId` (an optional last constructor
+  argument) and `ActivityView::authorOf()`. Additive: no other field changes. API.md lists the source per item kind.
+  Note items (`note_added`, `note_edited`, `note_deleted`) also carry `note_author_id`, the current author of the note
+  whose current body `text.note` shows (null when the note is gone, for a system actor or after anonymisation); a
+  host drops or blanks `text.note` when that person is restricted.
+- **`tenants.list` / `crm_tenant_list`** (MCP discovery): the tenants where the CRM is on for the principal, keyset
+  paged by name, each with only its `id`, `key` and untrusted `name`. `CrmApiOperation::TenantsList` (read, since
+  0.22.0), `CrmApiReadOperations::tenants()` and the route `GET /tenants`. The candidates come from the new host port
+  `CrmApiTenantDirectoryInterface` (`CrmApiTenant` items; configuration `api.tenant_directory`); the default
+  `ConfiguredCrmApiTenantDirectory` answers only the configured tenant resolver's current tenant. Each candidate passes
+  the usual guard (reach, feature gate, grant and person `read`) or is left out.
+
 ## [0.21.0] - 2026-12-27
 
 Planned as **0.21.0**.

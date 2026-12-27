@@ -23,6 +23,7 @@ use Nowo\CrmKitBundle\Api\Operation\CrmApiRelationOperations;
 use Nowo\CrmKitBundle\Api\Operation\CrmApiWriter;
 use Nowo\CrmKitBundle\Api\Port\CrmApiCallerFactoryInterface;
 use Nowo\CrmKitBundle\Api\Port\CrmApiIdempotencyStoreInterface;
+use Nowo\CrmKitBundle\Api\Port\CrmApiTenantDirectoryInterface;
 use Nowo\CrmKitBundle\Application\ActorPersonalData;
 use Nowo\CrmKitBundle\Application\Catalog\CatalogSupport;
 use Nowo\CrmKitBundle\Application\Catalog\FunnelAmountService;
@@ -205,6 +206,7 @@ use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTemplateMailStore;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTransactionRunner;
 use Nowo\CrmKitBundle\Infrastructure\HubSpot\HttpHubSpotReader;
 use Nowo\CrmKitBundle\Infrastructure\HubSpot\HubSpotHttpClientFactory;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\ConfiguredCrmApiTenantDirectory;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\ConfiguredCrmApiTenantResolver;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\Controller\CrmApiController;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\CrmApiAuthenticatorInterface;
@@ -1104,7 +1106,9 @@ final class ServiceDefinitions
             $s->set(CrmApiPipeline::class)->args([service(FunnelReader::class), service(DealReader::class), service(DealService::class), service(FunnelStatistics::class), service(NextActionService::class), service(PartyStageService::class)]);
             $pipe = service(CrmApiPipeline::class);
         }
-        $s->set(CrmApiReadOperations::class)->args([service(CrmApiGuard::class), service(CrmApiRecords::class), service(WriteSupport::class), service(CrmReader::class), service(RecordViews::class), service(CrmApiCursorCodec::class), service(CrmApiOperations::class), param($p . 'gdpr.purposes'), $pipe])->public();
+        // 0.22.0: the candidates of tenants.list (CrmPortsPass aliases the interface to api.tenant_directory or this default).
+        $s->set(ConfiguredCrmApiTenantDirectory::class)->args([service(CrmTenantResolverInterface::class)]);
+        $s->set(CrmApiReadOperations::class)->args([service(CrmApiGuard::class), service(CrmApiRecords::class), service(WriteSupport::class), service(CrmReader::class), service(RecordViews::class), service(CrmApiCursorCodec::class), service(CrmApiOperations::class), param($p . 'gdpr.purposes'), $pipe, service(CrmApiTenantDirectoryInterface::class)])->public();
         // 0.21.0: activity.log (the activity services only with activities.enabled; the deals store with the funnels).
         $act = null;
         if ($activities) {

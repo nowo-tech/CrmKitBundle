@@ -73,6 +73,8 @@ enum CrmApiOperation: string
     case ForecastPeriodReopen = 'forecast.period.reopen';
     // 0.21.0: log a call, a meeting or an e-mail (`activities.enabled`; Beacon MCP ↔ web gap, 2026-12-27).
     case ActivityLog = 'activity.log';
+    // 0.22.0: the tenants where the CRM is on for the principal (MCP discovery; Beacon, 2026-12-27).
+    case TenantsList = 'tenants.list';
 
     public const KIND_READ = 'read';
 
@@ -145,6 +147,7 @@ enum CrmApiOperation: string
             self::GoalDelete          => 'crm_goal_delete',
             self::TeamsList           => 'crm_teams',
             self::ActivityLog         => 'crm_activity_log',
+            self::TenantsList         => 'crm_tenant_list',
             // 0.17.0: never offered to agents.
             self::LinksList, self::AffiliationsList, self::Identity, self::ForecastPeriodClose, self::ForecastPeriodReopen => null,
         };
@@ -289,7 +292,7 @@ enum CrmApiOperation: string
      */
     public function paged(): bool
     {
-        return in_array($this, [self::Search, self::Timeline, self::NotesList, self::DealSearch, self::AffiliationsList, self::ProductSearch, self::ForecastDeals, self::DealForecastHistory, self::GoalsList], true);
+        return in_array($this, [self::Search, self::Timeline, self::NotesList, self::DealSearch, self::AffiliationsList, self::ProductSearch, self::ForecastDeals, self::DealForecastHistory, self::GoalsList, self::TenantsList], true);
     }
 
     /**
@@ -298,11 +301,12 @@ enum CrmApiOperation: string
     public function since(): string
     {
         return match (true) {
-            $this->activities() => '0.21.0',
-            $this->forecast()   => '0.17.0',
-            $this->quotes()     => '0.16.0',
-            $this->catalog()    => '0.14.0',
-            default             => '0.3.0',
+            $this === self::TenantsList => '0.22.0',
+            $this->activities()         => '0.21.0',
+            $this->forecast()           => '0.17.0',
+            $this->quotes()             => '0.16.0',
+            $this->catalog()            => '0.14.0',
+            default                     => '0.3.0',
         };
     }
 
@@ -313,6 +317,11 @@ enum CrmApiOperation: string
      */
     public function codes(): array
     {
+        if ($this === self::TenantsList) {
+            // 0.22.0: a tenant that fails a check is left out of the list, never refused (ACCESS_001: the JSON API found
+            // no principal).
+            return [CrmApiCode::NOT_FOUND, CrmApiCode::INPUT_MALFORMED, CrmApiCode::SERVER, CrmApiCode::INPUT_CURSOR];
+        }
         $codes = [CrmApiCode::NOT_FOUND, CrmApiCode::TOKEN, CrmApiCode::DENIED, CrmApiCode::INPUT_MALFORMED, CrmApiCode::SERVER];
         if ($this->paged()) {
             $codes[] = CrmApiCode::INPUT_CURSOR;

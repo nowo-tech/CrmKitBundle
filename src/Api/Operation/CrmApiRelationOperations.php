@@ -8,6 +8,7 @@ use Nowo\CrmKitBundle\Api\CrmApiCapability;
 use Nowo\CrmKitBundle\Api\CrmApiOperation;
 use Nowo\CrmKitBundle\Api\CrmApiPrincipal;
 use Nowo\CrmKitBundle\Api\CrmApiRefusal;
+use Nowo\CrmKitBundle\Api\Input\CrmApiActivityDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiAffiliationSpec;
 use Nowo\CrmKitBundle\Api\Input\CrmApiNoteDraft;
 use Nowo\CrmKitBundle\Api\Input\CrmApiTagRef;
@@ -20,22 +21,30 @@ use Nowo\CrmKitBundle\Application\RecordService;
 use Nowo\CrmKitBundle\Application\RecordViews;
 use Nowo\CrmKitBundle\Application\TagService;
 use Nowo\CrmKitBundle\Application\WriteSupport;
+use Nowo\CrmKitBundle\Domain\Enum\RecordStatus;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
+use Nowo\CrmKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\CrmKitBundle\Domain\Model\Affiliation;
+use Nowo\CrmKitBundle\Domain\Model\Engagement\Engagement;
 use Nowo\CrmKitBundle\Domain\Model\Note;
 use Nowo\CrmKitBundle\Domain\Model\Tag;
 use Nowo\CrmKitBundle\Domain\Read\AffiliationView;
+use Nowo\CrmKitBundle\Domain\Read\EngagementView;
 use Nowo\CrmKitBundle\Domain\Read\NoteView;
+use Nowo\CrmKitBundle\Domain\Value\MeetingPlace;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
+use Nowo\CrmKitBundle\Domain\Value\SubjectRef;
 use Nowo\CrmKitBundle\Domain\Value\TagName;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 
 use function in_array;
 use function is_string;
+use function sort;
 
 /**
  * Affiliations, notes and tags through the API (0.3.0, design §6.2): `crm_affiliation_set` / `_remove`,
- * `crm_note_add` (never pinned, QA-8), `crm_tag_add` / `_remove` of an existing tag (by id or exact name). Stateless.
+ * `crm_note_add` (never pinned, QA-8), `crm_tag_add` / `_remove` of an existing tag (by id or exact name);
+ * **(0.21.0)** `crm_activity_log` (a call, a meeting or an e-mail, `activities.enabled`). Stateless.
  */
 final readonly class CrmApiRelationOperations
 {
@@ -51,6 +60,7 @@ final readonly class CrmApiRelationOperations
         private TagService $tags,
         private RecordViews $views,
         private WriteSupport $support,
+        private ?CrmApiActivities $activities = null,
     ) {
     }
 
@@ -164,6 +174,40 @@ final readonly class CrmApiRelationOperations
     }
 
     /**
+     * `crm_activity_log` (0.21.0): logs a call, a meeting or an e-mail on a company or a contact, as the web's log form
+     * does (EngagementService: the record locked, `edit` on it, the same validation, the timeline entry, the audit
+     * entry and the event after the commit). A contact's activity is associated with the contact's companies and open
+     * deals, a company's with its open deals; the answer lists the associated records the principal may view.
+     */
+    public function logActivity(CrmApiPrincipal $principal, TenantRef $tenant, IdempotencyKey $key, SubjectType $type, RecordId $id, CrmApiActivityDraft $activity): CrmApiWritten
+    {
+        $this->record($type);
+        $call       = $this->guard->call($principal, $tenant, CrmApiOperation::ActivityLog);
+        $activities = $this->activities ?? throw CrmApiRefusal::notFound();
+
+        return $this->writer->write(
+            $call,
+            $key,
+            CrmApiOperation::ActivityLog,
+            ['type' => $type->value, 'id' => $id->value] + $activity->canonical(),
+            201,
+            static fn (mixed $activityId): array => ['activity' => is_string($activityId) ? $activityId : '', 'subject' => $id->value], // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
+            function (CrmApiCall $bound) use ($call, $type, $id, $activity, $activities): CrmApiWritten { // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
+                $subject = $this->records->probe($bound, $type, $id);
+                $bound->require(CrmApiCapability::Edit, $subject);
+                $activityId = CrmApiErrors::run(static fn (): string => self::apiFields(static fn (): string => $activities->service->as($bound->caller)->log($type, $id->value, $activity->input()))); // @igor-ignore - a stateless service bound to this call only
+
+                return new CrmApiWritten($this->activity($call, $activities, $activityId), false, true, 201);
+            },
+            function (CrmApiReplay $r) use ($call, $type, $id, $activities): CrmApiWritten { // @igor-ignore - a per-call closure the writer runs at once; nothing is kept on the service
+                $this->records->probe($call, $type, $id);
+
+                return new CrmApiWritten($this->activity($call, $activities, $r->ids['activity'] ?? ''), true, true, $r->status);
+            },
+        );
+    }
+
+    /**
      * `crm_tag_add`: an existing tag of the tenant (unknown ⇒ 422 `INPUT_004` on `tag`); already there ⇒
      * `changed: false`.
      */
@@ -270,6 +314,113 @@ final readonly class CrmApiRelationOperations
         $author = $note->getAuthorId();
 
         return CrmApiPresenter::note(new NoteView($note->getId(), $note->getBody(), $note->isPinned(), $author, $this->views->actorName($call->context->tenant, $author), $note->getVersion(), $note->getCreatedAt(), $note->getUpdatedAt()));
+    }
+
+    /**
+     * Runs a service call, naming its input errors after the API's fields (`duration` ⇒ `duration_minutes`).
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    private static function apiFields(callable $work): mixed
+    {
+        try {
+            return $work();
+        } catch (InvalidInputException $e) {
+            $errors = [];
+            foreach ($e->errors as $field => $message) {
+                $errors[$field === 'duration' ? 'duration_minutes' : $field] = $message;
+            }
+
+            throw new InvalidInputException($errors, $e->params);
+        }
+    }
+
+    /**
+     * A logged activity of the call's tenant, with the records it was associated with that the principal may view.
+     */
+    private function activity(CrmApiCall $call, CrmApiActivities $activities, string $id): CrmApiItem
+    {
+        $support                  = $this->support->as($call->caller);
+        $tenant                   = $call->context->tenant;
+        [$row, $linked, $visible] = $support->read(static function () use ($call, $support, $activities, $tenant, $id): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $row = RecordId::isValid($id) ? $activities->store->engagement($tenant, $id) : null;
+            if (!$row instanceof Engagement) {
+                return [null, [], []];
+            }
+            $linked = [];
+            foreach ($activities->store->subjectsOf($tenant, [$id])[$id] ?? [] as $subject) {
+                if (!$subject->isPrimary()) {
+                    $linked[$subject->getSubjectType()->value][] = $subject->getSubjectId();
+                }
+            }
+            $refs      = [];
+            $companies = $linked['company'] ?? [];
+            $deals     = $linked['deal'] ?? [];
+            foreach ($companies === [] ? [] : $support->store->records(SubjectType::Company, $tenant, $companies) as $company) {
+                if ($company->getStatus() === RecordStatus::Active) {
+                    $refs[] = SubjectRef::of(SubjectType::Company, $company->getId(), $company->getOwnerId());
+                }
+            }
+            foreach ($deals === [] ? [] : $activities->deals?->dealsOf($tenant, $row->getSubjectType(), $row->getSubjectId()) ?? [] as $deal) {
+                if (in_array($deal->getId(), $deals, true)) {
+                    $refs[] = SubjectRef::of(SubjectType::Deal, $deal->getId(), $deal->getOwnerId());
+                }
+            }
+
+            return [$row, $linked, $call->access->viewable($call->context, $refs)];
+        });
+        if (!$row instanceof Engagement) {
+            throw CrmApiRefusal::notFound();
+        }
+        $shown  = ['companies' => [], 'deals' => []];
+        $hidden = 0;
+        foreach (['company' => 'companies', 'deal' => 'deals'] as $type => $list) {
+            foreach ($linked[$type] ?? [] as $subjectId) {
+                if (isset($visible[$type . ':' . $subjectId])) {
+                    $shown[$list][] = $subjectId;
+                } else {
+                    ++$hidden;
+                }
+            }
+            sort($shown[$list]);
+        }
+        $author     = $row->getAuthorId();
+        $visibility = $row->getVisibility();
+        $redacted   = !$visibility->reveals($author, $call->context->actor->value);
+        $place      = $redacted ? null : $row->getPlace();
+        $view       = new EngagementView(
+            $row->getId(),
+            $row->getKind(),
+            $row->getSubjectType(),
+            $row->getSubjectId(),
+            null,
+            $row->getOccurredAt(),
+            $row->getEndsAt(),
+            $row->getTimezone(),
+            $redacted && !$visibility->showsTitle() ? null : $row->getTitle(),
+            $redacted ? null : $row->getBody(),
+            $row->getDirection(),
+            $row->getOutcome(),
+            $row->getDurationMinutes(),
+            $place,
+            $place !== null && MeetingPlace::isHttpsUrl($place),
+            $row->isCancelled(),
+            $row->getSequence(),
+            [],
+            $author,
+            $this->views->actorName($tenant, $author),
+            $row->getVersion(),
+            $row->getCreatedAt(),
+            $row->getUpdatedAt(),
+            $visibility,
+            $redacted,
+        );
+
+        return CrmApiPresenter::engagement($view, $shown, $hidden);
     }
 
     private function record(SubjectType $type): void

@@ -1560,6 +1560,36 @@
                 "VERSION_001"
             ],
             "since": "0.17.0"
+        },
+        {
+            "operation": "activity.log",
+            "tool": "crm_activity_log",
+            "capability": "edit",
+            "kind": "additive",
+            "idempotent": true,
+            "idempotency_key": "required",
+            "base_version": "none",
+            "ticks": [],
+            "pipeline": false,
+            "paged": false,
+            "codes": [
+                "ACCESS_001",
+                "TOKEN_001",
+                "ACCESS_002",
+                "INPUT_002",
+                "SERVER_001",
+                "INPUT_001",
+                "INPUT_004",
+                "IDEMP_002",
+                "IDEMP_003",
+                "IDEMP_004",
+                "IDEMP_005",
+                "CRM_005",
+                "CONFLICT_001",
+                "CONFLICT_002",
+                "CRM_002"
+            ],
+            "since": "0.21.0"
         }
     ]
 }

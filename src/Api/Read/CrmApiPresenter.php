@@ -11,6 +11,7 @@ use Nowo\CrmKitBundle\Domain\Read\Catalog\DealLineItems;
 use Nowo\CrmKitBundle\Domain\Read\Catalog\LineItemView;
 use Nowo\CrmKitBundle\Domain\Read\Catalog\ProductView;
 use Nowo\CrmKitBundle\Domain\Read\ConsentView;
+use Nowo\CrmKitBundle\Domain\Read\EngagementView;
 use Nowo\CrmKitBundle\Domain\Read\LinkView;
 use Nowo\CrmKitBundle\Domain\Read\NoteView;
 use Nowo\CrmKitBundle\Domain\Read\Pipeline\DealView;
@@ -153,6 +154,38 @@ final class CrmApiPresenter
             'created_at' => CrmApiTime::format($view->createdAt),
             'updated_at' => CrmApiTime::format($view->updatedAt),
         ], ['body' => $view->body, 'author' => $view->authorName]);
+    }
+
+    /**
+     * A logged activity (0.21.0, the answer of `activity.log`): `title`, `body` and `place` are untrusted text; a
+     * redacted one (not the viewer's own non-`shared` activity) carries none of them (`title` only with
+     * `subject_shared`). `linked` lists the records it was associated with when it was logged that the principal may
+     * view (a contact's companies, the open deals); `linked_hidden` counts the others.
+     *
+     * @param array{companies: list<string>, deals: list<string>} $linked
+     */
+    public static function engagement(EngagementView $view, array $linked, int $linkedHidden): CrmApiItem
+    {
+        return new CrmApiItem('activity_log', [
+            'id'               => $view->id,
+            'kind'             => $view->kind->value,
+            'subject_type'     => $view->subjectType->value,
+            'subject_id'       => $view->subjectId,
+            'occurred_at'      => CrmApiTime::format($view->occurredAt),
+            'ends_at'          => CrmApiTime::format($view->endsAt),
+            'timezone'         => $view->timezone,
+            'direction'        => $view->direction?->value,
+            'outcome'          => $view->outcome,
+            'duration_minutes' => $view->durationMinutes,
+            'visibility'       => $view->visibility->value,
+            'redacted'         => $view->redacted,
+            'author_id'        => $view->authorId,
+            'version'          => $view->version,
+            'created_at'       => CrmApiTime::format($view->createdAt),
+            'updated_at'       => CrmApiTime::format($view->updatedAt),
+            'linked'           => $linked,
+            'linked_hidden'    => $linkedHidden,
+        ], ['title' => $view->title, 'body' => $view->body, 'place' => $view->place, 'author' => $view->authorName]);
     }
 
     /**

@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 0.21.0](#to-0210)
 - [To 0.20.0](#to-0200)
 - [To 0.19.0](#to-0190)
 - [To 0.18.1](#to-0181)
@@ -42,6 +43,14 @@
 - [Policy for later releases](#policy-for-later-releases)
 
 ## Unreleased
+
+## To 0.21.0
+
+From **0.20.0**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle
+```
 
 Planned as **0.21.0**: the API operation `activity.log` (MCP tool `crm_activity_log`). **Nothing to do**: no
 configuration, schema, template or translation change. With `api.enabled` and `activities.enabled` the operation is

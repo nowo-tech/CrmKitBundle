@@ -226,6 +226,16 @@ interface CrmStoreInterface
     public function note(TenantRef $tenant, string $id): ?Note;
 
     /**
+     * The tenant's notes among the ids, keyed by id, in one query whatever the number of ids (0.22.1); an id with no
+     * note of the tenant is absent. No query when the list is empty.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, Note>
+     */
+    public function notesByIds(TenantRef $tenant, array $ids): array;
+
+    /**
      * Notes on active companies and contacts of the tenant whose body contains the text, case-insensitively (LIKE
      * wildcards are literal), newest first (id descending), before `$beforeId` when given (0.5.0). Only notes whose
      * record passes `$visibleOwners` (null: every record) are read.

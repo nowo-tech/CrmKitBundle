@@ -1014,7 +1014,7 @@ paths:
       x-crm-operation: timeline
       x-mcp-tool: crm_timeline
       x-capability: read
-      description: "The record's activity, newest first (a company's includes its visible contacts'). `author_id` (0.22.0) is the person id of the entry's actor, the person `text.actor` names; null for a system row (a system actor, an anonymised person, no actor). A host hides the entries of an author whose processing is restricted (GDPR Art. 18) by it."
+      description: "The record's activity, newest first (a company's includes its visible contacts'). `author_id` (0.22.0) is the person id of the entry's actor, the person `text.actor` names (returned even when no name can be shown); null for a system row (a system actor, an anonymised person, no actor). A host hides the entries of an author whose processing is restricted (GDPR Art. 18) by it. Note entries also carry `note_author_id`, the author of the note whose current body `text.note` shows (it may differ from `author_id`): drop or blank `text.note` when that person is restricted. An `owner_changed` entry names a second person in `text.params.owner`."
       x-since: 0.3.0
       x-codes:
         - ACCESS_001
@@ -1060,7 +1060,7 @@ paths:
       x-crm-operation: timeline
       x-mcp-tool: crm_timeline
       x-capability: read
-      description: "The record's activity, newest first (a company's includes its visible contacts'). `author_id` (0.22.0) is the person id of the entry's actor, the person `text.actor` names; null for a system row (a system actor, an anonymised person, no actor). A host hides the entries of an author whose processing is restricted (GDPR Art. 18) by it."
+      description: "The record's activity, newest first (a company's includes its visible contacts'). `author_id` (0.22.0) is the person id of the entry's actor, the person `text.actor` names (returned even when no name can be shown); null for a system row (a system actor, an anonymised person, no actor). A host hides the entries of an author whose processing is restricted (GDPR Art. 18) by it. Note entries also carry `note_author_id`, the author of the note whose current body `text.note` shows (it may differ from `author_id`): drop or blank `text.note` when that person is restricted. An `owner_changed` entry names a second person in `text.params.owner`."
       x-since: 0.3.0
       x-codes:
         - ACCESS_001
@@ -1106,7 +1106,7 @@ paths:
       x-crm-operation: timeline
       x-mcp-tool: crm_timeline
       x-capability: read
-      description: "The record's activity, newest first (a company's includes its visible contacts'). `author_id` (0.22.0) is the person id of the entry's actor, the person `text.actor` names; null for a system row (a system actor, an anonymised person, no actor). A host hides the entries of an author whose processing is restricted (GDPR Art. 18) by it."
+      description: "The record's activity, newest first (a company's includes its visible contacts'). `author_id` (0.22.0) is the person id of the entry's actor, the person `text.actor` names (returned even when no name can be shown); null for a system row (a system actor, an anonymised person, no actor). A host hides the entries of an author whose processing is restricted (GDPR Art. 18) by it. Note entries also carry `note_author_id`, the author of the note whose current body `text.note` shows (it may differ from `author_id`): drop or blank `text.note` when that person is restricted. An `owner_changed` entry names a second person in `text.params.owner`."
       x-since: 0.3.0
       x-codes:
         - ACCESS_001
@@ -4689,6 +4689,11 @@ components:
           type:
             - string
             - 'null'
+        note_author_id:
+          type:
+            - string
+            - 'null'
+          description: '0.22.0: note entries only (note_added, note_edited, note_deleted): the current author of the note whose current body text.note shows; null when the note is gone or its author is a system actor or anonymised. Drop or blank text.note when this person is restricted.'
         text:
           type: object
           x-untrusted: true
@@ -6611,6 +6616,8 @@ components:
           properties:
             name:
               type: string
+          required:
+            - name
     TenantPage:
       type: object
       required:

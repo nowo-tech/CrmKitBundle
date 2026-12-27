@@ -558,12 +558,21 @@ Report vulnerabilities privately through GitHub Security Advisories of `nowo-tec
   operation runs passes for it (the principal's reach, the feature gate, a grant with `read` and the person's `view`
   there). A candidate that fails is left out without a refusal, so the answer does not tell an unknown tenant from a
   forbidden one. The default directory proposes only the configured tenant resolver's current tenant, so a host that
-  implements nothing reveals no other organisation. Candidates are capped at 500 per call and the directory is asked
+  implements nothing reveals no other organisation. **Membership comes from the host directory:** the kit cannot tell
+  which organisations a person belongs to. The per-tenant person check is only as tenant-aware as the area checker:
+  with a `TenantAwareCrmKitAccessCheckerInterface` installed it is asked per tenant; the default checker is role-based
+  and tenant-agnostic (the same answer in every tenant), so then the directory, the reach and the feature gate are what
+  limit the list. A host with a custom `api.http.tenant_resolver` should also set `api.tenant_directory`. Candidates are capped at 500 per call and the directory is asked
   per call, never cached (worker mode). The item is the tenant id, a host-chosen key (validated as an exact id) and the
   name (sanitised: control and format characters dropped, at most 200 characters), under `text` as untrusted text.
 - **`author_id` on timeline items is the person `text.actor` already names.** It is the stored actor id when that is a
   host person, and null for a system actor (`system:<key>`), the `anonymised` placeholder or no actor, so it never
   exposes a system key or turns an anonymised row back into a person. The API's timeline already showed the actor's
-  display name for every item, and the web shows it too, so the id adds no person the caller could not see. A host uses
+  display name for every item, and the web shows it too, so the id adds no person the caller could not see. It is
+  returned even when no name can be shown (`text.actor` null; the web shows "—"), so the host filter still applies.
+- **`note_author_id` on note items (audit ZQX-L1).** `text.note` is the note's current body, and a manager may edit
+  another person's note, so the body's author can differ from the entry's actor. `note_author_id` is the note row's
+  author (null when the note is gone, for a system actor or after `anonymiseActor()`); a host must drop or blank
+  `text.note` when that person is restricted. An `owner_changed` item names a second person in `text.params.owner`. A host uses
   it to hide the items of authors whose processing is restricted (GDPR Art. 18); the bundle itself applies no such
   filter.

@@ -27,6 +27,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Model\Activity;
 use Nowo\CrmKitBundle\Domain\Port\IdGeneratorInterface;
 use Nowo\CrmKitBundle\Domain\Service\CrmActorPersonalDataInterface;
+use Nowo\CrmKitBundle\Domain\Service\NoteServiceInterface;
 use Nowo\CrmKitBundle\Domain\Value\RecordId;
 use Nowo\CrmKitBundle\Domain\Value\TenantRef;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestTenantDirectory;
@@ -156,6 +157,40 @@ final class ApiTenantsTest extends ApiTestCase
         $this->activity(SubjectType::Deal, $deal, 'system:crm', ['token' => 'CRM']);
         $deals = $this->reads()->timeline($p, $t, SubjectType::Deal, new RecordId($deal), new CrmApiPageRequest());
         self::assertSame([null, 'ana'], array_map(static fn (CrmApiItem $i): mixed => $i->fact('author_id'), $this->items($deals->items)));
+    }
+
+    public function testANoteItemNamesTheAuthorOfTheBodyItShows(): void
+    {
+        $this->bootApi();
+        $p     = $this->principal();
+        $t     = $this->acme();
+        $acme  = $this->company('Acme');
+        $notes = $this->service(NoteServiceInterface::class);
+        // Leo writes a note; Ana (a manager) edits it: the body shown is still the note's current one.
+        $this->actAs('leo', 'view', 'edit');
+        $note = $notes->add(SubjectType::Company, $acme, 'Leo wrote this');
+        $gone = $notes->add(SubjectType::Company, $acme, 'Removed later');
+        $this->actAs('ana');
+        $notes->edit($note, 'Ana rewrote this', false, $this->int('SELECT version FROM nowo_crm_note WHERE id = ?', [$note]));
+        $notes->delete($gone);
+        $rows = fn (): array => array_map(static fn (CrmApiItem $i): array => [$i->fact('kind'), $i->fact('author_id'), array_key_exists('note_author_id', $i->facts) ? $i->facts['note_author_id'] : 'none', $i->text['note'] ?? null], $this->items($this->reads()->timeline($p, $t, SubjectType::Company, new RecordId($acme), new CrmApiPageRequest())->items));
+        self::assertSame([
+            ['note_deleted', 'ana', null, null],
+            ['note_edited', 'ana', 'leo', 'Ana rewrote this'],
+            ['note_added', 'leo', null, null],
+            ['note_added', 'leo', 'leo', 'Ana rewrote this'],
+            ['created', 'ana', 'none', null],
+        ], $rows());
+
+        // Leo erased: the note's author is no longer a person either.
+        $this->service(CrmActorPersonalDataInterface::class)->anonymiseActor('leo');
+        self::assertSame([
+            ['note_deleted', 'ana', null, null],
+            ['note_edited', 'ana', null, 'Ana rewrote this'],
+            ['note_added', null, null, null],
+            ['note_added', null, null, 'Ana rewrote this'],
+            ['created', 'ana', 'none', null],
+        ], $rows());
     }
 
     /**

@@ -131,15 +131,25 @@ need `pipeline.enabled`; the catalogue operations (0.14.0, `catalog: true` in th
 the person id of the entry's actor: the person whose name `text.actor` already shows (the web shows the same name), so
 it reveals no one the caller could not see. It is null for a system row. A host applies its GDPR Art. 18
 restricted-processing filter with it: it hides the items whose `author_id` is a restricted person. The field is
-additive: every other field is unchanged.
+additive: every other field is unchanged. `author_id` is returned whenever the actor is a person, even when no name
+can be shown for them (`text.actor` null, for example a person the actor directory no longer knows; the web shows
+"—"), so the filter also catches those rows.
+
+**Note entries** (`note_added`, `note_edited`, `note_deleted`) also carry `note_author_id` (audit ZQX-L1): the current
+author of the note (`ActivityView::authorOf()` of the note row's author), null when the note is gone or its author is a
+system actor or was anonymised. `text.note` is the note's **current** body, and a manager may edit another person's
+note, so that body can be another person's text than the entry's actor's: a host whose filter restricts
+`note_author_id` must drop or blank `text.note` (and may keep the entry), besides hiding the entries whose `author_id`
+is restricted. Other items have no `note_author_id` key.
 
 Every timeline entry is one stored row with one actor (the actor of the call that wrote it), so the source is the same
 for every kind; what changes per kind is who that actor can be:
 
 | Item kinds | Who wrote the row | `author_id` |
 |---|---|---|
-| `created`, `updated`, `owner_changed`, `trashed`, `restored`, `tagged`, `untagged`, `affiliated`, `unaffiliated`, `roles_changed`, `primary_contact`, `linked`, `unlinked` | the person on the page or the API principal's actor | that person |
-| `note_added`, `note_edited`, `note_deleted` | the person who wrote, edited or deleted the note | that person (for `note_added`, the note's author) |
+| `owner_changed` | the person on the page or the API principal's actor | that person; `text.params.owner` names a second person (the new owner, or null), which a host also checks against its filter |
+| `created`, `updated`, `trashed`, `restored`, `tagged`, `untagged`, `affiliated`, `unaffiliated`, `roles_changed`, `primary_contact`, `linked`, `unlinked` | the person on the page or the API principal's actor | that person |
+| `note_added`, `note_edited`, `note_deleted` | the person who wrote, edited or deleted the note | that person (for `note_added`, the note's author); the body's author is `note_author_id` (above) |
 | `call`, `meeting`, `email`, `activity_edited`, `activity_deleted` | the person who logged, edited or deleted the activity; a host job (`EngagementJobLoggerInterface`) as a person or as a system actor | the person; null for a system actor (a mail linker) |
 | `form_submitted`, `sms` and other kinds a host job logs | a host job, as a person or as a system actor | the person; null for a system actor |
 | `consent_given`, `consent_withdrawn`, `exported` | the person who recorded the consent or ran the export | that person |
@@ -158,7 +168,13 @@ lists the tenants (organisations) where the CRM is on for the principal, so an M
   `CrmApiTenant`: the `TenantRef`, a slug-like `key` and a `name`), named by `api.tenant_directory`. The default
   (`ConfiguredCrmApiTenantDirectory`) answers only the configured tenant resolver's current tenant, with its id as key
   and name. At most `CrmApiTenantDirectoryInterface::MAX_TENANTS` (500) candidates are considered; duplicates are
-  dropped. The directory is asked on every call, never cached.
+  dropped. The directory is asked on every call, never cached. A host with a custom `api.http.tenant_resolver` (the
+  tenant from a header or a path) should also set `api.tenant_directory`: the default directory asks the configured
+  `tenant_resolver`, not the JSON API's resolver, so it may answer another tenant than the requests name, or none.
+- **Who belongs where.** Membership comes only from the host directory. The person check in each tenant is the area
+  checker's: per tenant only with a `TenantAwareCrmKitAccessCheckerInterface` installed; the default checker is
+  role-based and the same in every tenant, so the directory is then the only per-tenant filter besides the reach and
+  the feature gate.
 - **Checks.** A candidate is listed only when the principal's reach includes it, the CRM is on for it, and the grant
   and the person may `read` there: the same guard as every other operation, run per tenant. A candidate that fails a
   check is left out, never refused, so the list shows nothing the principal could not open. The JSON route resolves no

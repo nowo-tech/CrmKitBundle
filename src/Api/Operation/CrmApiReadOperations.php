@@ -242,11 +242,14 @@ final readonly class CrmApiReadOperations
                     $entry          = new ActivityView($entry->id, $entry->subjectType, $entry->subjectId, $entry->subjectLabel, $entry->kind, $entry->actorName, $params, $entry->occurredAt, $entry->systemActor, $entry->authorId);
                 }
             }
+            // 0.22.0 (audit ZQX-L1): a note entry carries the note's current body and its author (`note_author_id`),
+            // who may differ from the entry's actor (a manager may edit another person's note).
             $noteId = $entry->params['note'] ?? null;
-            $body   = in_array($entry->kind, [ActivityKind::NoteAdded, ActivityKind::NoteEdited], true) && is_string($noteId) && RecordId::isValid($noteId)
-                ? $support->read(static fn (): ?string => $support->store->note($call->context->tenant, $noteId)?->getBody())
+            $note   = in_array($entry->kind, CrmApiPresenter::NOTE_KINDS, true) && is_string($noteId) && RecordId::isValid($noteId)
+                ? $support->read(static fn (): ?Note => $support->store->note($call->context->tenant, $noteId))
                 : null;
-            $items[] = CrmApiPresenter::activity($entry, $body);
+            $body    = $entry->kind !== ActivityKind::NoteDeleted ? $note?->getBody() : null;
+            $items[] = CrmApiPresenter::activity($entry, $body, ActivityView::authorOf($note?->getAuthorId()));
         }
 
         return new CrmApiPage($items, $next);

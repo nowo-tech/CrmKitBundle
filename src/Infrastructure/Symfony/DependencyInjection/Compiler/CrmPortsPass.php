@@ -6,6 +6,7 @@ namespace Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler;
 
 use Closure;
 use LogicException;
+use Nowo\CrmKitBundle\Api\Port\CrmApiTenantDirectoryInterface;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastReader;
 use Nowo\CrmKitBundle\Application\Forecast\ForecastSupport;
 use Nowo\CrmKitBundle\Application\Forecast\GoalReader;
@@ -41,6 +42,7 @@ use Nowo\CrmKitBundle\Domain\Port\CrmSignatureProviderInterface;
 use Nowo\CrmKitBundle\Domain\Port\CrmTaskPort;
 use Nowo\CrmKitBundle\Domain\Port\CrmTenantResolverInterface;
 use Nowo\CrmKitBundle\Infrastructure\HubSpot\HttpHubSpotReader;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\ConfiguredCrmApiTenantDirectory;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\ConfiguredCrmApiTenantResolver;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Api\SecurityUserCrmApiAuthenticator;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\DependencyInjection\ServiceDefinitions;
@@ -103,6 +105,11 @@ final class CrmPortsPass implements CompilerPassInterface
             if (is_string($id) && $id !== '') {
                 $container->setAlias($interface, $id);
             }
+        }
+        // 0.22.0: the candidates of tenants.list (the host's service, else the current tenant only).
+        if ($container->hasParameter($p . 'api.tenant_directory') && $container->getParameter($p . 'api.enabled') === true) {
+            $directory = $container->getParameter($p . 'api.tenant_directory');
+            $container->setAlias(CrmApiTenantDirectoryInterface::class, is_string($directory) && $directory !== '' ? $directory : ConfiguredCrmApiTenantDirectory::class);
         }
         // 0.3.0: the JSON API's authenticator and tenant resolver (the host's services, else the defaults).
         if ($container->hasParameter($p . 'api.http.authenticator')) {

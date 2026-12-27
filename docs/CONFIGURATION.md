@@ -174,6 +174,7 @@ nowo_crm_kit:
         enabled: false             # the Api\Operation layer and the idempotency table (an MCP host needs only this)
         page_size: 25              # 10..100: default page of the keyset lists
         idempotency_ttl_seconds: 86400   # 3600..604800
+        tenant_directory: null     # 0.22.0: a CrmApiTenantDirectoryInterface service id (tenants.list); null = the current tenant only
         http:
             enabled: false         # the /crm/v1 routes (needs api.enabled)
             prefix: /api           # routes under <prefix>/crm/v1

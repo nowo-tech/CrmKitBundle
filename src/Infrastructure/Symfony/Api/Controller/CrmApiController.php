@@ -113,6 +113,12 @@ final readonly class CrmApiController
         return $this->ok($this->reads->identity($this->principal($request), $this->tenant($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
     }
 
+    /** `GET /tenants` (0.22.0): the principal's tenants; the request's tenant is not resolved. */
+    public function tenants(Request $request): JsonResponse
+    {
+        return $this->ok($this->reads->tenants($this->principal($request), $this->page($request))); // @igor-ignore - a stateless operation service; the call keeps nothing
+    }
+
     /** `GET /search`, `GET /companies`, `GET /contacts`. */
     public function search(Request $request): JsonResponse
     {

@@ -365,6 +365,7 @@ final class ConfigurationTree
         $api->booleanNode('enabled')->defaultFalse()->info('The operations, the principal and the idempotency table.')->end();
         $api->integerNode('page_size')->defaultValue(25)->min(10)->max(100)->info('Default page size of the keyset lists (at most 100).')->end();
         $api->integerNode('idempotency_ttl_seconds')->defaultValue(86400)->min(3600)->max(604800)->info('How long an Idempotency-Key is kept.')->end();
+        $api->scalarNode('tenant_directory')->defaultNull()->info('0.22.0: service id of a CrmApiTenantDirectoryInterface (the candidates of tenants.list); null = only the configured tenant resolver\'s current tenant.')->end();
         $http = $api->arrayNode('http')->addDefaultsIfNotSet()->children();
         $http->booleanNode('enabled')->defaultFalse()->info('The /crm/v1 routes (route type nowo_crm_kit_api).')->end();
         $http->scalarNode('prefix')->defaultValue('/api')

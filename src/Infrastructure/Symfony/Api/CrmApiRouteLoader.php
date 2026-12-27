@@ -37,6 +37,7 @@ final class CrmApiRouteLoader extends Loader
      */
     public const ROUTES = [
         'identity'             => ['GET', '/me', 'identity', CrmApiOperation::Identity],
+        'tenants'              => ['GET', '/tenants', 'tenants', CrmApiOperation::TenantsList],
         'search'               => ['GET', '/search', 'search', CrmApiOperation::Search],
         'companies_list'       => ['GET', '/companies', 'search', CrmApiOperation::Search, ['types' => 'company']],
         'contacts_list'        => ['GET', '/contacts', 'search', CrmApiOperation::Search, ['types' => 'contact']],

@@ -86,6 +86,7 @@ Reads answer a tombstone instead. The services check again inside the write unit
 | `search` | `crm_search` | read | read | — |
 | `company.get` / `contact.get` | `crm_company_get` / `crm_contact_get` | read (+ amounts) | read | — |
 | `timeline` | `crm_timeline` | read | read | — |
+| `tenants.list` (0.22.0) | `crm_tenant_list` | read (in each tenant listed) | read | — |
 | `notes.list` | `crm_notes_list` | read | read | — |
 | `consents.get` | `crm_consents_get` | read_consents | read | — |
 | `deal.search` / `deal.get` | `crm_deal_search` / `crm_deal_get` | read (+ amounts) | read | — |
@@ -123,7 +124,47 @@ Reads answer a tombstone instead. The services check again inside the write unit
 
 `CrmApiOperations::available($operation)` tells whether an operation can work on this install. The deal operations
 need `pipeline.enabled`; the catalogue operations (0.14.0, `catalog: true` in the contract) need `catalog.enabled`;
-`activity.log` (0.21.0) needs `activities.enabled`.
+`activity.log` (0.21.0) needs `activities.enabled`. `tenants.list` (0.22.0) is always available.
+
+**Timeline authors** (0.22.0, Beacon MCP CRM tools, 2026-12-27): every `timeline` item (`activity`) carries the fact
+`author_id`, and the PHP model behind it (`ActivityView::$authorId`, `ActivityView::authorOf()`) the same value. It is
+the person id of the entry's actor: the person whose name `text.actor` already shows (the web shows the same name), so
+it reveals no one the caller could not see. It is null for a system row. A host applies its GDPR Art. 18
+restricted-processing filter with it: it hides the items whose `author_id` is a restricted person. The field is
+additive: every other field is unchanged.
+
+Every timeline entry is one stored row with one actor (the actor of the call that wrote it), so the source is the same
+for every kind; what changes per kind is who that actor can be:
+
+| Item kinds | Who wrote the row | `author_id` |
+|---|---|---|
+| `created`, `updated`, `owner_changed`, `trashed`, `restored`, `tagged`, `untagged`, `affiliated`, `unaffiliated`, `roles_changed`, `primary_contact`, `linked`, `unlinked` | the person on the page or the API principal's actor | that person |
+| `note_added`, `note_edited`, `note_deleted` | the person who wrote, edited or deleted the note | that person (for `note_added`, the note's author) |
+| `call`, `meeting`, `email`, `activity_edited`, `activity_deleted` | the person who logged, edited or deleted the activity; a host job (`EngagementJobLoggerInterface`) as a person or as a system actor | the person; null for a system actor (a mail linker) |
+| `form_submitted`, `sms` and other kinds a host job logs | a host job, as a person or as a system actor | the person; null for a system actor |
+| `consent_given`, `consent_withdrawn`, `exported` | the person who recorded the consent or ran the export | that person |
+| `stage_moved`, `lifecycle_stage`, `next_action_added`, `next_action_closed` | the person who moved the deal or stage, or set or closed the next action | that person; null for a stage move made by the public quote link |
+| `quote_sent` / `quote_answered` | the person who sent the quote / the public quote link (system actor `quote_link`) | that person / null |
+| `imported` | the person who ran the import or the HubSpot sync; the system actor when the uploader was anonymised | that person; null for a system actor |
+| `merged` | the person who merged the records | that person |
+| `host` | the person acting in the host when the host wrote the entry | that person |
+| any kind, after `anonymiseActor()` | the actor became the `anonymised` placeholder | null |
+| any kind with no stored actor | — | null |
+
+**Tenants** (0.22.0, Beacon MCP CRM tools, 2026-12-27): `tenants.list` / `crm_tenant_list` (JSON API `GET /tenants`)
+lists the tenants (organisations) where the CRM is on for the principal, so an MCP host can discover them:
+
+- **Candidates.** The host answers them through `CrmApiTenantDirectoryInterface::tenantsOf($principal)` (a list of
+  `CrmApiTenant`: the `TenantRef`, a slug-like `key` and a `name`), named by `api.tenant_directory`. The default
+  (`ConfiguredCrmApiTenantDirectory`) answers only the configured tenant resolver's current tenant, with its id as key
+  and name. At most `CrmApiTenantDirectoryInterface::MAX_TENANTS` (500) candidates are considered; duplicates are
+  dropped. The directory is asked on every call, never cached.
+- **Checks.** A candidate is listed only when the principal's reach includes it, the CRM is on for it, and the grant
+  and the person may `read` there: the same guard as every other operation, run per tenant. A candidate that fails a
+  check is left out, never refused, so the list shows nothing the principal could not open. The JSON route resolves no
+  tenant of the request; without a principal it answers 404 `ACCESS_001`.
+- **Answer.** A keyset page sorted by name (`limit`, `cursor`; see "Lists" below) of `tenant` items: `id` (the
+  tenant id the other operations take) and `key` as facts, `name` as untrusted text. Nothing else.
 
 **Catalogue** (0.14.0): amounts are decimal strings with a `currency` (`"unit_price": "49.90", "currency": "EUR"`,
 at most the currency's decimals; stored in minor units), never JSON numbers; a discount is `discount_percent` or
@@ -252,8 +293,9 @@ A new record's answer lists up to 5 visible name matches as `possible_duplicates
 
 ## Lists: keyset cursors
 
-These lists have no offset and no total: `search`, `deal.search`, `timeline`, `notes.list`, `affiliations.list`
-and (0.17.0) `forecast.deals`, `deal.forecast.history` (at most 50 per page) and `goals.list`.
+These lists have no offset and no total: `search`, `deal.search`, `timeline`, `notes.list`, `affiliations.list`,
+(0.17.0) `forecast.deals`, `deal.forecast.history` (at most 50 per page) and `goals.list`, and (0.22.0)
+`tenants.list`.
 
 - **`next_cursor`** is a sealed cursor: a `sodium_crypto_secretbox` under a key derived from `kernel.secret`. It is
   null on the last page.
@@ -333,6 +375,7 @@ An architecture test fails if `Api\*` imports any of the services behind them.
 nowo_crm_kit:
     api:
         enabled: true
+        tenant_directory: null           # 0.22.0: a CrmApiTenantDirectoryInterface; null = the current tenant only
         http:
             enabled: true
             prefix: /api                 # routes under /api/crm/v1
@@ -379,7 +422,11 @@ curl -s -u ana:secret -X PATCH -H 'Idempotency-Key: 6f1c-02' -H 'If-Match: "1"' 
 3. **Arguments.** `idempotency_key` is required on every write tool, and `base_version` on the update tools.
 4. **Untrusted text.** Put each read model's `text` under your untrusted envelope.
 5. **Hide tools** that `CrmApiOperations::available()` says cannot work on this install.
-6. **Next actions on your task system.** Implement `CrmTaskPort` (or the TaskBoard bridge's user resolver). The task
+6. **Discover the tenants** (0.22.0) with `crm_tenant_list`. Implement `CrmApiTenantDirectoryInterface` (and set
+   `api.tenant_directory`) when a person can belong to several organisations; the default lists only the current one.
+7. **Restricted authors** (0.22.0). Drop the timeline items whose `author_id` is a person whose processing is
+   restricted (GDPR Art. 18) before you hand them to the agent.
+8. **Next actions on your task system.** Implement `CrmTaskPort` (or the TaskBoard bridge's user resolver). The task
    must be created with the same token.
 
 ## Contract and conformance

@@ -44,6 +44,19 @@
 
 ## Unreleased
 
+From **0.21.0**: **nothing to do**; no schema, template or translation change.
+
+- **Timeline items** gain `author_id` (a string or null). JSON API and MCP clients that reject unknown fields accept
+  it; a host that applies a GDPR Art. 18 restricted-processing filter hides the items whose `author_id` is a restricted
+  person. `ActivityView` takes it as an optional last constructor argument (default null).
+- **`tenants.list` / `crm_tenant_list`** (`GET /tenants`) is offered with `api.enabled`. By default it lists only the
+  current tenant; a host whose people belong to several organisations implements
+  `Nowo\CrmKitBundle\Api\Port\CrmApiTenantDirectoryInterface` and names the service in
+  `nowo_crm_kit.api.tenant_directory`. An MCP host that mirrors `tests/Contract/crm-api-v1.json` adds the tool; any
+  grant with `read` covers it.
+- Hosts that build `CrmApiReadOperations` by hand (not through the container) may pass the directory as its tenth
+  argument (default null: the list is empty).
+
 ## To 0.21.0
 
 From **0.20.0**:

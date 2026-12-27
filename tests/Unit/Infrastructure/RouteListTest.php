@@ -120,6 +120,7 @@ final class RouteListTest extends TestCase
     {
         self::assertSame([
             'nowo_crm_kit_api_identity'            => 'GET /api/crm/me',
+            'nowo_crm_kit_api_tenants'             => 'GET /api/crm/tenants',
             'nowo_crm_kit_api_search'              => 'GET /api/crm/search',
             'nowo_crm_kit_api_companies_list'      => 'GET /api/crm/companies',
             'nowo_crm_kit_api_contacts_list'       => 'GET /api/crm/contacts',

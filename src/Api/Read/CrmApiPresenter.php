@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\CrmKitBundle\Api\Read;
 
+use Nowo\CrmKitBundle\Api\Port\CrmApiTenant;
 use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Read\ActivityView;
 use Nowo\CrmKitBundle\Domain\Read\AffiliationView;
@@ -128,7 +129,9 @@ final class CrmApiPresenter
     }
 
     /**
-     * A timeline entry (`via` / `token` and every other param are text: they may hold names).
+     * A timeline entry (`via` / `token` and every other param are text: they may hold names). **(0.22.0)** `author_id`
+     * is the person id of the entry's actor, null for a system row (a system actor, an anonymised person, no actor):
+     * the person whose name `actor` shows, so a host can hide the entries of an author whose processing is restricted.
      */
     public static function activity(ActivityView $view, ?string $noteBody): CrmApiItem
     {
@@ -138,7 +141,16 @@ final class CrmApiPresenter
             'subject_id'   => $view->subjectId,
             'kind'         => $view->kind->value,
             'occurred_at'  => CrmApiTime::format($view->occurredAt),
+            'author_id'    => $view->authorId,
         ], ['subject_label' => $view->subjectLabel, 'actor' => $view->actorName, 'params' => $view->params, 'note' => $noteBody]);
+    }
+
+    /**
+     * A tenant of `tenants.list` (0.22.0): its id and key; the name is untrusted text (a person typed it).
+     */
+    public static function tenant(CrmApiTenant $tenant): CrmApiItem
+    {
+        return new CrmApiItem('tenant', ['id' => $tenant->tenant->value, 'key' => $tenant->key], ['name' => $tenant->name]);
     }
 
     /**

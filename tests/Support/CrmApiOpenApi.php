@@ -79,6 +79,8 @@ final class CrmApiOpenApi
         'periodReopen'        => 'ForecastPeriodAnswer',
         // 0.21.0
         'logActivity' => 'ActivityLogAnswer',
+        // 0.22.0
+        'tenants' => 'TenantPage',
     ];
 
     /** Request body schema of each writing action. */
@@ -130,6 +132,9 @@ final class CrmApiOpenApi
         'periodClose'         => 'Not offered to agents (no MCP tool). Needs manage_goals, a manage-level grant that lists forecast.period.close explicitly (never in the default token capabilities) and the person\'s goals_manage and forecast_view. The key gives the period kind (2026-11, 2026-Q1, FY2026). Closing a closed period answers it unchanged.',
         'periodReopen'        => 'Not offered to agents (no MCP tool). As the close, with forecast.period.reopen listed; If-Match is the period\'s version.',
         // 0.21.0
+        // 0.22.0
+        'tenants'     => 'The tenants (organisations) where the CRM is on for the principal, by name, for MCP discovery. The candidates come from the host (api.tenant_directory; by default only the current tenant); a tenant outside the reach, with the CRM off, or where the grant or the person may not read is left out, never refused. Each item is the id the other routes take, a slug-like key and the untrusted name, nothing else.',
+        'timeline'    => 'The record\'s activity, newest first (a company\'s includes its visible contacts\'). `author_id` (0.22.0) is the person id of the entry\'s actor, the person `text.actor` names; null for a system row (a system actor, an anonymised person, no actor). A host hides the entries of an author whose processing is restricted (GDPR Art. 18) by it.',
         'logActivity' => 'Logs a call, a meeting or an e-mail (activities.enabled), always shared, with the rules of the web\'s log form: 422 INPUT_004 per field, also for a field that does not apply to the kind (activity_error.not_for_kind). A contact\'s activity is associated with the contact\'s companies and open deals, a company\'s with its open deals; `linked` lists those the principal may view, `linked_hidden` counts the others. No attendees yet.',
     ];
 
@@ -276,7 +281,7 @@ final class CrmApiOpenApi
             'RemovedAnswer'     => $answer('Removed'),
             'Tagging'           => $item(['type', 'id', 'tag_id', 'changed'], ['type' => ['type' => 'string'], 'id' => ['type' => 'string'], 'tag_id' => ['type' => 'string'], 'changed' => ['type' => 'boolean']], []),
             'TaggingAnswer'     => $answer('Tagging'),
-            'Activity'          => $item(['id', 'subject_type', 'subject_id', 'kind', 'occurred_at'], ['id' => ['type' => 'string'], 'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string'], 'kind' => ['type' => 'string'], 'occurred_at' => ['type' => 'string', 'format' => 'date-time']], ['subject_label' => $str, 'actor' => $str, 'params' => ['type' => 'object'], 'note' => $str]),
+            'Activity'          => $item(['id', 'subject_type', 'subject_id', 'kind', 'occurred_at', 'author_id'], ['id' => ['type' => 'string'], 'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string'], 'kind' => ['type' => 'string'], 'occurred_at' => ['type' => 'string', 'format' => 'date-time'], 'author_id' => $str], ['subject_label' => $str, 'actor' => $str, 'params' => ['type' => 'object'], 'note' => $str]),
             'ActivityPage'      => $page('Activity'),
             'Note'              => $item(['id', 'pinned', 'version'], ['id' => ['type' => 'string'], 'pinned' => ['type' => 'boolean'], 'author_id' => $str, 'version' => ['type' => 'integer'], 'created_at' => ['type' => 'string'], 'updated_at' => ['type' => 'string']], ['body' => ['type' => 'string'], 'author' => $str]),
             'NotePage'          => $page('Note'),
@@ -356,9 +361,12 @@ final class CrmApiOpenApi
             'GoalDeletedAnswer'    => $answer('GoalDeleted'),
             'Team'                 => $item(['id', 'role'], ['id' => ['type' => 'string'], 'role' => ['type' => ['string', 'null'], 'enum' => ['manager', 'member', null]]], ['name' => ['type' => 'string']]),
             'TeamList'             => $list('Team'),
-            'ForecastOverride'     => ['type' => 'object', 'required' => ['category'], 'additionalProperties' => false, 'x-untrusted-input' => true, 'properties' => ['category' => ['type' => ['string', 'null'], 'enum' => ['pipeline', 'best_case', 'commit', 'omitted', null], 'description' => 'null clears the override.'], 'reason' => ['type' => ['string', 'null'], 'maxLength' => 500]]],
-            'GoalDraft'            => ['type' => 'object', 'required' => ['metric', 'assignee_kind', 'assignee_id', 'period', 'target'], 'additionalProperties' => false, 'x-untrusted-input' => true, 'properties' => $goalBody],
-            'GoalChanges'          => ['type' => 'object', 'additionalProperties' => false, 'description' => 'As GoalDraft; a field not sent keeps its value.', 'properties' => $goalBody],
+            // 0.22.0
+            'Tenant'           => $item(['id', 'key'], ['id' => ['type' => 'string'], 'key' => ['type' => 'string']], ['name' => ['type' => 'string']]),
+            'TenantPage'       => $page('Tenant'),
+            'ForecastOverride' => ['type' => 'object', 'required' => ['category'], 'additionalProperties' => false, 'x-untrusted-input' => true, 'properties' => ['category' => ['type' => ['string', 'null'], 'enum' => ['pipeline', 'best_case', 'commit', 'omitted', null], 'description' => 'null clears the override.'], 'reason' => ['type' => ['string', 'null'], 'maxLength' => 500]]],
+            'GoalDraft'        => ['type' => 'object', 'required' => ['metric', 'assignee_kind', 'assignee_id', 'period', 'target'], 'additionalProperties' => false, 'x-untrusted-input' => true, 'properties' => $goalBody],
+            'GoalChanges'      => ['type' => 'object', 'additionalProperties' => false, 'description' => 'As GoalDraft; a field not sent keeps its value.', 'properties' => $goalBody],
         ];
     }
 }

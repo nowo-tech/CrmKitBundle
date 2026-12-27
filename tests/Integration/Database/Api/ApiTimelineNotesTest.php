@@ -129,7 +129,15 @@ final class ApiTimelineNotesTest extends ApiTestCase
         self::assertInstanceOf(CrmStoreInterface::class, $store);
         self::assertSame([$kept], array_keys($store->notesByIds(new TenantRef('acme'), [$kept, $kept, $foreign, $missing, $gone])));
         self::assertSame([$foreign], array_keys($store->notesByIds(new TenantRef('other'), [$kept, $foreign])));
+
+        // The tenant is a predicate of the SQL itself (not only the PHP re-check): the statement binds the caller's.
         $this->queries()->take();
+        $store->notesByIds(new TenantRef('acme'), [$kept, $foreign]);
+        $statements = array_values(array_filter($this->queries()->takeWithValues(), static fn (array $s): bool => preg_match('/\bnowo_crm_note\b/i', $s[0]) === 1));
+        self::assertCount(1, $statements);
+        self::assertMatchesRegularExpression('/\btenant_id\s*=\s*\?/i', $statements[0][0]);
+        self::assertContains('acme', $statements[0][1]);
+        self::assertNotContains('other', $statements[0][1]);
         self::assertSame([], $store->notesByIds(new TenantRef('acme'), []));
         self::assertSame([], $this->queries()->take());
     }

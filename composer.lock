@@ -1250,16 +1250,16 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.93.0",
+            "version": "v2.94.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "e52ef2c0f360c757ee1bdf987548ac5b50532a5d"
+                "reference": "e0e62d519e7d4dc4a8921e0821aaddbbe3b3ece6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/e52ef2c0f360c757ee1bdf987548ac5b50532a5d",
-                "reference": "e52ef2c0f360c757ee1bdf987548ac5b50532a5d",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/e0e62d519e7d4dc4a8921e0821aaddbbe3b3ece6",
+                "reference": "e0e62d519e7d4dc4a8921e0821aaddbbe3b3ece6",
                 "shasum": ""
             },
             "require": {
@@ -1280,7 +1280,7 @@
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0",
+                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0",
                 "nowo-tech/brand-contracts": "^1.0",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "phpstan/extension-installer": "^1.0",
@@ -1351,7 +1351,7 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-12-28T08:04:51+00:00"
+            "time": "2026-12-28T15:13:22+00:00"
         },
         {
             "name": "psr/cache",
@@ -6290,16 +6290,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
                 "shasum": ""
             },
             "require": {
@@ -6345,7 +6345,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.7"
             },
             "funding": [
                 {
@@ -6353,7 +6353,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00"
+            "time": "2026-12-28T15:37:14+00:00"
         },
         {
             "name": "ergebnis/agent-detector",
@@ -7297,16 +7297,16 @@
         },
         {
             "name": "nowo-tech/mail-kit-bundle",
-            "version": "v2.12.0",
+            "version": "v2.15.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/MailKitBundle.git",
-                "reference": "31ac883a7bec6dd48c19a9df17b773c1aee34246"
+                "reference": "1c80c8a04857e352c160a74af91d36820b9e7c75"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/MailKitBundle/zipball/31ac883a7bec6dd48c19a9df17b773c1aee34246",
-                "reference": "31ac883a7bec6dd48c19a9df17b773c1aee34246",
+                "url": "https://api.github.com/repos/nowo-tech/MailKitBundle/zipball/1c80c8a04857e352c160a74af91d36820b9e7c75",
+                "reference": "1c80c8a04857e352c160a74af91d36820b9e7c75",
                 "shasum": ""
             },
             "require": {
@@ -7463,7 +7463,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-16T14:07:37+00:00"
+            "time": "2026-12-25T01:19:09+00:00"
         },
         {
             "name": "nowo-tech/migrations-kit-contracts",

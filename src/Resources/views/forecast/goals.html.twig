@@ -1,20 +1,21 @@
 {#
-  The goals of a period (0.17.0): UiKit list scaffold (phone layout as cards) with the period picker, the filters and
-  each goal's progress as a native <progress> (UiKit `progress` partial) with the pace while the period runs. A goal
-  read without its progress shows its target only (B-15); a goal whose team is gone says so and offers Delete only
-  (B-6). Variables: page (ListPage; rows: name, assignee, target, progress ({value, percent, attained, other, final}
-  or null), pace, pace_key), period (ForecastPeriod), previous / next (URLs), more / first (keyset URLs or null),
-  crm_dialog. Names are untrusted.
+  The goals of a period (0.17.0): UiKit list scaffold (phone layout as cards) with the period picker it shares with the
+  forecast (`_period.html.twig`), the filters and each goal's progress as a native <progress> (UiKit `progress`
+  partial) with the pace while the period runs. A goal read without its progress shows its target only (B-15); a goal
+  whose team is gone says so and offers Delete only (B-6).
+  Variables: page (ListPage; rows: name, assignee, target, progress ({value, percent, attained, other, final} or null),
+  pace, pace_key), period (ForecastPeriod), period_text (its text) and is_current (bool; both 0.23.0), previous / next /
+  current (URLs), more / first (keyset URLs or null), crm_dialog. Names are untrusted.
 #}
 {% extends '@NowoUiKit/page/list.html.twig' %}
 
 {% block nowo_ui_content %}
     {%- set _d = 'NowoCrmKitBundle' -%}
     {%- set _b = page.bundle -%}
-    <nav class="{{ nowo_ui_class('toolbar', _b) }}" aria-label="{{ 'forecast.period_nav'|trans({}, _d) }}" data-testid="crm-goals-period">
-        <a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ previous }}" rel="prev" data-testid="crm-goals-previous">{{ 'forecast.previous'|trans({}, _d) }}</a>
-        <a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ next }}" rel="next" data-testid="crm-goals-next">{{ 'forecast.next'|trans({}, _d) }}</a>
-    </nav>
+    <div class="nowo-ui-stack">
+    <div class="{{ nowo_ui_class('toolbar', _b) }} crm-kit-period-bar">
+        {{ include('@NowoCrmKit/forecast/_period.html.twig', {label: period_text, previous: previous, next: next, current: current, is_current: is_current|default(false), prefix: 'crm-goals', bundle: _b}, false) }}
+    </div>
     {{ parent() }}
     {% if more or first %}
         <nav class="{{ nowo_ui_class('toolbar', _b) }}" aria-label="{{ 'forecast.pager'|trans({}, _d) }}">
@@ -22,6 +23,7 @@
             {% if more %}<a class="{{ nowo_ui_class('btn_secondary', _b) }}" href="{{ more }}" rel="next" data-testid="crm-goals-more">{{ 'list.next'|trans({}, _d) }}</a>{% endif %}
         </nav>
     {% endif %}
+    </div>
     {{ include('@NowoCrmKit/pipeline/_dialog.html.twig', {crm_dialog: crm_dialog|default(null)}, false) }}
 {% endblock %}
 

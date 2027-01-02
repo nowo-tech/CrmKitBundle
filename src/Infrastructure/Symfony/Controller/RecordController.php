@@ -181,7 +181,7 @@ final readonly class RecordController
                     bundle: UiSupport::DOMAIN,
                     layout: $this->ui->layout(),
                     attributes: ['data-testid' => 'crm-list-' . $subject->value],
-                    filterFields: $this->ui->filterFields($subject === SubjectType::Company ? 'companies' : 'contacts', UiSupport::label('list.filter.q_placeholder'), ['aria-label' => $this->ui->trans('list.filter.q')]),
+                    filterFields: $this->ui->filterFields($subject === SubjectType::Company ? 'companies' : 'contacts', UiSupport::label('list.filter.q_placeholder'), ['aria-label' => $this->ui->trans('list.filter.q_placeholder')]),
                     responsive: 'cards',
                     filtersFold: $this->ui->options->filtersFold ? true : null,
                 ),

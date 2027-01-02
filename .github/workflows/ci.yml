@@ -121,7 +121,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: json, pdo_sqlite, sodium
+          extensions: json, intl, pdo_sqlite, sodium
           coverage: pcov
           tools: composer:v2
 
@@ -297,7 +297,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: json, pdo_sqlite
+          extensions: json, intl, pdo_sqlite
           tools: composer:v2
 
       - name: Install dependencies (locked, plus SearchKit for the SearchKit groups, PHP >= 8.3)
@@ -360,7 +360,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: json, pdo_sqlite, pdo_mysql, pdo_pgsql
+          extensions: json, intl, pdo_sqlite, pdo_mysql, pdo_pgsql
           tools: composer:v2
 
       - name: Install dependencies (locked, plus SearchKit for the SearchKit groups, PHP >= 8.3)
@@ -423,7 +423,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: json, pdo_sqlite, pdo_mysql
+          extensions: json, intl, pdo_sqlite, pdo_mysql
           tools: composer:v2
 
       - name: Install dependencies
@@ -465,7 +465,7 @@ jobs:
         with:
           # 0.3.0: 8.4, so SearchKit (PHP >= 8.3) is installed and the SearchKit groups are covered (.github/ci/search-kit.sh).
           php-version: '8.4'
-          extensions: json, pdo_sqlite, sodium
+          extensions: json, intl, pdo_sqlite, sodium
           coverage: pcov
           tools: composer:v2
 

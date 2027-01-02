@@ -11,11 +11,18 @@
     {#- 0.10.2 (Beacon filter standard): the standard filter bar — the fields in one row, icon-only Filter / Clear filters
         (UiKit _filter_actions) as tall as the fields. -#}
     {%- set _stats_url = path('nowo_crm_kit_funnel_stats', {id: funnel.id}) -%}
-    {{ form_start(filters, {action: _stats_url, attr: {class: (nowo_ui_class('filters', _b) ~ ' nowo-ui-filter-bar')|trim, role: 'search', 'data-testid': 'crm-stats-filters'}}) }}
-        {% for _child in filters %}
-            {% if not _child.rendered %}{{ form_row(_child, {row_attr: {class: 'nowo-ui-filter-bar__field'}}) }}{% endif %}
-        {% endfor %}
-        {{ include('@NowoUiKitBundle/partials/_filter_actions.html.twig', {clear_href: _stats_url, submit_label: 'filters.filter'|trans({}, 'NowoUiKitBundle'), clear_label: 'filters.clear_filters'|trans({}, 'NowoUiKitBundle'), submit_icon: 'filter', clear_icon: 'filter_off', icon_only: true}, false) }}
+    {#- 0.23.0: the names inside the fields when the host's lists have them so (theme.pages.list.filters.names). -#}
+    {%- set _inside = nowo_ui_theme.listFilters().names == 'inside' -%}
+    {%- set _filter_actions = include('@NowoUiKitBundle/partials/_filter_actions.html.twig', {clear_href: _stats_url, submit_label: 'filters.filter'|trans({}, 'NowoUiKitBundle'), clear_label: 'filters.clear_filters'|trans({}, 'NowoUiKitBundle'), submit_icon: 'filter', clear_icon: 'filter_off', icon_only: true}, false) -%}
+    {{ form_start(filters, {action: _stats_url, attr: {class: _inside ? 'nowo-ui-filter-fields' : (nowo_ui_class('filters', _b) ~ ' nowo-ui-filter-bar')|trim, role: 'search', 'data-testid': 'crm-stats-filters'}}) }}
+        {% if _inside %}
+            {{ include('@NowoUiKitBundle/partials/_filter_rows.html.twig', {form: filters, actions: _filter_actions}, false) }}
+        {% else %}
+            {% for _child in filters %}
+                {% if not _child.rendered %}{{ form_row(_child, {row_attr: {class: 'nowo-ui-filter-bar__field'}}) }}{% endif %}
+            {% endfor %}
+            {{ _filter_actions }}
+        {% endif %}
     {{ form_end(filters) }}
     <section class="{{ nowo_ui_class('card', _b) }}" data-testid="crm-stats-chart">
         <div class="{{ nowo_ui_class('card_body', _b) }}">

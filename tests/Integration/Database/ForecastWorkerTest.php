@@ -51,7 +51,7 @@ final class ForecastWorkerTest extends ForecastTestCase
             self::assertSame($quarter, $page->filter('[data-testid="crm-forecast"]')->attr('data-period'), $tenant . ' ' . $i);
             $text = $page->text();
             self::assertStringContainsString($zone, $text);
-            self::assertStringContainsString($amount . ' ' . $currency, $text);
+            self::assertStringContainsString($this->amount($amount, $currency), $text);
             self::assertStringContainsString($team, $text);
             self::assertStringNotContainsString($other, $text, 'no figure of the other tenant');
             self::assertStringNotContainsString($profiles[$tenant === 'acme' ? 'beta' : 'acme'][5], $text, 'no team of the other tenant');

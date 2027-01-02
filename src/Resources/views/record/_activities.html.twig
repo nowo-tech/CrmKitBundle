@@ -16,12 +16,21 @@
         {% if activities.openers is not empty %}
             <div class="{{ nowo_ui_class('toolbar', _b) }}" data-testid="crm-activity-openers">{% for opener in activities.openers %}{{ include(nowo_ui_partial('action', _b), {action: opener, context: 'toolbar', bundle: _b}) }} {% endfor %}</div>
         {% endif %}
-        {{ form_start(activities.filter, {method: 'GET', action: activities.clear, attr: {class: nowo_ui_class('form', _b) ~ ' crm-kit-feed-filter', 'data-testid': 'crm-activity-filter'}}) }}
-            {% for child in activities.filter %}{% if not child.rendered %}{{ form_row(child) }}{% endif %}{% endfor %}
-            <div class="{{ nowo_ui_class('form_actions', _b) }}">
+        {#- 0.23.0: the names inside the fields when the host's lists have them so (theme.pages.list.filters.names). -#}
+        {%- set _inside = nowo_ui_theme.listFilters().names == 'inside' -%}
+        {%- set _filter_actions -%}
+            <div class="{{ _inside ? 'nowo-ui-filter-bar__actions' : nowo_ui_class('form_actions', _b) }}">
                 <button type="submit" class="{{ nowo_ui_class('btn_primary', _b) }}">{{ 'activity_log.filter.apply'|trans({}, _d) }}</button>
                 {% if activities.filtered %}<a href="{{ activities.clear }}" class="{{ nowo_ui_class('btn_secondary', _b) }}" data-testid="crm-activity-filter-clear">{{ 'activity_log.filter.clear'|trans({}, _d) }}</a>{% endif %}
             </div>
+        {%- endset -%}
+        {{ form_start(activities.filter, {method: 'GET', action: activities.clear, attr: {class: (_inside ? 'nowo-ui-filter-fields' : nowo_ui_class('form', _b)) ~ ' crm-kit-feed-filter', 'data-testid': 'crm-activity-filter'}}) }}
+            {% if _inside %}
+                {{ include('@NowoUiKitBundle/partials/_filter_rows.html.twig', {form: activities.filter, actions: _filter_actions}, false) }}
+            {% else %}
+                {% for child in activities.filter %}{% if not child.rendered %}{{ form_row(child) }}{% endif %}{% endfor %}
+                {{ _filter_actions }}
+            {% endif %}
         {{ form_end(activities.filter, {render_rest: false}) }}
         {% if activities.items is empty %}
             {{ include(nowo_ui_partial('empty', _b), {message: (activities.filtered ? 'activity_log.empty_filtered' : 'activity_log.empty')|trans({}, _d), region: 'empty', bundle: _b}, false) }}

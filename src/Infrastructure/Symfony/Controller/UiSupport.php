@@ -79,6 +79,7 @@ final readonly class UiSupport
         private bool $templates = false,
         private bool $catalog = false,
         private bool $forecast = false,
+        private AmountFormatter $amounts = new AmountFormatter(),
     ) {
     }
 
@@ -100,6 +101,22 @@ final readonly class UiSupport
     public function trans(string $key, array $params = []): string
     {
         return $this->translator->trans($key, $params, self::DOMAIN);
+    }
+
+    /**
+     * An amount in the person's language (0.23.0; screens only, see {@see AmountFormatter}).
+     */
+    public function amount(string $decimal, string $currency): string
+    {
+        return $this->amounts->money($decimal, $currency, $this->translator->getLocale());
+    }
+
+    /**
+     * Basis points as a percentage in the person's language (0.23.0).
+     */
+    public function percent(int $basisPoints): string
+    {
+        return $this->amounts->percent($basisPoints, $this->translator->getLocale());
     }
 
     /**

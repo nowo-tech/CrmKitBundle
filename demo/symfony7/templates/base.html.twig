@@ -34,6 +34,12 @@
 } %}
 {% block nowo_ui_document_title %}{% block title %}CRM Kit Bundle demo{% endblock %} — Symfony 7{% endblock %}
 
+{# The bundle's own optional stylesheet (tag colours, the period picker and the scopes of the forecast pages). #}
+{% block nowo_ui_styles %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('css/nowo-crm-kit.css', 'nowo_crm_kit') }}">
+{% endblock %}
+
 {% block nowo_ui_demo_platform_aside_end %}
     {% if is_granted('ROLE_USER') %}
         <p class="nowo-ui-muted">Signed in as <span data-testid="demo-user">{{ app.user.userIdentifier }}</span></p>

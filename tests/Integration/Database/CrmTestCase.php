@@ -14,6 +14,7 @@ use Nowo\CrmKitBundle\Domain\Enum\SubjectType;
 use Nowo\CrmKitBundle\Domain\Service\RecordInput;
 use Nowo\CrmKitBundle\Domain\Service\RecordServiceInterface;
 use Nowo\CrmKitBundle\Infrastructure\Doctrine\DoctrineTransactionRunner;
+use Nowo\CrmKitBundle\Infrastructure\Symfony\Controller\AmountFormatter;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestContext;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestRecorder;
 use Nowo\CrmKitBundle\Tests\Fixtures\TestServices;
@@ -259,6 +260,14 @@ abstract class CrmTestCase extends KernelTestCase
     protected function contact(string $first = 'Ada', string $last = 'Lovelace', ?string $email = null, array $values = []): string
     {
         return $this->records()->create(new RecordInput(SubjectType::Contact, ['first_name' => $first, 'last_name' => $last, 'email' => $email] + $values));
+    }
+
+    /**
+     * An amount as the pages print it (0.23.0), with or without `ext-intl` in the run.
+     */
+    protected function amount(string $decimal, string $currency, string $locale = 'en'): string
+    {
+        return (new AmountFormatter())->money($decimal, $currency, $locale);
     }
 
     /**

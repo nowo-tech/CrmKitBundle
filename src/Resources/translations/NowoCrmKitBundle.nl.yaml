@@ -702,7 +702,6 @@ deal:
         expected_close_from: 'Verwachte afsluiting vanaf'
         expected_close_to: 'Verwachte afsluiting tot'
         q_placeholder: 'Deals zoeken op titel'
-        q_aria: 'Deals zoeken'
     new: 'Nieuwe deal'
     edit: 'Bewerken'
     edit_title: '%name% bewerken'
@@ -920,7 +919,7 @@ activity_log:
         kind: "Soort"
         person: "Persoon"
         any_kind: "Alle soorten"
-        anybody: "Iedereen"
+        anybody: "Elke persoon"
         apply: "Filteren"
         clear: "Wissen"
         kind_note: "Notities"
@@ -1307,7 +1306,10 @@ forecast:
     title: "Prognose"
     caption: "Prognose van %period%"
     zone_line: "Tijden in %zone%; boekjaar vanaf %month%."
-    period_label: "%key% (%from% – %to%)"
+    period:
+        month: "%month% %year%"
+        quarter: "K%number% %year% (%from% – %to%)"
+        year: "boekjaar %year% (%from% – %to%)"
     period_nav: "Periode"
     previous: "Vorige periode"
     next: "Volgende periode"
@@ -1376,6 +1378,7 @@ forecast:
         category: "Categorie"
         currency: "Valuta"
         first_currency: "Meest gebruikte valuta"
+        any_currency: "Elke valuta"
     deals:
         title: "%category% · %line%"
         period: "Periode %period%"

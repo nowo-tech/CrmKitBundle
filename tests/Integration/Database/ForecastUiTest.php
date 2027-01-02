@@ -49,8 +49,8 @@ final class ForecastUiTest extends ForecastTestCase
         self::assertSame('2026-11', $page->filter('[data-testid="crm-forecast"]')->attr('data-period'));
         self::assertStringContainsString('Times in UTC; fiscal year from January.', $page->text());
         self::assertSame(['rep:ana', 'rep:leo', 'rep:max', 'rep:mia', 'rep:', 'team:north', 'team:duo', 'tenant:'], $this->lines($page));
-        self::assertStringContainsString('1 · 100.00 EUR', $this->line($page, 'rep:ana')->text());
-        self::assertStringContainsString('5 · 186.50 EUR', $this->line($page, 'tenant:')->text());
+        self::assertStringContainsString('1 · ' . $this->amount('100.00', 'EUR'), $this->line($page, 'rep:ana')->text());
+        self::assertStringContainsString('5 · ' . $this->amount('186.50', 'EUR'), $this->line($page, 'tenant:')->text());
         self::assertGreaterThan(0, $this->line($page, 'team:north')->filter('[data-testid="crm-forecast-cell"]')->count());
         self::assertCount(3, $page->filter('[data-testid^="crm-forecast-scope-"]'));
         self::assertSame('page', $page->filter('[data-testid="crm-forecast-scope-all"]')->attr('aria-current'));
@@ -63,9 +63,9 @@ final class ForecastUiTest extends ForecastTestCase
         self::assertSame('2026-10', $this->page($previous)->filter('[data-testid="crm-forecast"]')->attr('data-period'));
         $quarter = $this->page('/crm/forecast?kind=quarter&key=bogus');
         self::assertSame('2026-Q4', $quarter->filter('[data-testid="crm-forecast"]')->attr('data-period'));
-        self::assertStringContainsString('2026-Q4 (2026-10-01 – 2026-12-31)', $quarter->text());
+        self::assertStringContainsString('Q4 2026 (October – December 2026)', $quarter->text());
         $euro = $this->page('/crm/forecast?scope=all&currency=USD&funnel=' . $f['funnel']);
-        self::assertStringNotContainsString('100.00 EUR', $euro->text());
+        self::assertStringNotContainsString($this->amount('100.00', 'EUR'), $euro->text());
         self::assertSame(['Forecast', 'Goals'], $this->tabs($euro, ['Forecast', 'Goals']));
 
         // A plain member (leo): its own line and the North aggregate without any link (R-2); Duo is too small (B-3).
@@ -108,7 +108,7 @@ final class ForecastUiTest extends ForecastTestCase
         $this->ctx()->tenant = 'globex';
         $this->as('ana', 'view', 'edit', 'amounts_view', 'forecast_view');
         $other = $this->page('/crm/forecast?scope=all');
-        self::assertStringNotContainsString('100.00 EUR', $other->text());
+        self::assertStringNotContainsString($this->amount('100.00', 'EUR'), $other->text());
     }
 
     public function testTheDrillDown(): void
@@ -147,7 +147,7 @@ final class ForecastUiTest extends ForecastTestCase
         $closed = $this->page($this->cell('rep', 'ana', 'closed'));
         self::assertCount(1, $closed->filter('[data-testid="crm-forecast-deal"]'));
         self::assertCount(0, $closed->filter('[data-testid="crm-forecast-change-open"]'));
-        self::assertStringContainsString('5.00 EUR', $closed->text());
+        self::assertStringContainsString($this->amount('5.00', 'EUR'), $closed->text());
         $empty = $this->page($this->cell('rep', 'ana', 'omitted'));
         self::assertStringContainsString('No deal in this cell.', $empty->text());
         self::assertSame(404, $this->httpStatus('GET', '/crm/forecast/deals?kind=month&key=nope&scope=rep&id=ana&category=pipeline'));
@@ -286,14 +286,14 @@ final class ForecastUiTest extends ForecastTestCase
         self::assertSame(204, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $page = $this->page('/crm/forecast?scope=all&kind=month&key=2026-10');
         self::assertSame('Closed on ' . $this->forecastReader()->period(PeriodKind::Month, '2026-10')->closedAt?->format('Y-m-d H:i') . ' by Ana.', $page->filter('[data-testid="crm-forecast-closed"]')->text());
-        self::assertStringContainsString('1 · 40.00 EUR', $this->line($page, 'rep:ana')->text(), 'the snapshot');
+        self::assertStringContainsString('1 · ' . $this->amount('40.00', 'EUR'), $this->line($page, 'rep:ana')->text(), 'the snapshot');
         self::assertCount(0, $page->filter('[data-testid="crm-forecast-close-open"]'));
         self::assertCount(1, $page->filter('[data-testid="crm-forecast-reopen"]'));
         $token   = $page->filter('input[name="crm_action[_token]"]')->first()->attr('value');
         $version = $this->forecastReader()->period(PeriodKind::Month, '2026-10')->version;
         $this->client->request('POST', '/crm/forecast/periods/2026-10/reopen?kind=month&version=' . $version, ['crm_action' => ['_token' => $token]]);
         self::assertSame(303, $this->client->getResponse()->getStatusCode());
-        self::assertStringContainsString('Period 2026-10 is open again.', $this->client->followRedirect()->text());
+        self::assertStringContainsString('Period October 2026 is open again.', $this->client->followRedirect()->text());
         self::assertFalse($this->forecastReader()->period(PeriodKind::Month, '2026-10')->isClosed());
         // Reopening again with the old version: the conflict as a flash.
         $this->client->request('POST', '/crm/forecast/periods/2026-10/reopen?kind=month&version=' . $version, ['crm_action' => ['_token' => $token]]);

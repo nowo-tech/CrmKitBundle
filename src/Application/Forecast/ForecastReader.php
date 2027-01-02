@@ -273,7 +273,7 @@ final readonly class ForecastReader implements ForecastReaderInterface
             }
             $last = $rows === [] ? null : $rows[count($rows) - 1];
 
-            return new ForecastDealPage($out, $hidden, $more && $last !== null ? $last['sort'] . '|' . $last['id'] : null);
+            return new ForecastDealPage($out, $hidden, $more && $last !== null ? $last['sort'] . '|' . $last['id'] : null, $period);
         });
     }
 

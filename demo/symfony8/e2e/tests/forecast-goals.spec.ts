@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, logout } from './helpers';
+import { expectNoHorizontalScroll, login, logout } from './helpers';
 
 /**
  * 0.17.0 smoke (forecast and goals): admin creates a funnel and a deal closing today, changes its forecast category
@@ -90,6 +90,75 @@ test.describe('CRM Kit 0.17.0 forecast and goals', () => {
     await expect(page.getByTestId('crm-forecast')).toBeVisible();
     await page.goto('/crm/goals');
     await expect(page.getByTestId('crm-goal-new')).toHaveCount(0);
+    await logout(page);
+  });
+
+  // 0.23.0: the shared period picker, the scopes as links and one Filter / Clear place.
+  test('the period picker and the scopes work with the keyboard, on both pages', async ({ page }) => {
+    await login(page, 'admin');
+    for (const [url, prefix] of [['/crm/forecast', 'crm-forecast'], ['/crm/goals', 'crm-goals']]) {
+      await page.goto(url);
+      const label = page.getByTestId(`${prefix}-period-label`);
+      const now = await label.innerText();
+      await expect(page.getByTestId(`${prefix}-current`)).toHaveCount(0);
+      const nav = page.getByRole('navigation', { name: 'Period', exact: true });
+      await nav.getByRole('link', { name: 'Previous period' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(label).not.toHaveText(now);
+      // Reading order: previous, next, current period.
+      await nav.getByRole('link', { name: 'Previous period' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(nav.getByRole('link', { name: 'Next period' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(nav.getByRole('link', { name: 'Current period' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(label).toHaveText(now);
+    }
+    await page.goto('/crm/forecast');
+    const scopes = page.getByRole('navigation', { name: 'Whose forecast' });
+    await scopes.getByRole('link', { name: 'Everyone' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/scope=all/);
+    await expect(scopes.locator('[aria-current="page"]')).toHaveText('Everyone');
+    await logout(page);
+  });
+
+  test('period, scopes and filters keep their space from 320 px, light and dark', async ({ page }) => {
+    await login(page, 'admin');
+    for (const width of [320, 768, 1280]) {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ colorScheme });
+        for (const [url, prefix] of [['/crm/forecast?kind=quarter&key=2026-Q1&scope=all', 'crm-forecast'], ['/crm/goals?kind=quarter&key=2026-Q1', 'crm-goals']]) {
+          await page.goto(url);
+          await expectNoHorizontalScroll(page);
+          const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+          const [previous, next, period] = [await box(`${prefix}-previous`), await box(`${prefix}-next`), await box(`${prefix}-period`)];
+          // The arrows stay on the label's row, large enough to touch.
+          expect(Math.abs(previous.y - next.y)).toBeLessThan(2);
+          expect(Math.min(previous.width, previous.height, next.width, next.height)).toBeGreaterThanOrEqual(24);
+          let bottom = period.y + period.height;
+          if (prefix === 'crm-forecast') {
+            const nav = await box('crm-forecast-scopes');
+            for (const link of await page.getByTestId('crm-forecast-scopes').getByRole('link').all()) {
+              expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+            }
+            // Beside the period when it fits, under it with a gap when not.
+            const beside = nav.x >= period.x + period.width + 8;
+            expect(beside || nav.y >= bottom + 7).toBeTruthy();
+            bottom = Math.max(bottom, nav.y + nav.height);
+          }
+          // boundingBox() waits for an element, so count first: on a phone the filters may sit in the kit's sheet.
+          const shown = page.locator('[data-nowo-ui-region="filters"]').filter({ visible: true });
+          if (width === 1280) {
+            await expect(shown.first()).toBeVisible();
+          }
+          if ((await shown.count()) > 0) {
+            expect((await shown.first().boundingBox())!.y).toBeGreaterThanOrEqual(bottom + 8);
+          }
+        }
+      }
+    }
     await logout(page);
   });
 });

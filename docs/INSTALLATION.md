@@ -24,7 +24,9 @@ With Symfony Flex the recipe registers `Nowo\CrmKitBundle\NowoCrmKitBundle` and 
 `config/bundles.php` (both bundles) and write both files yourself.
 
 Requirements: PHP >= 8.2 < 8.7, Symfony 7.4 / 8.x, Doctrine DBAL 3.8+ / 4, ORM 3.7+ with DoctrineBundle,
-`nowo-tech/ui-kit-bundle` ^2.55, `nowo-tech/form-kit-bundle` ^2.23, `nowo-tech/transaction-doctrine` ^1.8.1.
+`nowo-tech/ui-kit-bundle` ^2.96.2, `nowo-tech/form-kit-bundle` ^2.23, `nowo-tech/transaction-doctrine` ^1.8.1.
+Optional: `ext-intl` (0.23.0), with ICU data for your languages (on Alpine, `icu-data-full`): the forecast, goal and deal
+lists then write amounts in the person's own format; without it they read `1 234,50 EUR`.
 
 ## Private entity manager
 

@@ -90,3 +90,53 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+/* 0.23.0: the period picker and the scopes of the forecast and goal pages (forecast/_period.html.twig,
+   forecast/_scopes.html.twig): one row while they fit. The space around the row comes from UiKit's nowo-ui-stack. */
+.crm-kit-period-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
+.nowo-ui-stack > .crm-kit-period-bar,
+.crm-kit-period-bar > .crm-kit-period {
+    margin-block: 0;
+}
+
+.crm-kit-period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* A long period ("Q1 2026 (January – March 2026)") wraps between its arrows on a phone instead of pushing one away. */
+.crm-kit-period__label {
+    max-inline-size: calc(100% - 6rem);
+    text-wrap: balance;
+}
+
+/* The segmented look of UiKit on links: no underline, room for a second line on narrow screens, 24 px targets. */
+.crm-kit-scopes {
+    flex-wrap: wrap;
+}
+
+.crm-kit-scopes__option {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: max(24px, var(--nowo-ui-control-height, 1.75rem));
+    text-decoration: none;
+}
+
+/* Filter and Clear close the filters of both pages at the same edge, whatever the number of fields (labels above; with
+   the names inside, UiKit places them so). */
+.crm-kit-period-list .nowo-ui-filters__actions {
+    grid-column-end: -1;
+    justify-self: end;
+}
+
+/* The stages of a funnel (pipeline/funnel.html.twig). */
+.crm-kit-stages {
+    margin-block: 0.75rem 1rem;
+}

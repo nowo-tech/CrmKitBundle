@@ -17,11 +17,9 @@ use Psr\Clock\ClockInterface;
 
 use function array_flip;
 use function in_array;
-use function intdiv;
 use function is_string;
-use function number_format;
 use function preg_match;
-use function sprintf;
+use function substr;
 
 /**
  * What the forecast and goal pages share (0.17.0): the offered period kinds and the period of a request, the period
@@ -90,14 +88,30 @@ final readonly class ForecastUi
     }
 
     /**
-     * A period as the pages name it: its key and its days (`2026-Q1 (2026-04-01 – 2026-06-30)`; the label names the
-     * year the fiscal year starts, §10.4, so the days are always shown).
+     * A period in the person's language (0.23.0): "December 2026", "Q1 2026 (April – June 2026)", "Fiscal year 2026
+     * (April 2026 – March 2027)". A quarter and a year name the year the fiscal year starts (§10.4), so their months
+     * are always shown. The words come from the bundle's catalogues, with or without `ext-intl`.
      */
     public function period(ForecastPeriod $period): string
     {
-        $last = (new DateTimeImmutable($period->endsOn->value))->modify('-1 day')->format('Y-m-d');
+        $first = new DateTimeImmutable($period->startsOn->value);
+        if ($period->kind === PeriodKind::Month) {
+            return $this->month($first);
+        }
+        $last = (new DateTimeImmutable($period->endsOn->value))->modify('-1 day');
+        $from = $first->format('Y') === $last->format('Y') ? $this->ui->trans('forecast.month.' . $first->format('n')) : $this->month($first);
+        // `2026-Q1` / `FY2026`: the key is checked by ForecastPeriod.
+        [$year, $number] = $period->kind === PeriodKind::Quarter ? [substr($period->key, 0, 4), substr($period->key, -1)] : [substr($period->key, 2), ''];
 
-        return $this->ui->trans('forecast.period_label', ['%key%' => $period->key, '%from%' => $period->startsOn->value, '%to%' => $last]);
+        return $this->ui->trans('forecast.period.' . $period->kind->value, ['%number%' => $number, '%year%' => $year, '%from%' => $from, '%to%' => $this->month($last)]);
+    }
+
+    /**
+     * A month with its year ("December 2026", "diciembre de 2026").
+     */
+    private function month(DateTimeImmutable $day): string
+    {
+        return $this->ui->trans('forecast.period.month', ['%month%' => $this->ui->trans('forecast.month.' . $day->format('n')), '%year%' => $day->format('Y')]);
     }
 
     /**
@@ -109,23 +123,23 @@ final readonly class ForecastUi
     }
 
     /**
-     * An amount in minor units as the pages print it (`1500.00 EUR`), or null.
+     * An amount in minor units as the pages print it (0.23.0: in the person's language), or null.
      */
-    public static function money(?int $minor, ?string $currency): ?string
+    public function money(?int $minor, ?string $currency): ?string
     {
         if ($minor === null || $currency === null || preg_match('/\A[A-Z]{3}\z/', $currency) !== 1) {
             return null;
         }
 
-        return (new MinorMoney($minor, $currency))->decimal() . ' ' . $currency;
+        return $this->ui->amount((new MinorMoney($minor, $currency))->decimal(), $currency);
     }
 
     /**
-     * Basis points as a percentage with one decimal (`87.5 %`), or null.
+     * Basis points as a percentage with one decimal in the person's language, or null.
      */
-    public static function percent(?int $bp): ?string
+    public function percent(?int $bp): ?string
     {
-        return $bp === null ? null : sprintf('%s %%', number_format(intdiv($bp, 10) / 10, 1, '.', ''));
+        return $bp === null ? null : $this->ui->percent($bp);
     }
 
     /**

@@ -2,7 +2,7 @@
 
 ## Table of contents
 
-- [Unreleased](#unreleased)
+- [To 0.23.0](#to-0230)
 - [To 0.22.1](#to-0221)
 - [To 0.22.0](#to-0220)
 - [To 0.21.0](#to-0210)
@@ -44,7 +44,42 @@
 - [To 0.1.0](#to-010)
 - [Policy for later releases](#policy-for-later-releases)
 
-## Unreleased
+## To 0.23.0
+
+From **0.22.1**:
+
+```bash
+composer update nowo-tech/crm-kit-bundle nowo-tech/ui-kit-bundle
+php bin/console assets:install
+```
+
+A layout release: no schema, configuration, route, query parameter, permission, API or MCP change. It needs
+`nowo-tech/ui-kit-bundle` **^2.96.2**; read UiKit's own notes for the names of the filters.
+
+- **Stylesheet.** The row of the period and the scopes uses `asset('css/nowo-crm-kit.css', 'nowo_crm_kit')`. Hosts that
+  bundle that file in their own build rebuild it; hosts that never linked it link it now, or style
+  `.crm-kit-period-bar`, `.crm-kit-period`, `.crm-kit-scopes` and `.crm-kit-stages` themselves.
+- **Amounts.** Install `ext-intl` (with the ICU data of your languages) for each person's own format. Browser tests that
+  read `1200.00 EUR` on the forecast, goal or deal lists change.
+- **Overridden templates.** Compare your copies of these with the new ones:
+
+| Template | Change |
+| --- | --- |
+| `forecast/forecast.html.twig` | The block `nowo_ui_content` wraps its parts in `nowo-ui-stack` and includes `forecast/_period.html.twig` and `forecast/_scopes.html.twig`; the block `nowo_ui_list_row` reads `<column>_zero`. New variable `is_current`. |
+| `forecast/goals.html.twig` | The same picker and stack in `nowo_ui_content`. New variables `period_text`, `current` and `is_current`; the page has no subtitle now, so a copy that does not print `period_text` never says which period it shows. |
+| `forecast/_history.html.twig`, `forecast/history.html.twig` | The page passes `standalone: true`, which leaves out *Close*. |
+| `pipeline/funnel.html.twig` | The list of stages has the classes `nowo-ui-stack crm-kit-stages`. |
+| `pipeline/stats.html.twig`, `record/_activities.html.twig` | The filters are drawn by UiKit's `_filter_rows` partial when the host puts the names inside the fields. |
+
+  Old copies keep working: the variables they read are still there (`period` of the forecast page is now the period's text).
+- **Overridden translations.** `forecast.period_label` and `deal.filter.q_aria` are gone; `forecast.period.month`,
+  `forecast.period.quarter` and `forecast.period.year` are new.
+- **Links of the forecast.** A cell's link now names the currency of the table (`currency=EUR`), and the two counts under
+  the table keep the chosen funnel. Without a currency, the drill-down lists every one; its filter says *Any currency*
+  (new key `forecast.filter.any_currency`).
+- **Test ids.** The arrows, the label, the scopes and the cells keep theirs; `crm-forecast-current` and `crm-goals-current`
+  are there only while another period shows.
+- **Own `GoalReaderInterface`.** Pass `currentKey` to `GoalPage`, or *Current period* always shows.
 
 ## To 0.22.1
 

@@ -64,7 +64,7 @@ final class FiltersStandardTest extends CrmTestCase
         $q = $form->filter('#q')->closest('.nowo-ui-filters__field');
         self::assertNotNull($q);
         self::assertStringNotContainsString('nowo-ui-filters__field--lg', (string) $q->attr('class'));
-        self::assertSame('Search', $form->filter('#q')->attr('aria-label'));
+        self::assertSame('Search by name, e-mail or city', $form->filter('#q')->attr('aria-label'));
         // per page: compact, first in the actions, with the host class and "25 per page" choices
         $pager = $form->filter('.nowo-ui-filters__actions > .nowo-ui-filters__pager');
         self::assertCount(1, $pager);
@@ -188,7 +188,7 @@ final class FiltersStandardTest extends CrmTestCase
 
         $page = $this->client->request('GET', '/crm/deals');
         $form = $page->filter('form[data-nowo-ui-filters]');
-        self::assertSame('Search deals', $form->filter('#q')->attr('aria-label'));
+        self::assertSame('Search deals by title', $form->filter('#q')->attr('aria-label'));
         self::assertSame('Search deals by title', $form->filter('#q')->attr('placeholder'));
         self::assertSame('Any funnel', $form->filter('#funnel option')->first()->text());
         self::assertCount(0, $form->filter('#sort'), 'no sort select');

@@ -1,0 +1,12 @@
+{#
+  Whose forecast shows (0.23.0): Me / My teams / Everyone as links in a <nav>, the current one with aria-current, drawn
+  with the classes of UiKit's segmented control (the slots `segmented` / `segmented_option` and `is-active`; UiKit's
+  `segmented` partial is a form control and draws no links). Without the bundle's stylesheet they stay plain links.
+  Variables: scopes (list of {label, href, current, value}), bundle.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+<nav class="{{ nowo_ui_class('segmented', bundle) }} crm-kit-scopes" aria-label="{{ 'forecast.scope_nav'|trans({}, _d) }}" data-testid="crm-forecast-scopes">
+    {%- for scope in scopes %}
+    <a class="{{ nowo_ui_class('segmented_option', bundle) }} crm-kit-scopes__option{{ scope.current ? ' is-active' }}" href="{{ scope.href }}"{% if scope.current %} aria-current="page"{% endif %} data-testid="crm-forecast-scope-{{ scope.value }}">{{ scope.label|trans({}, _d) }}</a>
+    {%- endfor %}
+</nav>

@@ -1668,6 +1668,17 @@ tenant's time zone; the page counts open deals without a close date and open dea
 names the time zone and the fiscal start in use. A cell links to its drill-down list (`/forecast/deals`), which lists
 only the deals the viewer may view (hidden ones are counted).
 
+**(0.23.0)** *Forecast* and *Goals* share the period picker (`@NowoCrmKit/forecast/_period.html.twig`): the arrows, the
+period in the person's language and *Current period* while another one shows. The scopes are links with UiKit's segmented
+look. Zeros are muted and a cell without deals has no link. A cell opens exactly the deals it counts: same period, line,
+funnel and currency, plus those without an amount, which count in every currency. In a closed period the figures are the
+snapshot's and the list is live, so they can differ after later changes. Both pages need the bundle's stylesheet
+(`asset('css/nowo-crm-kit.css', 'nowo_crm_kit')`). Amounts follow the person's language: with `ext-intl`, its own format
+(`€1,234.50`, `1.234,50 €`); without it, for a language its ICU has no data for, or for an amount of more than 15 digits,
+`1 234,50 EUR`. Both write the currency's number of decimals and never round. Exports, the API and MCP keep their format.
+Where the names of the filters go is the host's choice (`nowo_ui_kit.theme.pages.list.filters.names`), here as in every
+list of the bundle.
+
 **Period close** (`goals_manage` **and** `forecast_view`; only a period that has ended in the tenant's zone): freezes
 every rep, team (the directory's membership at that moment, with the team's name as `label` and its `member_count`)
 and tenant line per currency in `crm_forecast_snapshot`, and freezes every goal of the period (`final_attained`).

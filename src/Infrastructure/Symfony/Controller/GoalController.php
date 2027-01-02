@@ -119,9 +119,12 @@ final readonly class GoalController
             foreach ($page->items as $goal) {
                 $rows[] = $this->row($goal);
             }
-            $base    = ['kind' => $kind->value] + ($metric === null ? [] : ['metric' => $metric->value]) + ($assignee === null ? [] : ['assignee' => $assignee->value]) + ($team === null ? [] : ['team' => $team]);
-            $actions = $manager ? [$this->dialogs->opener('create', 'goal.new', 'nowo_crm_kit_goal_new', ['kind' => $kind->value, 'key' => $period->key], 'crm-goal-new', 'primary')] : [];
-            $columns = [
+            $base   = ['kind' => $kind->value] + ($metric === null ? [] : ['metric' => $metric->value]) + ($assignee === null ? [] : ['assignee' => $assignee->value]) + ($team === null ? [] : ['team' => $team]);
+            $create = $manager ? $this->dialogs->opener('create', 'goal.new', 'nowo_crm_kit_goal_new', ['kind' => $kind->value, 'key' => $period->key], 'crm-goal-new', 'primary') : null;
+            // One create button, as on Deals: the empty state's on an empty, unfiltered list, else the header's.
+            $filtered = $metric !== null || $assignee !== null || $team !== null;
+            $actions  = $create instanceof Action && ($rows !== [] || $filtered) ? [$create] : [];
+            $columns  = [
                 new Column('name', UiSupport::label('goal.col.goal'), required: true, phone: 'primary'),
                 new Column('assignee', UiSupport::label('goal.col.assignee')),
                 new Column('target', UiSupport::label('goal.col.target'), align: 'end'),
@@ -131,26 +134,29 @@ final readonly class GoalController
 
             return $ui->render('@NowoCrmKit/forecast/goals.html.twig', [
                 'page' => new ListPage(
-                    new PageHeader(UiSupport::label('goal.title'), $this->f->period($period), $actions, tabs: $ui->tabs('goals')),
+                    new PageHeader(UiSupport::label('goal.title'), null, $actions, tabs: $ui->tabs('goals')),
                     $columns,
                     $rows,
                     $ui->filterView($filters, $perPage),
                     fn (mixed $row): array => is_array($row) && ($row['goal'] ?? null) instanceof GoalView ? $this->actions($row['goal'], $token, $manager) : [],
-                    empty: $ui->emptyState($request, $metric !== null || $assignee !== null || $team !== null, $ui->url('nowo_crm_kit_goals', ['kind' => $kind->value, 'key' => $period->key]), UiSupport::label('goal.empty'), UiSupport::label($manager ? 'goal.empty_hint_manager' : 'goal.empty_hint'), null),
+                    empty: $ui->emptyState($request, $filtered, $ui->url('nowo_crm_kit_goals', ['kind' => $kind->value, 'key' => $period->key]), UiSupport::label('goal.empty'), UiSupport::label($manager ? 'goal.empty_hint_manager' : 'goal.empty_hint'), $create),
                     filtersClearHref: $ui->url('nowo_crm_kit_goals', ['kind' => $kind->value, 'key' => $period->key]),
                     bundle: UiSupport::DOMAIN,
                     layout: $ui->layout(),
-                    attributes: ['data-testid' => 'crm-goals', 'data-period' => $period->key],
+                    attributes: ['class' => 'crm-kit-period-list', 'data-testid' => 'crm-goals', 'data-period' => $period->key],
                     filterFields: $ui->perPageField(),
                     responsive: 'cards',
                     rowAttributes: static fn (mixed $row): array => is_array($row) && is_string($row['id'] ?? null) ? ['data-testid' => 'crm-goal', 'data-goal' => $row['id']] : [],
                 ),
-                'period'     => $period,
-                'previous'   => $ui->url('nowo_crm_kit_goals', ['key' => $page->previousKey] + $base),
-                'next'       => $ui->url('nowo_crm_kit_goals', ['key' => $page->nextKey] + $base),
-                'more'       => $page->next === null ? null : $ui->url('nowo_crm_kit_goals', ['after' => $this->f->seal('goals', $filter, $page->next)] + $request->query->all()),
-                'first'      => $after === null ? null : $ui->url('nowo_crm_kit_goals', ['after' => null] + $request->query->all()),
-                'crm_dialog' => $manager ? $this->dialogs->shell('goal.new') : null,
+                'period'      => $period,
+                'period_text' => $this->f->period($period),
+                'is_current'  => $page->currentKey === $period->key,
+                'current'     => $ui->url('nowo_crm_kit_goals', $base),
+                'previous'    => $ui->url('nowo_crm_kit_goals', ['key' => $page->previousKey] + $base),
+                'next'        => $ui->url('nowo_crm_kit_goals', ['key' => $page->nextKey] + $base),
+                'more'        => $page->next === null ? null : $ui->url('nowo_crm_kit_goals', ['after' => $this->f->seal('goals', $filter, $page->next)] + $request->query->all()),
+                'first'       => $after === null ? null : $ui->url('nowo_crm_kit_goals', ['after' => null] + $request->query->all()),
+                'crm_dialog'  => $manager ? $this->dialogs->shell('goal.new') : null,
             ]);
         });
     }
@@ -261,11 +267,11 @@ final readonly class GoalController
             'goal'     => $goal,
             'name'     => $goal->name === null ? $metric : $goal->name . ' · ' . $metric,
             'assignee' => $goal->teamGone ? $ui->trans('goal.team_gone') : ($goal->assigneeLabel ?? $goal->assigneeId),
-            'target'   => $goal->target === null ? '' : ($money ? (string) ForecastUi::money($goal->target, $goal->currency) : (string) $goal->target),
+            'target'   => $goal->target === null ? '' : ($money ? (string) $this->f->money($goal->target, $goal->currency) : (string) $goal->target),
             'progress' => $progress instanceof GoalProgress ? [
                 'value'    => min(10000, $progress->attainmentBp ?? 0),
-                'percent'  => ForecastUi::percent($progress->attainmentBp),
-                'attained' => $progress->attained === null ? null : ($money ? ForecastUi::money($progress->attained, $goal->currency) : (string) $progress->attained),
+                'percent'  => $this->f->percent($progress->attainmentBp),
+                'attained' => $progress->attained === null ? null : ($money ? $this->f->money($progress->attained, $goal->currency) : (string) $progress->attained),
                 'other'    => $progress->otherCurrencyDeals,
                 'final'    => $progress->final,
             ] : null,

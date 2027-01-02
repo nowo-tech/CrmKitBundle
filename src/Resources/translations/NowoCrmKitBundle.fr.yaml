@@ -702,7 +702,6 @@ deal:
         expected_close_from: 'Clôture prévue depuis le'
         expected_close_to: 'Clôture prévue jusqu''au'
         q_placeholder: 'Rechercher des affaires par titre'
-        q_aria: 'Rechercher des affaires'
     new: 'Nouvelle affaire'
     edit: 'Modifier'
     edit_title: 'Modifier %name%'
@@ -920,7 +919,7 @@ activity_log:
         kind: "Type"
         person: "Personne"
         any_kind: "Tous les types"
-        anybody: "N'importe qui"
+        anybody: "Toutes les personnes"
         apply: "Filtrer"
         clear: "Effacer"
         kind_note: "Notes"
@@ -1305,9 +1304,12 @@ report_kit:
 # 0.17.0: the forecast and goal pages (UI).
 forecast:
     title: "Prévisions"
-    caption: "Prévisions de %period%"
+    caption: "Prévisions : %period%"
     zone_line: "Heures en %zone% ; exercice fiscal à partir de %month%."
-    period_label: "%key% (%from% – %to%)"
+    period:
+        month: "%month% %year%"
+        quarter: "T%number% %year% (%from% – %to%)"
+        year: "exercice %year% (%from% – %to%)"
     period_nav: "Période"
     previous: "Période précédente"
     next: "Période suivante"
@@ -1376,6 +1378,7 @@ forecast:
         category: "Catégorie"
         currency: "Devise"
         first_currency: "Devise la plus utilisée"
+        any_currency: "Toutes les devises"
     deals:
         title: "%category% · %line%"
         period: "Période %period%"

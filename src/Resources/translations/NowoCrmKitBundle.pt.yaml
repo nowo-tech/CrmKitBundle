@@ -702,7 +702,6 @@ deal:
         expected_close_from: 'Fecho previsto desde'
         expected_close_to: 'Fecho previsto até'
         q_placeholder: 'Pesquisar negócios por título'
-        q_aria: 'Pesquisar negócios'
     new: 'Novo negócio'
     edit: 'Editar'
     edit_title: 'Editar %name%'
@@ -1307,7 +1306,10 @@ forecast:
     title: "Previsão"
     caption: "Previsão de %period%"
     zone_line: "Horas em %zone%; ano fiscal a partir de %month%."
-    period_label: "%key% (%from% – %to%)"
+    period:
+        month: "%month% de %year%"
+        quarter: "T%number% %year% (%from% – %to%)"
+        year: "ano fiscal %year% (%from% – %to%)"
     period_nav: "Período"
     previous: "Período anterior"
     next: "Período seguinte"
@@ -1376,6 +1378,7 @@ forecast:
         category: "Categoria"
         currency: "Moeda"
         first_currency: "Moeda mais usada"
+        any_currency: "Qualquer moeda"
     deals:
         title: "%category% · %line%"
         period: "Período %period%"

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3e3ab0bfb465fa77fbc0202cd25ceb4e",
+    "content-hash": "378b44b3d2eeb3777f6f683c7d85712a",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -1250,16 +1250,16 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.94.0",
+            "version": "v2.96.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "e0e62d519e7d4dc4a8921e0821aaddbbe3b3ece6"
+                "reference": "212ab9348f2a4b18f987f31f723b862cd76492cf"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/e0e62d519e7d4dc4a8921e0821aaddbbe3b3ece6",
-                "reference": "e0e62d519e7d4dc4a8921e0821aaddbbe3b3ece6",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/212ab9348f2a4b18f987f31f723b862cd76492cf",
+                "reference": "212ab9348f2a4b18f987f31f723b862cd76492cf",
                 "shasum": ""
             },
             "require": {
@@ -1351,7 +1351,8 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-12-28T15:13:22+00:00"
+            "time": "2027-01-01T23:17:38+00:00",
+            "published-time": "2027-01-01T23:20:27+00:00"
         },
         {
             "name": "psr/cache",
@@ -6933,16 +6934,16 @@
         },
         {
             "name": "masterminds/html5",
-            "version": "2.13.0",
+            "version": "2.15.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Masterminds/html5-php.git",
-                "reference": "a0d4fa584963d60c6abef6606e1f11ad91df07fd"
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/a0d4fa584963d60c6abef6606e1f11ad91df07fd",
-                "reference": "a0d4fa584963d60c6abef6606e1f11ad91df07fd",
+                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/22508b6c6e2c2755476053289eb98a7241717519",
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519",
                 "shasum": ""
             },
             "require": {
@@ -6995,9 +6996,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Masterminds/html5-php/issues",
-                "source": "https://github.com/Masterminds/html5-php/tree/2.13.0"
+                "source": "https://github.com/Masterminds/html5-php/tree/2.15.1"
             },
-            "time": "2026-12-08T21:56:46+00:00"
+            "time": "2026-12-28T19:30:37+00:00",
+            "published-time": "2026-12-28T19:32:46+00:00"
         },
         {
             "name": "myclabs/deep-copy",
@@ -11948,16 +11950,16 @@
         },
         {
             "name": "symfony/security-http",
-            "version": "v7.4.26",
+            "version": "v7.4.28",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/security-http.git",
-                "reference": "67a4a336df21c7b448dab8b559c1c7f3c14ec0ab"
+                "reference": "e26f89a59eb82b75cd746a68d1b595fec3163454"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/security-http/zipball/67a4a336df21c7b448dab8b559c1c7f3c14ec0ab",
-                "reference": "67a4a336df21c7b448dab8b559c1c7f3c14ec0ab",
+                "url": "https://api.github.com/repos/symfony/security-http/zipball/e26f89a59eb82b75cd746a68d1b595fec3163454",
+                "reference": "e26f89a59eb82b75cd746a68d1b595fec3163454",
                 "shasum": ""
             },
             "require": {
@@ -12019,7 +12021,7 @@
             "description": "Symfony Security Component - HTTP Integration",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/security-http/tree/v7.4.26"
+                "source": "https://github.com/symfony/security-http/tree/v7.4.28"
             },
             "funding": [
                 {
@@ -12039,7 +12041,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T08:48:44+00:00"
+            "time": "2026-12-28T18:10:38+00:00",
+            "published-time": "2026-12-30T10:57:24+00:00"
         },
         {
             "name": "symfony/stopwatch",
@@ -12171,5 +12174,5 @@
     "platform-overrides": {
         "php": "8.2.0"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }

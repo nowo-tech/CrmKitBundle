@@ -40,7 +40,7 @@ final class ForecastFilterType extends AbstractType
                 $this->addTypedField('category', ChoiceType::class, ['label' => 'forecast.filter.category', 'choices' => $options['categories'], 'required' => true]);
             }
             $this->addTypedField('funnel', ChoiceType::class, ['label' => 'deal.funnel', 'choices' => $options['funnels'], 'required' => false, 'placeholder' => 'deal.filter.any_funnel', 'choice_translation_domain' => false]);
-            $this->addTypedField('currency', ChoiceType::class, ['label' => 'forecast.filter.currency', 'choices' => $options['currencies'], 'required' => false, 'placeholder' => 'forecast.filter.first_currency', 'choice_translation_domain' => false]);
+            $this->addTypedField('currency', ChoiceType::class, ['label' => 'forecast.filter.currency', 'choices' => $options['currencies'], 'required' => false, 'placeholder' => $options['any_currency'] === true ? 'forecast.filter.any_currency' : 'forecast.filter.first_currency', 'choice_translation_domain' => false]);
             /** @var list<string> $hidden */
             $hidden = $options['hidden'];
             foreach ($hidden as $name) {
@@ -67,11 +67,14 @@ final class ForecastFilterType extends AbstractType
             'categories'         => [],
             'funnels'            => [],
             'currencies'         => [],
+            'any_currency'       => false,
             'hidden'             => [],
             'per_page'           => [],
             'allow_extra_fields' => true,
             'translation_domain' => TranslationDomain::NAME,
         ]);
+        // The deals of a cell: without a currency they are of every one, not of the most used one (0.23.0).
+        $resolver->setAllowedTypes('any_currency', 'bool');
         $resolver->setAllowedTypes('per_page', 'int[]');
         $resolver->setAllowedTypes('hidden', 'string[]');
     }

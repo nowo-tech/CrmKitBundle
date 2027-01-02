@@ -63,7 +63,7 @@ final class GoalUiTest extends ForecastTestCase
         $page = $this->page('/crm/goals?kind=month&key=2026-11');
         self::assertCount(2, $page->filter('[data-testid="crm-goal"]'));
         self::assertStringContainsString('Q4 push · Won amount', $page->text());
-        self::assertStringContainsString('1000.00 EUR', $page->text());
+        self::assertStringContainsString($this->amount('1000.00', 'EUR'), $page->text());
         self::assertStringContainsString('North', $page->text());
         self::assertCount(2, $page->filter('progress'));
         self::assertCount(2, $page->filter('[data-testid="crm-goal-pace"]'), 'the period runs');

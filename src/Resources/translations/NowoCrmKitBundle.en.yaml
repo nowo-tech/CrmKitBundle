@@ -702,7 +702,6 @@ deal:
         expected_close_from: 'Expected close from'
         expected_close_to: 'Expected close to'
         q_placeholder: 'Search deals by title'
-        q_aria: 'Search deals'
     new: 'New deal'
     edit: 'Edit'
     edit_title: 'Edit %name%'
@@ -920,7 +919,7 @@ activity_log:
         kind: "Type"
         person: "Person"
         any_kind: "All types"
-        anybody: "Anybody"
+        anybody: "Any person"
         apply: "Filter"
         clear: "Clear"
         kind_note: "Notes"
@@ -1307,7 +1306,10 @@ forecast:
     title: "Forecast"
     caption: "Forecast of %period%"
     zone_line: "Times in %zone%; fiscal year from %month%."
-    period_label: "%key% (%from% – %to%)"
+    period:
+        month: "%month% %year%"
+        quarter: "Q%number% %year% (%from% – %to%)"
+        year: "Fiscal year %year% (%from% – %to%)"
     period_nav: "Period"
     previous: "Previous period"
     next: "Next period"
@@ -1376,6 +1378,7 @@ forecast:
         category: "Category"
         currency: "Currency"
         first_currency: "Most used currency"
+        any_currency: "Any currency"
     deals:
         title: "%category% · %line%"
         period: "Period %period%"

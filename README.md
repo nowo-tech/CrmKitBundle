@@ -99,8 +99,9 @@ See [docs/INSTALLATION.md](docs/INSTALLATION.md).
 - PHP >= 8.2, < 8.7 (Symfony 8.x needs PHP 8.4+)
 - Symfony 7.4, 8.0 or 8.1
 - Doctrine DBAL 3.8+ / 4 and ORM 3.7+ with DoctrineBundle
-- `nowo-tech/ui-kit-bundle` ^2.55, `nowo-tech/form-kit-bundle` ^2.23, `nowo-tech/transaction-doctrine` ^1.6,
+- `nowo-tech/ui-kit-bundle` ^2.96.2, `nowo-tech/form-kit-bundle` ^2.23, `nowo-tech/transaction-doctrine` ^1.6,
   `nowo-tech/transaction-contract` ^1.0
+- Optional: `ext-intl` (amounts of the screens in the person's own format)
 - Optional: `nowo-tech/search-kit-bundle` ^1.9 (header search; SearchKit needs PHP >= 8.3), `symfony/security-bundle`
   (default access checker and actor directory)
 

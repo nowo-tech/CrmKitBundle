@@ -43,6 +43,8 @@ final class TranslationCatalogueTest extends TestCase
             'forecast.month.8',
             'forecast.month.9',
             'forecast.month.11',
+            // 0.23.0: "Q4 2026" in both languages.
+            'forecast.period.quarter',
             'forecast.category.pipeline',
             'forecast.category.commit',
             'goal.form.name',

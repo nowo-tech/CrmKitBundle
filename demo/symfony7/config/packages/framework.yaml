@@ -5,6 +5,9 @@ framework:
   csrf_protection: true
   session: true
   default_locale: en
+  # The browser's language, among those of the bundle.
+  enabled_locales: [en, es, de, fr, it, nl, pt]
+  set_locale_from_accept_language: true
   translator:
     default_path: '%kernel.project_dir%/translations'
     fallbacks: ['en']

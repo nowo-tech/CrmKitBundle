@@ -1597,6 +1597,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             routes?: array<string, bool|array{ // Default: []
  *                 enabled?: bool|Param, // false (or the entry itself set to false) unmarks a route a kit marked. // Default: true
  *                 page?: scalar|Param|null, // Default: null
+ *                 pages?: list<scalar|Param|null>,
  *                 dialog?: scalar|Param|null, // Default: null
  *                 page_parameters?: list<scalar|Param|null>,
  *                 page_defaults?: array<string, scalar|Param|null>,
@@ -1617,6 +1618,11 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         tokens_dark?: array<string, mixed>,
  *         confirm_message_in_header?: bool|Param, // Confirm dialogs and the full-page confirm render the message inside the header, under the title (hosts whose dialog header is title + message). View\Confirm::messageInHeader wins when set. // Default: false
  *         form_actions_order?: "cancel_first"|"primary_first"|Param, // 2.66: order of the form actions row (form scaffold, `form_actions` partial). primary_first (default; 2.66.1 restores the 2.65 order) = the primary first, secondary actions, Cancel last; cancel_first (opt-in) = Cancel, secondary actions, then the primary last, on the right. Dialog footers, dialog form fragments (Cancel closes the dialog), the full-page confirm and the wizard always keep Cancel / Back first. The DOM order is the visual and focus order (never reversed with CSS). // Default: "primary_first"
+ *         tabs_overflow?: "none"|"scroll_buttons"|"more"|Param, // 2.80: default overflow handling of the `tabs` partial (both levels, page header area nav included). none (default) = the 2.79 markup, byte for byte (tabs wrap); scroll_buttons = one row that scrolls sideways (hidden scrollbar, swipe kept), a chevron button and an edge fade on each side that has hidden tabs (hover scrolls, click pages); more (2.85) = priority+, one row whose tabs that do not fit move into a trailing More menu button (chevron + hidden count; the current tab always stays in the row; phones scroll the row instead). Loads the opt-in tabs-overflow runtime through the scripts partial. The partial option `overflow` wins. // Default: "none"
+ *         tabs_overflow_step?: "page"|"tab"|Param, // 2.88: how the chevrons of a scroll_buttons tab row move it. page (default, the 2.83 behaviour) = a click pages by whole tabs (the next cut tab becomes the first visible); tab = a click reveals only the next hidden or cut tab, clear of the chevron, with a smooth scroll (a jump under reduced motion), and every press (pointer, Enter or Space) steps once at once, held it keeps stepping; hover does not scroll these rows. The partial option `overflow_step` wins. // Default: "page"
+ *         tabs?: array{ // 2.95: tab rows (docs/THEMING.md#current-tab-mark-295).
+ *             current_mark?: null|"button"|"underline"|Param, // 2.95 (D-20261228-45): how every tab row (page tabs, sub-tabs, the `tabs` partial, in-card tab strips, overflow / More rows, edge tabs; not segmented controls) marks its current tab, printed as <html data-nowo-ui-tab-mark> by the kit layouts. null (default) = no attribute, the 2.94 look; button = filled and bordered; underline = a real bottom border (kept in forced colours). A host may set data-nowo-ui-tab-mark on any ancestor (e.g. a per-person preference); the nearest wins. // Default: null
+ *         },
  *         popover_menus?: bool|Param, // 2.4: menu / kebab / row-action menus render their panel as a native [popover] (browser top layer: never clipped by table scrollers or cards; nowo-ui-popover.js places it). The partial option `popover` wins. // Default: false
  *         context_menus?: bool|Param, // 2.54: kebab / row-action menus also open as the context menu of the row or card around them (right-click, the ContextMenu key, Shift+F10, long press on touch), with the same items. Loads the opt-in context-menu runtime through the scripts partial. The partial option `context_menu` wins; data-nowo-ui-context-menu="off" opts a row out. // Default: false
  *         form_errors_after_widget?: bool|Param, // 2.10: the UiKit form theme (form/nowo_ui_layout.html.twig) prints a field's errors after its widget (and before the help), instead of Symfony's order (label, errors, widget, help). // Default: false
@@ -1649,6 +1655,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             classes?: array<string, mixed>,
  *             attributes?: array<string, array<string, mixed>>,
  *             header_actions_in_filters?: bool|Param, // list only: render the page-header actions at the end of the filter row instead of the page header (ListPage::headerActionsInFilters wins when set; unset = false).
+ *             empty_embedded?: bool|Param, // list only: the list scaffold renders its empty state flat inside the list card (empty partial option embedded, slot empty_embedded) instead of a block of its own; ListPage::emptyEmbedded wins when set; unset = false.
+ *             card_primary_action?: "off"|"on"|"never"|Param, // list only (CARD-PRIMARY): kit list cards draw the header actions marked View\Action::$cardPrimary again at their top right (the list table card, the DashboardPage::$primaryCard card). off (default, unset) = ListPage / DashboardPage::$cardPrimaryAction (or the kit value) decides, unset = no copy; on = the page or kit value decides, unset = a copy; never (2.93) = no card copy anywhere, whatever the page or kit sets (the page-header action and empty-state buttons stay). true / false are accepted as on / off.
  *             filters?: array{ // list only (2.30): host options of the list scaffold filters (page/_list_filters.html.twig). Unset = the 2.29 output.
  *                 display?: null|"text"|"icon"|"icon_text"|Param, // Default display of the apply / clear / extra filter buttons (ListPage::filtersDisplay and Action::display win; set, the plain clear link follows it too). null = the 2.29 behaviour. // Default: null
  *                 submit_icon?: scalar|Param|null, // Icon of the apply button when it shows one (components/_icon.html.twig name; null = filter). ListPage::filtersSubmit->icon wins. // Default: null
@@ -1668,6 +1676,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *                     morph?: bool|Param, // Add the <morph-icon> of assets/morphicons to the toggle. // Default: false
  *                 },
  *                 sheet?: bool|Param, // 2.65: below 48rem the filters card folds behind a "Filters (n)" button that opens it in a native modal <dialog> bottom sheet (the filter_bar sheet: macros/filter_sheet.html.twig, runtime filter-sheet, appended to the scripts partial by itself). false = the 2.64 output. // Default: false
+ *                 names?: "above"|"inside"|Param, // 2.96: where a filter shows its name. inside = no label above a field (its placeholder, its first option or a short name inside its border names it), the fields fill the rows and the actions close the last line; also the default of the filter_bar partial. ListPage::filtersNames wins. above = the 2.95 output. // Default: "above"
  *             },
  *         }>,
  *     },
@@ -2046,6 +2055,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             pages_per_request?: int|Param, // Pages a web request settles before "Continue", the resume command or the background run. // Default: 2
  *             max_records?: int|Param, // Most objects per kind per run; beyond, the import fails with hubspot_too_many. // Default: 50000
  *             outbound_url_guard?: "auto"|"required"|"off"|Param, // Pin api.hubapi.com to the public address OutboundUrlGuard resolves: auto = when nowo-tech/outbound-url-guard-bundle is installed, required = fail the build without it, off. // Default: "auto"
+ *             http_client?: scalar|Param|null, // 0.18.0: service id of a host HttpClientInterface for the HubSpot calls (a scoped or decorated client, e.g. one that counts outbound calls); null (default) = the kit's own client. The kit still sets its own options on every request (constant host, no redirects, both deadlines, TLS checks, body cap; the OutboundUrlGuard pin). The host client must not log Authorization headers or bodies and must not retry (no retry_failed); the framework http_client brings in the profiler. // Default: null
  *             http?: array{
  *                 timeout?: int|Param, // Idle timeout in seconds. // Default: 10
  *                 max_duration?: int|Param, // Seconds per request. // Default: 30
@@ -2105,6 +2115,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     roles?: array{
  *         catalogue?: list<scalar|Param|null>,
  *     },
+ *     contact_locales?: list<scalar|Param|null>,
  *     affiliations?: array{
  *         purposes?: list<scalar|Param|null>,
  *     },
@@ -2114,6 +2125,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     ui?: array{
  *         enabled?: bool|Param, // Routes are opt-in (REQ-UI-001). // Default: false
  *         path?: scalar|Param|null, // Default: "/crm"
+ *         admin_segment?: scalar|Param|null, // 0.20.0: the URL segment of the administration pages (tags, custom fields, settings, funnels and stages): <ui.path>/<admin_segment>/tags, ... One kebab-case path segment (a-z, 0-9, single hyphens), not one the UI already uses at its top level (companies, contacts, deals, funnels, notes, links, affiliations, import, next-actions, forecast, goals, quotes, products, line-items, activities, templates). Default admin: the URLs of 0.19. With another segment the Settings page is <ui.path>/<admin_segment>/general (so admin_segment: settings gives <ui.path>/settings/general, never <ui.path>/settings). Route names do not change. // Default: "admin"
+ *         admin_redirects?: bool|Param, // 0.20.0 (with an admin_segment other than admin): the old <ui.path>/admin/... addresses redirect to the new ones, 301 for GET / HEAD and 308 for POST, query string and parameters kept, after the same area check as the pages; the redirect routes come after every host route. false = no redirect routes (the old addresses are no longer routed by the CRM). // Default: true
  *         page_size?: int|Param, // Default: 25
  *         layout?: scalar|Param|null, // Twig layout of the pages; null = UiKit admin layout. // Default: null
  *         row_actions?: "buttons"|"menu"|Param, // 0.6.0: buttons = every row action as a button (as before); menu = Open and Edit stay as icon buttons, the others (Restore, Move to trash) go into the UiKit row-actions menu, Delete last. // Default: "buttons"
@@ -2128,7 +2141,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         list_per_page?: list<int|Param>,
  *         record_create?: "page"|"dialog"|Param, // 0.8.0: how "New company" / "New contact" open. page = the form page (as before); dialog = the header action (a real link to the form page, the no-JS fallback) loads that page on demand into a UiKit remote form dialog (X-Nowo-Dialog: 1 answers the fragment, an invalid submission 422 in the dialog, success 204 + X-Nowo-Redirect to the new record). Same access checks and CSRF token as the page. // Default: "page"
  *         pipeline_forms?: "inline"|"dialog"|Param, // 0.9.0 (pipeline.enabled): how the funnel pages offer their forms and confirms. inline = as in 0.3 - 0.8: the move-to-stage and next action forms in the deal page, the lifecycle and next action forms in the 360° page, the new funnel form under the funnels, a stage edit form per stage and the new stage form in the funnel page, the trash / purge confirms of a deal in the page (deprecated: dialog becomes the default in 1.0); dialog = every one of them is its own page (GET; the no-JS fallback and a deep link) opened on demand into one UiKit remote form dialog per page by a real link (X-Nowo-Dialog: 1 answers the fragment, an invalid submission 422 in the dialog, success 204 + X-Nowo-Redirect), so a page renders no form it has not opened. Same access checks, tenant, CSRF tokens and version checks as the inline forms. // Default: "inline"
- *         filters_more?: array{ // 0.10.2 (Beacon filter standard): per list, the filter fields folded under the "More filters" disclosure after the Filter / Clear buttons (UiKit FilterField more; it shows how many of them are set and stays open while one is). Lists: companies, contacts, deals; [] for a list = no fold there. Fields: companies tag, role, owner, status, created_from, created_to, updated_from, updated_to; contacts tag, role, purpose, primary_contact, company, owner, status, created_from, created_to, updated_from, updated_to; deals funnel, status, owner, stage, company, contact, stale, expected_close_from, expected_close_to. Defaults: the request's (rarer filters folded).
+ *         filters_more?: array{ // 0.10.2 (Beacon filter standard): per list, the filter fields folded under the "More filters" disclosure after the Filter / Clear buttons (UiKit FilterField more; it shows how many of them are set and stays open while one is). Lists: companies, contacts, deals; [] for a list = no fold there. Fields: companies tag, role, owner, status, created_from, created_to, updated_from, updated_to; contacts tag, role, purpose, primary_contact, language, company, owner, status, created_from, created_to, updated_from, updated_to; deals funnel, status, owner, stage, company, contact, stale, expected_close_from, expected_close_to. Defaults: the request's (rarer filters folded).
  *             companies?: list<scalar|Param|null>,
  *             contacts?: list<scalar|Param|null>,
  *             deals?: list<scalar|Param|null>,
@@ -2205,6 +2218,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         enabled?: bool|Param, // The operations, the principal and the idempotency table. // Default: false
  *         page_size?: int|Param, // Default page size of the keyset lists (at most 100). // Default: 25
  *         idempotency_ttl_seconds?: int|Param, // How long an Idempotency-Key is kept. // Default: 86400
+ *         tenant_directory?: scalar|Param|null, // 0.22.0: service id of a CrmApiTenantDirectoryInterface (the candidates of tenants.list); null = only the configured tenant resolver's current tenant. // Default: null
  *         http?: array{
  *             enabled?: bool|Param, // The /crm/v1 routes (route type nowo_crm_kit_api). // Default: false
  *             prefix?: scalar|Param|null, // Default: "/api"

@@ -8,7 +8,7 @@
     {%- set _b = 'NowoCrmKitBundle' -%}
     <section class="{{ nowo_ui_class('card', _b) }}">
         <div class="{{ nowo_ui_class('card_body', _b) }}">
-            {{ include('@NowoCrmKit/forecast/_history.html.twig', {items: items, next: next, first: first, dialog: dialog, deal: deal}, false) }}
+            {{ include('@NowoCrmKit/forecast/_history.html.twig', {items: items, next: next, first: first, dialog: dialog, deal: deal, standalone: true}, false) }}
         </div>
     </section>
 {% endblock %}

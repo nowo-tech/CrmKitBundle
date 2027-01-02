@@ -46,6 +46,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **One period picker for *Forecast* and *Goals*** (`forecast/_period.html.twig`): two arrows (icon links whose name is
+  their accessible name and tooltip), the period in the person's language ("diciembre de 2026", "T4 2026 (octubre –
+  diciembre de 2026)") and *Current period*, only while another period shows. *Goals* did not say which period it showed.
+- `GoalPage::$currentKey` and `ForecastDealPage::$period` (optional last constructor arguments).
+- `ext-intl` as a suggestion: amounts and percentages in the person's own format.
+
+### Changed
+
+- **Requires `nowo-tech/ui-kit-bundle` ^2.96.2.** Every filter bar of the bundle follows the host's
+  `nowo_ui_kit.theme.pages.list.filters.names` option (`above`, the default, or `inside`), also the two bars it draws
+  itself: the funnel statistics and the activities of a record.
+- **The scopes of the forecast** (*Me*, *My teams*, *Everyone*) are links with the look of UiKit's segmented control
+  (`forecast/_scopes.html.twig`), in the period's row while they fit, instead of three buttons.
+- **Amounts by language** in *Forecast*, *Goals*, the forecast drill-down and the deal list: `€1,234.50`, `1.234,50 €`;
+  without `ext-intl`, `1 234,50 EUR`. Always with the currency's decimals and every digit of the amount. Exports, the API
+  and MCP keep their format.
+- **Zeros of the forecast table** are muted, and a cell without deals is no longer a link to an empty list.
+- **An empty *Goals* page** offers *New goal* in its message to who may create one (then not twice in the header).
+- *Filter* and *Clear* close the filters at the same edge in *Forecast* and *Goals*.
+- The close and reopen messages and the header of the drill-down name the period in the person's language.
+- The importer script was built with newer tools; its behaviour is the same.
+
+### Fixed
+
+- **A forecast cell opens the deals it counts.** Without a chosen currency its link left the currency out: a cell that
+  counted one deal in the most used currency opened a list with those of every currency. The drill-down's empty choice also
+  said "Most used currency" while it listed all of them; it now reads "Any currency".
+- The counts under the forecast table (without a close date, with a past one) opened a list without the chosen funnel, and
+  *Current period* forgot the chosen currency.
+- No space between the period, the scopes and the filters when the host replaces UiKit's `toolbar` classes, nor between the
+  stages of a funnel.
+- The visible title of the forecast table repeated the page's, with the period's raw key; it now serves assistive technology only.
+- The forecast history on its own page had a *Close* button that did nothing.
+- The search field of the deal and record lists had an accessible name without its visible text (WCAG 2.5.3), and the
+  timeline's person filter read "Anybody", unlike the other filters ("Any person").
+
 ## [0.22.1] - 2026-12-27
 
 ### Changed

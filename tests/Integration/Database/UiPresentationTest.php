@@ -107,7 +107,7 @@ final class UiPresentationTest extends CrmTestCase
         foreach (['Search by name, e-mail or city', 'Any tag', 'Any role', 'Any owner'] as $text) {
             self::assertStringContainsString($text, $html);
         }
-        self::assertStringContainsString('aria-label="Search"', $html);
+        self::assertStringContainsString('aria-label="Search by name, e-mail or city"', $html);
         self::assertStringNotContainsString('list.filter', $html, 'no raw key');
     }
 

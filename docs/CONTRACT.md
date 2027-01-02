@@ -39,7 +39,7 @@ Read for this contract (2026-11-18):
 | transaction-doctrine | v1.6.0 | `WriteUnit\*`, `ConflictCode`, `RequestCommitWatermark`, `ConcurrencyConflictResponder`, `docs/USAGE.md` (write units, conflict codes, the `X-Conflict-Code` header, `forHostEntityManager()`) |
 | WorkingTimeBundle | 0.2 (S2 branch) | scaffold, `DoctrineTransactionRunner`, `RegisterMetadataListener` (prefix + binary collation), conflict formatter / fallback, test kernel, host kinds, race injector, worker test |
 | SearchKitBundle | 1.7.0 | `Contract\SearchProviderInterface`, `Model\{SearchQuery,SearchGroup,SearchItem,SearchBadge}`, security contract |
-| UiKitBundle | 2.55.0 | `View\{ListPage,Table,Column,Action,Confirm,FilterField,Pagination,ShowPage,DetailSection,DetailItem,PageHeader,FormPage,EmptyState}`, row actions and context menus (2.54), shell focus mode (2.55), `responsive: cards` (phone layout) |
+| UiKitBundle | 2.96.2 | `View\{ListPage,Table,Column,Action,Confirm,FilterField,Pagination,ShowPage,DetailSection,DetailItem,PageHeader,FormPage,EmptyState}`, row actions and context menus (2.54), shell focus mode (2.55), `responsive: cards` (phone layout) |
 | FormKitBundle | 2.23.0 | profiles, types, CSRF |
 | VerifactuBundle | 1.8.0 | `Service\BillingRecordProcessor`, `Model\BillingRecord`, `Integration\{InvoiceDraft,InvoiceToBillingRecordMapper}`, hash-chain repository, events |
 | SepaPaymentBundle | 2.4.0 | `Service\MandateService`, `Repository\MandateRepositoryInterface`, `Generator\{DirectDebitGenerator,CreditTransferGenerator}`, validators |
@@ -92,7 +92,7 @@ Read for this contract (2026-11-18):
 - [17. Migrations](#17-migrations)
 - [18. Worker mode (FrankenPHP, kernel reset false; REQ-RUNTIME-002)](#18-worker-mode-frankenphp-kernel-reset-false-req-runtime-002)
 - [19. Integration points](#19-integration-points)
-  - [19.1 UiKitBundle (^2.55) and FormKitBundle (^2.23)](#191-uikitbundle-255-and-formkitbundle-223)
+  - [19.1 UiKitBundle (^2.96.2) and FormKitBundle (^2.23)](#191-uikitbundle-2962-and-formkitbundle-223)
   - [19.2 SearchKitBundle (^1.7, optional)](#192-searchkitbundle-17-optional)
   - [19.3 StorageKitBundle (phase B, optional)](#193-storagekitbundle-phase-b-optional)
   - [19.4 VerifactuBundle and SepaPaymentBundle (phase D)](#194-verifactubundle-and-sepapaymentbundle-phase-d)
@@ -177,7 +177,7 @@ API (Q-O6) or attachments (Q-O9).
 | Namespace / class | `Nowo\CrmKitBundle` / `NowoCrmKitBundle`; config root `nowo_crm_kit`; Twig namespace `@NowoCrmKit`; translation domain `NowoCrmKitBundle` (house set **en, es, it, fr, pt, de, nl**, REQ-I18N-002); FormKit profile `crm_kit`; route names `nowo_crm_kit_*` |
 | Releases | 0.x per phase; **1.0.0** after phase G, `bundle-req-audit` 100 % and the SEC-004 audits (Q-O13) |
 | PHP / Symfony | `>=8.2 <8.7`; `^7.4 \|\| ^8.0`; CI Symfony 7.4 and 8.1; demos Symfony 7.4 and 8.1 on FrankenPHP worker mode, MySQL |
-| Runtime deps (A) | `doctrine/dbal ^3.8.2 \|\| ^4.0`, `doctrine/orm ^3.7`, `doctrine/doctrine-bundle ^2.8 \|\| ^3.0`, `symfony/{framework-bundle,http-kernel,http-foundation,routing,config,dependency-injection,event-dispatcher,clock,console,form,validator,translation,twig-bundle,uid,security-csrf,string}`, `psr/clock`, `psr/log`, `nowo-tech/transaction-contract ^1.0`, **`nowo-tech/transaction-doctrine ^1.8.1`** (0.3.0; ^1.6 before), `nowo-tech/ui-kit-bundle ^2.55`, `nowo-tech/form-kit-bundle ^2.23`, `twig/extra-bundle` |
+| Runtime deps (A) | `doctrine/dbal ^3.8.2 \|\| ^4.0`, `doctrine/orm ^3.7`, `doctrine/doctrine-bundle ^2.8 \|\| ^3.0`, `symfony/{framework-bundle,http-kernel,http-foundation,routing,config,dependency-injection,event-dispatcher,clock,console,form,validator,translation,twig-bundle,uid,security-csrf,string}`, `psr/clock`, `psr/log`, `nowo-tech/transaction-contract ^1.0`, **`nowo-tech/transaction-doctrine ^1.8.1`** (0.3.0; ^1.6 before), `nowo-tech/ui-kit-bundle ^2.96.2`, `nowo-tech/form-kit-bundle ^2.23`, `twig/extra-bundle` |
 | Suggest | `nowo-tech/search-kit-bundle ^1.7` (header search), `symfony/messenger` (imports outside the request; **0.1.0** ships no handler yet), `symfony/security-bundle` (default role-map checker), later phases: `nowo-tech/notify-kit-bundle`, `nowo-tech/storage-kit-bundle`, `nowo-tech/mail-kit-bundle`, `nowo-tech/verifactu-bundle`, `nowo-tech/sepa-payment-bundle`, `nowo-tech/brand-contracts`, `dompdf/dompdf` (quote / invoice PDF) |
 | Not used | No JS framework (UiKit runtime scripts only), no CSS of its own beyond UiKit tokens and slots, no external service in phase A |
 
@@ -935,12 +935,18 @@ add theirs to the kinds). Audit entries already written live in the host's audit
 
 ## 19. Integration points
 
-### 19.1 UiKitBundle (^2.55) and FormKitBundle (^2.23)
+### 19.1 UiKitBundle (^2.96.2) and FormKitBundle (^2.23)
 
 Pages extend `@NowoUiKit/page/{list,show,form,settings}.html.twig` with UiKit view models; tokens and slots only (brand
 by tokens, no override needed); row actions in kebabs with `context_menu: true`; `responsive: cards` lists on phones;
 `focus_mode_toggle` in the toolbar (renders nothing while the host leaves focus mode off). Forms are FormKit forms under
 the `crm_kit` profile (prepended when FormKit is registered), never raw `<form>` (REQ-TWIG-005).
+
+Filters (0.23.0): the lists leave `filtersNames` unset and follow the host's
+`nowo_ui_kit.theme.pages.list.filters.names`. The two bars the bundle draws itself (`pipeline/stats.html.twig`,
+`record/_activities.html.twig`) read the same option through `nowo_ui_theme.listFilters().names` and use UiKit's
+`_filter_rows` partial when it is `inside`. The scopes of the forecast are links with the classes of the slots `segmented`
+and `segmented_option`.
 
 ### 19.2 SearchKitBundle (^1.7, optional)
 

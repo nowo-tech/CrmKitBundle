@@ -25,6 +25,7 @@ use Nowo\CrmKitBundle\Domain\Service\ForecastDealQuery;
 use Nowo\CrmKitBundle\Domain\Service\ForecastQuery;
 use Nowo\CrmKitBundle\Domain\Service\ForecastServiceInterface;
 use Nowo\CrmKitBundle\Domain\Value\FiscalCalendar;
+use Nowo\CrmKitBundle\Domain\Value\ForecastPeriod;
 use Nowo\CrmKitBundle\Domain\Value\MinorMoney;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ActionType;
 use Nowo\CrmKitBundle\Infrastructure\Symfony\Form\ForecastFilterType;
@@ -45,6 +46,7 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_diff_key;
 use function count;
 use function in_array;
 use function is_array;
@@ -128,11 +130,13 @@ final readonly class ForecastController
             if ($view->total instanceof ForecastLine) {
                 $rows[] = $this->row($view, $view->total, $base);
             }
-            $owner  = $all ? [] : ['owner' => ListFilters::OWNER_ME];
-            $yester = (new DateTimeImmutable($calendar->today($this->f->now())->value))->modify('-1 day')->format('Y-m-d');
-            $status = $closed ? new PageStatus(UiSupport::label('forecast.status.closed'), 'neutral') : null;
-            $scopes = [];
-            $tabs   = [ForecastScopeFilter::Me];
+            // The filters of the two counts under the table: the whole tenant or the person's own deals, and the funnel.
+            $counted = ($all ? [] : ['owner' => ListFilters::OWNER_ME]) + ($funnel === null ? [] : ['funnel' => $funnel]);
+            $yester  = (new DateTimeImmutable($calendar->today($this->f->now())->value))->modify('-1 day')->format('Y-m-d');
+            $label   = $this->f->period($view->period);
+            $status  = $closed ? new PageStatus(UiSupport::label('forecast.status.closed'), 'neutral') : null;
+            $scopes  = [];
+            $tabs    = [ForecastScopeFilter::Me];
             if ($all || $managed || $scope === ForecastScopeFilter::MyTeams) {
                 $tabs[] = ForecastScopeFilter::MyTeams;
             }
@@ -151,22 +155,24 @@ final readonly class ForecastController
                     $filters->createView(),
                     empty: new EmptyState(UiSupport::label('forecast.empty'), UiSupport::label('forecast.empty_hint')),
                     filtersClearHref: $ui->url('nowo_crm_kit_forecast', ['kind' => $view->period->kind->value, 'key' => $view->period->key, 'scope' => $scope->value]),
-                    caption: UiSupport::label('forecast.caption', ['%period%' => $view->period->key]),
+                    caption: UiSupport::label('forecast.caption', ['%period%' => $label]),
                     bundle: UiSupport::DOMAIN,
                     layout: $ui->layout(),
-                    attributes: ['data-testid' => 'crm-forecast', 'data-scope' => $scope->value, 'data-period' => $view->period->key],
+                    attributes: ['class' => 'crm-kit-period-list', 'data-testid' => 'crm-forecast', 'data-scope' => $scope->value, 'data-period' => $view->period->key],
                     responsive: 'cards',
+                    captionVisible: false,
                     rowAttributes: static fn (mixed $row): array => is_array($row) && is_string($row['scope_key'] ?? null) ? ['data-testid' => 'crm-forecast-line', 'data-line' => $row['scope_key']] : [],
                 ),
                 'view'       => $view,
-                'period'     => $this->f->period($view->period),
+                'period'     => $label,
+                'is_current' => $calendar->current($view->period->kind, $this->f->now())->key === $view->period->key,
                 'previous'   => $ui->url('nowo_crm_kit_forecast', ['key' => $calendar->shift($view->period, -1)->key] + $base),
                 'next'       => $ui->url('nowo_crm_kit_forecast', ['key' => $calendar->shift($view->period, 1)->key] + $base),
-                'current'    => $ui->url('nowo_crm_kit_forecast', ['kind' => $view->period->kind->value, 'scope' => $scope->value] + ($funnel === null ? [] : ['funnel' => $funnel])),
+                'current'    => $ui->url('nowo_crm_kit_forecast', array_diff_key($base, ['key' => true])),
                 'scopes'     => $scopes,
                 'closed'     => $closed ? ['at' => $view->state->closedAt?->format('Y-m-d H:i'), 'by' => $view->state->closedBy === null ? null : ($names[$view->state->closedBy] ?? $view->state->closedBy)] : null,
-                'no_date'    => $view->noCloseDate > 0 ? ['count' => $view->noCloseDate, 'href' => $ui->url('nowo_crm_kit_deals', ['status' => 'open', 'sort' => 'expected_close'] + $owner)] : null,
-                'overdue'    => $view->overdueOpen > 0 ? ['count' => $view->overdueOpen, 'href' => $ui->url('nowo_crm_kit_deals', ['status' => 'open', 'expected_close_to' => $yester] + $owner)] : null,
+                'no_date'    => $view->noCloseDate > 0 ? ['count' => $view->noCloseDate, 'href' => $ui->url('nowo_crm_kit_deals', ['status' => 'open', 'sort' => 'expected_close'] + $counted)] : null,
+                'overdue'    => $view->overdueOpen > 0 ? ['count' => $view->overdueOpen, 'href' => $ui->url('nowo_crm_kit_deals', ['status' => 'open', 'expected_close_to' => $yester] + $counted)] : null,
                 'hidden'     => $view->hiddenDeals,
                 'crm_dialog' => $actions !== [] ? $this->dialogs->shell('forecast.close.title') : null,
             ]);
@@ -201,7 +207,7 @@ final readonly class ForecastController
             foreach (ForecastCategory::cases() as $one) {
                 $categories['forecast.category.' . $one->value] = $one->value;
             }
-            $filters = $ui->form(ForecastFilterType::class, ['kind' => $kind->value, 'category' => $category->value, 'funnel' => $funnel, 'currency' => $currency, 'key' => $key, 'scope' => $scopeKind->value, 'id' => $scopeId ?? ''], ['categories' => $categories, 'funnels' => $funnels, 'currencies' => $this->currencyChoices([], $currency), 'hidden' => ['kind', 'key', 'scope', 'id'], 'per_page' => $ui->filterPerPage()], '');
+            $filters = $ui->form(ForecastFilterType::class, ['kind' => $kind->value, 'category' => $category->value, 'funnel' => $funnel, 'currency' => $currency, 'key' => $key, 'scope' => $scopeKind->value, 'id' => $scopeId ?? ''], ['categories' => $categories, 'funnels' => $funnels, 'currencies' => $this->currencyChoices([], $currency), 'any_currency' => true, 'hidden' => ['kind', 'key', 'scope', 'id'], 'per_page' => $ui->filterPerPage()], '');
             $filters->handleRequest($request);
             $rows = [];
             foreach ($page->rows as $deal) {
@@ -210,7 +216,7 @@ final readonly class ForecastController
                     'title'      => $deal->title,
                     'title_href' => $ui->url('nowo_crm_kit_deal_show', ['id' => $deal->id]),
                     'owner'      => $deal->ownerId === null ? $ui->trans('forecast.unassigned') : ($names[$deal->ownerId] ?? $deal->ownerId),
-                    'amount'     => $deal->amount === null ? '' : $deal->amount->decimal() . ' ' . $deal->amount->currency,
+                    'amount'     => $deal->amount === null ? '' : $ui->amount($deal->amount->decimal(), $deal->amount->currency),
                     'category'   => $ui->trans('forecast.category.' . $deal->category->value),
                     'source'     => $ui->trans('forecast.source.' . $deal->source->value),
                     'close'      => $deal->closedAt?->format('Y-m-d') ?? $deal->expectedClose->value ?? '',
@@ -229,7 +235,7 @@ final readonly class ForecastController
 
             return $ui->render('@NowoCrmKit/forecast/deals.html.twig', [
                 'page' => new ListPage(
-                    new PageHeader(UiSupport::label('forecast.deals.title', ['%category%' => $ui->trans('forecast.category.' . $category->value), '%line%' => $line]), UiSupport::label('forecast.deals.period', ['%period%' => $key]), [new Action('custom', UiSupport::label('forecast.deals.back'), $ui->url('nowo_crm_kit_forecast', $back), variant: 'secondary', attributes: ['data-testid' => 'crm-forecast-back'])], tabs: $ui->tabs('forecast')),
+                    new PageHeader(UiSupport::label('forecast.deals.title', ['%category%' => $ui->trans('forecast.category.' . $category->value), '%line%' => $line]), UiSupport::label('forecast.deals.period', ['%period%' => $page->period instanceof ForecastPeriod ? $this->f->period($page->period) : $key]), [new Action('custom', UiSupport::label('forecast.deals.back'), $ui->url('nowo_crm_kit_forecast', $back), variant: 'secondary', attributes: ['data-testid' => 'crm-forecast-back'])], tabs: $ui->tabs('forecast')),
                     $columns,
                     $rows,
                     $ui->filterView($filters, $perPage),
@@ -328,8 +334,8 @@ final readonly class ForecastController
             $form   = $ui->form(ActionType::class, null, [], 'crm_action');
             $back   = ['kind' => $kind->value, 'key' => $state->period->key, 'scope' => ForecastScopeFilter::All->value];
             $status = $this->submit($request, $form, function () use ($request, $kind, $key, $back, $ui): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
-                $this->forecasts->closePeriod($kind, $key);
-                $ui->flash($request, 'success', 'forecast.close.done', ['%period%' => $key]);
+                $done = $this->forecasts->closePeriod($kind, $key);
+                $ui->flash($request, 'success', 'forecast.close.done', ['%period%' => $this->f->period($done->period)]);
 
                 return $this->dialogs->done($request, 'nowo_crm_kit_forecast', $back);
             });
@@ -351,8 +357,8 @@ final readonly class ForecastController
         return $ui->act($request, function () use ($request, $key, $kind, $back, $ui): Response { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $this->csrf($request);
             $version = $request->query->get('version');
-            $this->forecasts->reopenPeriod($kind, $key, is_numeric($version) ? (int) $version : -1); // @igor-ignore - a stateless write service; the call keeps nothing
-            $ui->flash($request, 'success', 'forecast.reopen.done', ['%period%' => $key]);
+            $open    = $this->forecasts->reopenPeriod($kind, $key, is_numeric($version) ? (int) $version : -1); // @igor-ignore - a stateless write service; the call keeps nothing
+            $ui->flash($request, 'success', 'forecast.reopen.done', ['%period%' => $this->f->period($open->period)]);
 
             return $back;
         }, $back);
@@ -429,7 +435,9 @@ final readonly class ForecastController
 
     /**
      * One line of the table: its label, each category's count (and sum with `amounts_view`), linked to the drill-down
-     * only when the line is drillable (R-2), the weighted value and the `won_amount` goal.
+     * only when the line is drillable (R-2) and the cell counts a deal (0.23.0; the link names the currency shown, so
+     * the list holds the deals the cell counts, also when the person chose no currency), the weighted value and the
+     * `won_amount` goal; `<column>_zero` marks the zeros the page mutes.
      *
      * @param array<string, string> $base the page's query (period, scope, funnel, currency)
      *
@@ -450,16 +458,21 @@ final readonly class ForecastController
         $row = ['scope_key' => $scope->key(), 'line' => $label];
         foreach (self::COLUMNS as $category) {
             $figures               = $line->figures($category->value);
-            $row[$category->value] = $figures->sum instanceof MinorMoney ? $ui->trans('forecast.cell', ['%count%' => $figures->count, '%amount%' => $figures->sum->decimal() . ' ' . $figures->sum->currency]) : (string) $figures->count;
-            if ($line->drillable) {
-                $row[$category->value . '_href'] = $ui->url('nowo_crm_kit_forecast_deals', ['scope' => $scope->kind->value, 'id' => $scope->id(), 'category' => $category->value] + $base);
+            $row[$category->value] = $figures->sum instanceof MinorMoney ? $ui->trans('forecast.cell', ['%count%' => $figures->count, '%amount%' => $ui->amount($figures->sum->decimal(), $figures->sum->currency)]) : (string) $figures->count;
+            if ($figures->count === 0) {
+                $row[$category->value . '_zero'] = true;
+            } elseif ($line->drillable) {
+                $row[$category->value . '_href'] = $ui->url('nowo_crm_kit_forecast_deals', ['scope' => $scope->kind->value, 'id' => $scope->id(), 'category' => $category->value, 'currency' => $view->currency] + $base);
             }
         }
-        $row['weighted']   = $line->weighted instanceof MinorMoney ? $line->weighted->decimal() . ' ' . $line->weighted->currency : '';
+        $row['weighted']   = $line->weighted instanceof MinorMoney ? $ui->amount($line->weighted->decimal(), $line->weighted->currency) : '';
         $goal              = $line->goal;
-        $row['goal']       = ForecastUi::money($goal?->target, $view->currency) ?? ($goal instanceof GoalProgress ? $ui->trans('forecast.goal_set') : '');
-        $row['attainment'] = ForecastUi::percent($goal?->attainmentBp) ?? '';
-        $row['gap']        = ForecastUi::money($goal?->gap, $view->currency) ?? '';
+        $row['goal']       = $this->f->money($goal?->target, $view->currency) ?? ($goal instanceof GoalProgress ? $ui->trans('forecast.goal_set') : '');
+        $row['attainment'] = $this->f->percent($goal?->attainmentBp) ?? '';
+        $row['gap']        = $this->f->money($goal?->gap, $view->currency) ?? '';
+        // Only what the viewer reads is marked: hidden amounts have no column and no mark.
+        $row['weighted_zero'] = $line->weighted?->minor === 0;
+        $row['gap_zero']      = $goal?->gap === 0;
 
         return $row;
     }

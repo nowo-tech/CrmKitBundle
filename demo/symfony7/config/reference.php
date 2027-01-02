@@ -254,7 +254,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         gc_divisor?: scalar|Param|null,
  *         gc_probability?: scalar|Param|null,
  *         gc_maxlifetime?: scalar|Param|null,
- *         save_path?: scalar|Param|null, // Defaults to "%kernel.cache_dir%/sessions" if the "handler_id" option is not null.
+ *         save_path?: scalar|Param|null, // Defaults to "%kernel.share_dir%/sessions" if the "handler_id" option is not null.
  *         metadata_update_threshold?: int|Param, // Seconds to wait between 2 session metadata updates. // Default: 0
  *         sid_length?: int|Param, // Deprecated: Setting the "framework.session.sid_length.sid_length" configuration option is deprecated. It will be removed in version 8.0. No alternative is provided as PHP 8.4 has deprecated the related option.
  *         sid_bits_per_character?: int|Param, // Deprecated: Setting the "framework.session.sid_bits_per_character.sid_bits_per_character" configuration option is deprecated. It will be removed in version 8.0. No alternative is provided as PHP 8.4 has deprecated the related option.
@@ -523,7 +523,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         },
  *         mock_response_factory?: scalar|Param|null, // The id of the service that should generate mock responses. It should be either an invokable or an iterable.
  *         scoped_clients?: array<string, Param|string|array{ // Default: []
- *             scope?: scalar|Param|null, // The regular expression that the request URL must match before adding the other options. When none is provided, the base URI is used instead.
+ *             scope?: scalar|Param|null, // The regular expression that the request URL must match before adding the other options. When none is provided, the base URI is used instead. The regular expression should end with a "/", for example "https://api\.github\.com/", so that it doesn't match other hosts.
  *             base_uri?: scalar|Param|null, // The URI to resolve relative URLs, following rules in RFC 3985, section 2.
  *             auth_basic?: scalar|Param|null, // An HTTP Basic authentication "username:password".
  *             auth_bearer?: scalar|Param|null, // A token enabling HTTP Bearer authorization.
@@ -1371,6 +1371,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     icon_set?: "bootstrap-icons"|"tabler-icons"|"ux_icon"|"svg_inline"|"none"|Param, // Icon rendering: bootstrap-icons|tabler-icons|ux_icon|svg_inline|none. // Default: "bootstrap-icons"
  *     row_actions_display?: "icon"|"text"|"icon_text"|Param, // Table/list row actions: icon (glyph only) | text (label only) | icon_text (both). // Default: "icon"
  *     row_actions_confirm?: "inline"|"native"|"dialog"|Param, // confirm_message of 1.x row_actions POST hashes (2.22, REQ-UI-003): inline = onsubmit="return confirm(…)" (default, unchanged markup); native | dialog = no inline handler, the confirm-submit Stimulus peer asks (window.confirm or the kit <dialog>). native / dialog need the confirm-submit peer registered. // Default: "inline"
+ *     table_confirm?: "per_row"|"shared"|Param, // Row actions with a Confirm in the `table` partial (2.68): per_row = one confirm <dialog> (title, message, POST form + CSRF) per row (default, deprecated: the default becomes shared in 3.0); shared = ONE dialog per table filled when it opens, each row keeps only its toggle and a hidden POST form. The `table` partial option confirm_shared wins. // Default: "per_row"
  *     action_icons?: array<string, scalar|Param|null>,
  *     action_variants?: array<string, scalar|Param|null>,
  *     panel_path_rewrites?: array<string, scalar|Param|null>,
@@ -1463,9 +1464,25 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     auth_panel?: array{ // 2.44: the auth scaffold (page/auth.html.twig) panel (Twig global nowo_ui_kit_auth_panel).
  *         brand?: "auto"|"none"|Param, // auto (default, the 2.43 markup): the panel brand region prints the appearance logo lockup, else AuthPage::brand as text; none: the panel prints no brand region (a host guest layout that prints its own brand). A render variable nowo_ui_auth_brand (auto | none) wins over it. // Default: "auto"
  *     },
+ *     dialogs?: array{ // 2.70: the runtime that drives the on-demand dialogs (the remote_form_dialog shell, confirm_dialog with dialog_src, the shared confirm dialog of confirm_shared / table_confirm: shared).
+ *         runtime?: "iife"|"stimulus"|Param, // iife (default, unchanged markup): js/nowo-ui-dialog.js and js/nowo-ui-confirm.js drive them. stimulus: the shells also carry the Stimulus peers (remote-form-dialog in delegated mode, confirm-shared), for pages that load only the peers; the openers keep their markup, and with both runtimes loaded the peers win (the IIFE runtimes leave a dialog claimed by a peer alone). The partial option `runtime` (or `stimulus: true` on confirm_dialog) wins. // Default: "iife"
+ *     },
  *     remote_dialog?: array{ // 2.28 remote form dialog (X-Nowo-Dialog requests).
  *         convert_redirects?: bool|Param, // Turn a RedirectResponse answered to a dialog request (X-Nowo-Dialog: 1, main request) into 204 + X-Nowo-Redirect when its Location is a same-origin path, so redirectToRoute() controllers work in the dialog without code changes. // Default: false
  *         step_routes?: list<scalar|Param|null>,
+ *         direct_get?: array{ // 2.73: remote dialog content opened directly (address bar, bookmark, a link from another site). A top-level GET of a route listed here (Sec-Fetch-Mode: navigate, no dialog header, not from a page of this origin unless redirect_same_origin) answered 200 is redirected (302) to its owning page with a reopen query (`<query_parameter>[route]` + `[params]`), and the owning page opens the dialog on that route. Opt-in per route, empty by default; a kit prepends its own routes. Denied requests (403/404) are never redirected.
+ *             query_parameter?: scalar|Param|null, // Name of the reopen query parameter on the owning page. // Default: "_dialog"
+ *             routes?: array<string, bool|array{ // Default: []
+ *                 enabled?: bool|Param, // false (or the entry itself set to false) unmarks a route a kit marked. // Default: true
+ *                 page?: scalar|Param|null, // Default: null
+ *                 pages?: list<scalar|Param|null>,
+ *                 dialog?: scalar|Param|null, // Default: null
+ *                 page_parameters?: list<scalar|Param|null>,
+ *                 page_defaults?: array<string, scalar|Param|null>,
+ *                 page_resolver?: scalar|Param|null, // 2.74: id of a Nowo\UiKitBundle\Dialog\RemoteDialogPageResolverInterface service for page parameters that come from the record (it runs after the controller's access check; null or an exception = no redirect). // Default: null
+ *                 redirect_same_origin?: bool|Param, // Also redirect a navigation started from a page of this origin (Sec-Fetch-Site: same-origin: a link followed without JavaScript or opened in a new tab). Default false: those keep the route's own page (the no-JS fallback). // Default: false
+ *             }>,
+ *         },
  *         request_header?: scalar|Param|null, // 2.33: request header the dialog sends with "1" (both drivers, RemoteDialogResponder, the redirect listener, nowo_ui_dialog_request()). // Default: "X-Nowo-Dialog"
  *         redirect_header?: scalar|Param|null, // 2.33: response header of the success answer (204 + <path>: the dialog closes and the page goes there). // Default: "X-Nowo-Redirect"
  *         location_header?: scalar|Param|null, // 2.33: response header of the step answer (204 + <path>: the dialog stays open and loads the next step). // Default: "X-Nowo-Dialog-Location"
@@ -1478,6 +1495,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         tokens?: array<string, mixed>,
  *         tokens_dark?: array<string, mixed>,
  *         confirm_message_in_header?: bool|Param, // Confirm dialogs and the full-page confirm render the message inside the header, under the title (hosts whose dialog header is title + message). View\Confirm::messageInHeader wins when set. // Default: false
+ *         form_actions_order?: "cancel_first"|"primary_first"|Param, // 2.66: order of the form actions row (form scaffold, `form_actions` partial). primary_first (default; 2.66.1 restores the 2.65 order) = the primary first, secondary actions, Cancel last; cancel_first (opt-in) = Cancel, secondary actions, then the primary last, on the right. Dialog footers, dialog form fragments (Cancel closes the dialog), the full-page confirm and the wizard always keep Cancel / Back first. The DOM order is the visual and focus order (never reversed with CSS). // Default: "primary_first"
+ *         tabs_overflow?: "none"|"scroll_buttons"|"more"|Param, // 2.80: default overflow handling of the `tabs` partial (both levels, page header area nav included). none (default) = the 2.79 markup, byte for byte (tabs wrap); scroll_buttons = one row that scrolls sideways (hidden scrollbar, swipe kept), a chevron button and an edge fade on each side that has hidden tabs (hover scrolls, click pages); more (2.85) = priority+, one row whose tabs that do not fit move into a trailing More menu button (chevron + hidden count; the current tab always stays in the row; phones scroll the row instead). Loads the opt-in tabs-overflow runtime through the scripts partial. The partial option `overflow` wins. // Default: "none"
+ *         tabs_overflow_step?: "page"|"tab"|Param, // 2.88: how the chevrons of a scroll_buttons tab row move it. page (default, the 2.83 behaviour) = a click pages by whole tabs (the next cut tab becomes the first visible); tab = a click reveals only the next hidden or cut tab, clear of the chevron, with a smooth scroll (a jump under reduced motion), and every press (pointer, Enter or Space) steps once at once, held it keeps stepping; hover does not scroll these rows. The partial option `overflow_step` wins. // Default: "page"
+ *         tabs?: array{ // 2.95: tab rows (docs/THEMING.md#current-tab-mark-295).
+ *             current_mark?: null|"button"|"underline"|Param, // 2.95 (D-20261228-45): how every tab row (page tabs, sub-tabs, the `tabs` partial, in-card tab strips, overflow / More rows, edge tabs; not segmented controls) marks its current tab, printed as <html data-nowo-ui-tab-mark> by the kit layouts. null (default) = no attribute, the 2.94 look; button = filled and bordered; underline = a real bottom border (kept in forced colours). A host may set data-nowo-ui-tab-mark on any ancestor (e.g. a per-person preference); the nearest wins. // Default: null
+ *         },
  *         popover_menus?: bool|Param, // 2.4: menu / kebab / row-action menus render their panel as a native [popover] (browser top layer: never clipped by table scrollers or cards; nowo-ui-popover.js places it). The partial option `popover` wins. // Default: false
  *         context_menus?: bool|Param, // 2.54: kebab / row-action menus also open as the context menu of the row or card around them (right-click, the ContextMenu key, Shift+F10, long press on touch), with the same items. Loads the opt-in context-menu runtime through the scripts partial. The partial option `context_menu` wins; data-nowo-ui-context-menu="off" opts a row out. // Default: false
  *         form_errors_after_widget?: bool|Param, // 2.10: the UiKit form theme (form/nowo_ui_layout.html.twig) prints a field's errors after its widget (and before the help), instead of Symfony's order (label, errors, widget, help). // Default: false
@@ -1510,6 +1533,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             classes?: array<string, mixed>,
  *             attributes?: array<string, array<string, mixed>>,
  *             header_actions_in_filters?: bool|Param, // list only: render the page-header actions at the end of the filter row instead of the page header (ListPage::headerActionsInFilters wins when set; unset = false).
+ *             empty_embedded?: bool|Param, // list only: the list scaffold renders its empty state flat inside the list card (empty partial option embedded, slot empty_embedded) instead of a block of its own; ListPage::emptyEmbedded wins when set; unset = false.
+ *             card_primary_action?: "off"|"on"|"never"|Param, // list only (CARD-PRIMARY): kit list cards draw the header actions marked View\Action::$cardPrimary again at their top right (the list table card, the DashboardPage::$primaryCard card). off (default, unset) = ListPage / DashboardPage::$cardPrimaryAction (or the kit value) decides, unset = no copy; on = the page or kit value decides, unset = a copy; never (2.93) = no card copy anywhere, whatever the page or kit sets (the page-header action and empty-state buttons stay). true / false are accepted as on / off.
  *             filters?: array{ // list only (2.30): host options of the list scaffold filters (page/_list_filters.html.twig). Unset = the 2.29 output.
  *                 display?: null|"text"|"icon"|"icon_text"|Param, // Default display of the apply / clear / extra filter buttons (ListPage::filtersDisplay and Action::display win; set, the plain clear link follows it too). null = the 2.29 behaviour. // Default: null
  *                 submit_icon?: scalar|Param|null, // Icon of the apply button when it shows one (components/_icon.html.twig name; null = filter). ListPage::filtersSubmit->icon wins. // Default: null
@@ -1528,6 +1553,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *                     testids?: bool|Param, // data-testid filters-collapse-toggle / filters-collapse-summary. // Default: false
  *                     morph?: bool|Param, // Add the <morph-icon> of assets/morphicons to the toggle. // Default: false
  *                 },
+ *                 sheet?: bool|Param, // 2.65: below 48rem the filters card folds behind a "Filters (n)" button that opens it in a native modal <dialog> bottom sheet (the filter_bar sheet: macros/filter_sheet.html.twig, runtime filter-sheet, appended to the scripts partial by itself). false = the 2.64 output. // Default: false
+ *                 names?: "above"|"inside"|Param, // 2.96: where a filter shows its name. inside = no label above a field (its placeholder, its first option or a short name inside its border names it), the fields fill the rows and the actions close the last line; also the default of the filter_bar partial. ListPage::filtersNames wins. above = the 2.95 output. // Default: "above"
  *             },
  *         }>,
  *     },
@@ -1724,6 +1751,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     messenger_middleware?: bool|Param, // Register nowo_transaction_doctrine.write_unit_middleware (add it to your buses before doctrine_transaction). // Default: true
  *     commit_detection?: bool|Param, // Count commits through a DBAL middleware (doctrine.middleware tag): a failed attempt that already committed is never replayed, and a conflict after a commit earlier in the same request answers CONFLICT_002 (request watermark taken at kernel.request). // Default: true
  *     worker_hygiene?: bool|Param, // Reset closed entity managers per request and repair connections after a DBAL / ORM failure. // Default: true
+ *     unit_of_work_boundaries?: bool|Param, // At every unit-of-work boundary (main request, Messenger message, outermost console command), reset the host-flush probe and every private entity manager (services tagged nowo_transaction_doctrine.private_entity_manager), kernel reset off included. // Default: true
  *     conflict_response?: bool|array{ // The answer to a lock conflict the client may retry (409 + Retry-After by default; 503 keeps the 1.2 behaviour).
  *         enabled?: bool|Param, // Default: true
  *         status?: int|Param, // Default: 409
@@ -1736,20 +1764,30 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  * }
  * @psalm-type NowoCrmKitConfig = array{
  *     tenant_resolver?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
- *     access_checker?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
  *     feature_gate?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
  *     plan_limits?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
  *     actor_directory?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
  *     audit_sink?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
  *     clock?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
- *     access?: array{
- *         roles?: array{ // RoleMapAccessChecker only: permission => roles; every list empty = denied.
- *             view?: list<scalar|Param|null>,
- *             edit?: list<scalar|Param|null>,
- *             manage?: list<scalar|Param|null>,
- *             amounts_view?: list<scalar|Param|null>,
- *             campaigns_send?: list<scalar|Param|null>,
- *         },
+ *     actor_email_lookup?: scalar|Param|null, // Service id of the host implementation; null = the bundle default. // Default: null
+ *     security?: array{ // REQ-UI-002: who may use the CRM. Each *_roles list grants its area to any of its roles; an empty list (access, manage, amounts, campaigns only) means any authenticated user.
+ *         access_roles?: list<scalar|Param|null>,
+ *         access_checker?: scalar|Param|null, // Service id of a host CrmKitAccessCheckerInterface; null = ConfigurableCrmKitAccessChecker (these role lists). // Default: null
+ *         actor_access_checker?: scalar|Param|null, // Service id of a host CrmActorAccessCheckerInterface: what server-side job writes as a person (EngagementJobLoggerInterface::logAs with ActivityActor::person) ask (0.16.1). null = access_checker when that service implements CrmActorAccessCheckerInterface, else the application access checker (refusing every job write as a person unless it implements it). // Default: null
+ *         actor_resolver?: scalar|Param|null, // Service id of a host CrmActorResolverInterface (the stable actor id of a signed-in person, e.g. a user UUID, and names per page); null = IdentifierActorResolver (getUserIdentifier()). // Default: null
+ *         allow_unauthenticated?: bool|Param, // DEV/DEMO only: the pages without SecurityBundle or without signing in (one shared actor "anonymous"; resource_scoping is then off). Refused when kernel.environment is prod. // Default: false
+ *         manage_roles?: list<scalar|Param|null>,
+ *         settings_roles?: list<scalar|Param|null>,
+ *         export_roles?: list<scalar|Param|null>,
+ *         erase_roles?: list<scalar|Param|null>,
+ *         amounts_roles?: list<scalar|Param|null>,
+ *         campaigns_roles?: list<scalar|Param|null>,
+ *         quotes_send_roles?: list<scalar|Param|null>,
+ *         forecast_view_roles?: list<scalar|Param|null>,
+ *         forecast_view_team_roles?: list<scalar|Param|null>,
+ *         goals_manage_roles?: list<scalar|Param|null>,
+ *         forecast_fallback?: "deny"|"manage"|Param, // 0.17.0 (B-1): what a host security.access_checker that does not implement CrmKitForecastAccessCheckerInterface answers for forecast_view, forecast_view_team and goals_manage: deny (default, fail closed) or manage (a CRM manager; the build logs a warning naming the checker). // Default: "deny"
+ *         resource_scoping?: bool|Param, // true: a record is open by default only to its owner (or when it has none) and to settings_roles; nowo_crm_kit.record_access_check listeners decide the rest. // Default: false
  *     },
  *     feature?: array{
  *         default_enabled?: bool|Param, // ConfiguredFeatureGate: the CRM is on for every tenant. // Default: true
@@ -1757,6 +1795,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     limits?: array{ // ConfiguredPlanLimits: maximum active records per tenant; null = unlimited.
  *         companies?: int|Param, // Default: null
  *         contacts?: int|Param, // Default: null
+ *         deals?: int|Param, // 0.3.0: deals not in the trash. // Default: null
  *     },
  *     doctrine?: array{
  *         entity_manager?: scalar|Param|null, // The private entity manager (the Flex recipe declares it); null = the default entity manager with explicit transactions. // Default: "nowo_crm_kit"
@@ -1771,32 +1810,201 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         sync_rows?: int|Param, // Default: 500
  *         chunk_rows?: int|Param, // Default: 100
  *         stale_claim_seconds?: int|Param, // Default: 600
+ *         dialog?: array{ // 0.10.3: the import modal of the lists.
+ *             direct_get?: "off"|"redirect"|Param, // 0.10.3 (UiKit 2.74 remote_dialog.direct_get, Beacon D-20261124-05): what a step URL of the import modal (CSV / vCard file, mapping, preview and result; with import.hubspot.enabled the HubSpot source, connect, start and mapping) does when it is opened directly (address bar, bookmark, a link from another site). off (default) = its page, as before; redirect = after the same access checks (a denied person keeps the 404) a 302 to the companies or contacts list with the modal reopened on that step. Links followed inside the app keep the page (the no-JS fallback); dialog fetches and POSTs are unchanged. Needs ui.enabled. // Default: "off"
+ *         },
+ *         hubspot?: array{ // 0.10.0: import companies, contacts, owners and lists from HubSpot (a private app token per tenant, read-only scopes).
+ *             enabled?: bool|Param, // Needs a secret box (secrets.box, or secrets.keys + current_key) and symfony/http-client; maps the HubSpot tables and routes. // Default: false
+ *             teams?: bool|Param, // 0.17.0 (T061): offer the teams on the HubSpot start step (needs forecast.enabled; settings.users.teams.read optional, else the owners' teams). The goal targets import is G-2 (later). // Default: true
+ *             page_size?: int|Param, // Objects per HubSpot page (HubSpot's maximum is 100). // Default: 100
+ *             pages_per_request?: int|Param, // Pages a web request settles before "Continue", the resume command or the background run. // Default: 2
+ *             max_records?: int|Param, // Most objects per kind per run; beyond, the import fails with hubspot_too_many. // Default: 50000
+ *             outbound_url_guard?: "auto"|"required"|"off"|Param, // Pin api.hubapi.com to the public address OutboundUrlGuard resolves: auto = when nowo-tech/outbound-url-guard-bundle is installed, required = fail the build without it, off. // Default: "auto"
+ *             http_client?: scalar|Param|null, // 0.18.0: service id of a host HttpClientInterface for the HubSpot calls (a scoped or decorated client, e.g. one that counts outbound calls); null (default) = the kit's own client. The kit still sets its own options on every request (constant host, no redirects, both deadlines, TLS checks, body cap; the OutboundUrlGuard pin). The host client must not log Authorization headers or bodies and must not retry (no retry_failed); the framework http_client brings in the profiler. // Default: null
+ *             http?: array{
+ *                 timeout?: int|Param, // Idle timeout in seconds. // Default: 10
+ *                 max_duration?: int|Param, // Seconds per request. // Default: 30
+ *                 max_response_bytes?: int|Param, // Largest body read; a larger one is hubspot_bad_response. // Default: 8388608
+ *             },
+ *             rate_limit?: array{
+ *                 max_attempts?: int|Param, // Attempts per request on 429 / 5xx in the resume command and the background run (a web request never waits). // Default: 5
+ *                 max_retry_after?: int|Param, // Longest wait in seconds; a longer one (the daily limit) pauses the import until then. // Default: 60
+ *             },
+ *             connect_rate_limit?: array{ // Token checks per tenant (valid or not).
+ *                 limit?: int|Param, // Default: 5
+ *                 interval?: int|Param, // Window in seconds. // Default: 600
+ *             },
+ *             browse_rate_limit?: array{ // 0.10.1: HubSpot reads of the start and mapping pages per tenant (each view and each start asks HubSpot; the portal's daily quota is shared). Beyond it the page says to wait.
+ *                 limit?: int|Param, // Default: 60
+ *                 interval?: int|Param, // Window in seconds. // Default: 600
+ *             },
+ *         },
+ *         messenger?: array{ // 0.10.0 (REQ-MSG-001): run imports (any format) in the background with Symfony Messenger.
+ *             enabled?: bool|Param, // true: confirm and "Continue" dispatch RunCrmImport instead of running in the request (route it to an async transport). // Default: false
+ *             units?: int|Param, // Chunks (HubSpot: pages) per message; the handler dispatches the next message. // Default: 20
+ *         },
+ *     },
+ *     secrets?: array{ // 0.10.0: the box that seals the kit's secrets (the HubSpot token).
+ *         box?: scalar|Param|null, // Service id of a CrmSecretBoxInterface (e.g. Nowo\CrmKitBundle\Bridge\DoctrineEncrypt\DoctrineEncryptCrmSecretBox); null = SodiumCrmSecretBox with the keys below. // Default: null
+ *         keys?: array<string, scalar|Param|null>,
+ *         current_key?: scalar|Param|null, // The key id that seals; the other keys only open (rotation: nowo:crm-kit:secrets:rotate). // Default: null
+ *         doctrine_encrypt?: array{ // 0.10.1: profiles of the DoctrineEncrypt box (secrets.box: DoctrineEncryptCrmSecretBox, when the kit defines it). Rotation: CONFIGURATION, "Key rotation".
+ *             profile?: scalar|Param|null, // DoctrineEncrypt profile that seals (null: its default profile). Halite or Defuse; anything else fails the build. // Default: null
+ *             key_id?: scalar|Param|null, // Key id stored with new seals (1-16 of a-z, 0-9, "_", "-"); a new one with each new profile. // Default: "doctrine_encrypt"
+ *             previous?: array<string, scalar|Param|null>,
+ *         },
  *     },
  *     gdpr?: array{
  *         purposes?: list<scalar|Param|null>,
+ *         keep_member_reasons?: bool|Param, // 0.17.0 (B-12): keep the forecast override reasons a member wrote when that member is anonymised (default: blanked). // Default: false
+ *     },
+ *     teams?: array{ // 0.17.0: the host's teams (CrmTeamDirectoryInterface), used by the forecast, goals and the HubSpot import.
+ *         directory?: scalar|Param|null, // Service id of a host CrmTeamDirectoryInterface; null = NullCrmTeamDirectory (no teams). nowo_crm_kit.bridge.task_board.team_directory (TaskBoard teams) only with the default single-tenant resolver: TaskBoard teams have no tenant. // Default: null
+ *         provisioner?: scalar|Param|null, // Service id of a host CrmTeamProvisionerInterface (the HubSpot teams import creates teams and adds members, never removes); null = HubSpot teams are mapped to existing teams only. // Default: null
+ *         record_visibility?: bool|Param, // With security.resource_scoping: team managers (TeamRole::Manager) also see the records their members own. // Default: false
+ *         member_aggregates_min_size?: int|Param, // B-3: team totals and team goals shown to plain members only for teams of at least this many members (snapshots: the size at the close); 0 = never. Residual risk (differencing across overlapping teams or periods): CONCURRENCY / SECURITY docs. // Default: 3
+ *     },
+ *     forecast?: array{ // 0.17.0 (phase G): forecast categories with override history, period close with snapshots, goals per rep / team and period. Needs pipeline.enabled. Tables, services, routes, menu entries and report types only while enabled.
+ *         enabled?: bool|Param, // Default: false
+ *         calendar?: scalar|Param|null, // Service id of a host CrmTenantCalendarInterface (time zone and fiscal start per tenant; its answers win over the settings page); null = the kit settings only. // Default: null
+ *         default_time_zone?: scalar|Param|null, // IANA time zone used when neither the calendar port nor the tenant settings give one. // Default: "UTC"
+ *         periods?: list<"month"|"quarter"|"year"|Param>,
+ *         default_currency?: scalar|Param|null, // ISO 4217 code preselected in goal forms and the forecast page; null = the most frequent deal currency of the tenant. // Default: null
+ *         auto_close_after_days?: scalar|Param|null, // 1-90: nowo:crm-kit:forecast:close-due closes periods that ended this many days ago (as the system); null = manual close only (Q-G-9). // Default: null
+ *         goals?: array{
+ *             metrics?: list<"won_amount"|"deals_created"|"activities_logged"|"tickets_closed"|Param>,
+ *             max_per_tenant?: int|Param, // Active goals per tenant (409 crm_limit_reached beyond). // Default: 5000
+ *         },
+ *         report_kit?: bool|Param, // Register the ReportKit report types crm_forecast, crm_goals and crm_activity when nowo-tech/report-kit-bundle (^0.3) is installed. // Default: true
+ *     },
+ *     roles?: array{
+ *         catalogue?: list<scalar|Param|null>,
+ *     },
+ *     contact_locales?: list<scalar|Param|null>,
+ *     affiliations?: array{
+ *         purposes?: list<scalar|Param|null>,
  *     },
  *     search?: array{
- *         enabled?: bool|Param, // SearchKit providers when SearchKit is installed (and the UI is on). // Default: true
+ *         enabled?: bool|Param, // SearchKit groups crm_companies, crm_contacts and (with pipeline.enabled) crm_deals, when SearchKit >= 1.9 (PHP >= 8.3) is installed and the UI is on; switch one group off with nowo_search_kit.groups.<key>. // Default: true
  *     },
  *     ui?: array{
  *         enabled?: bool|Param, // Routes are opt-in (REQ-UI-001). // Default: false
  *         path?: scalar|Param|null, // Default: "/crm"
+ *         admin_segment?: scalar|Param|null, // 0.20.0: the URL segment of the administration pages (tags, custom fields, settings, funnels and stages): <ui.path>/<admin_segment>/tags, ... One kebab-case path segment (a-z, 0-9, single hyphens), not one the UI already uses at its top level (companies, contacts, deals, funnels, notes, links, affiliations, import, next-actions, forecast, goals, quotes, products, line-items, activities, templates). Default admin: the URLs of 0.19. With another segment the Settings page is <ui.path>/<admin_segment>/general (so admin_segment: settings gives <ui.path>/settings/general, never <ui.path>/settings). Route names do not change. // Default: "admin"
+ *         admin_redirects?: bool|Param, // 0.20.0 (with an admin_segment other than admin): the old <ui.path>/admin/... addresses redirect to the new ones, 301 for GET / HEAD and 308 for POST, query string and parameters kept, after the same area check as the pages; the redirect routes come after every host route. false = no redirect routes (the old addresses are no longer routed by the CRM). // Default: true
  *         page_size?: int|Param, // Default: 25
  *         layout?: scalar|Param|null, // Twig layout of the pages; null = UiKit admin layout. // Default: null
+ *         row_actions?: "buttons"|"menu"|Param, // 0.6.0: buttons = every row action as a button (as before); menu = Open and Edit stay as icon buttons, the others (Restore, Move to trash) go into the UiKit row-actions menu, Delete last. // Default: "buttons"
+ *         header_actions?: "toolbar"|"split"|Param, // 0.6.0: how the list header actions (New, Export CSV, Import) render when the host does not read page.header.actions itself: toolbar (as before) or split (UiKit View\HeaderActions: one primary button, the rest in the more menu). Always View\Action objects in page.header.actions; never a second page-actions menu. // Default: "toolbar"
+ *         record_actions?: "split"|"toolbar"|Param, // 0.6.0: record page header: split = Edit as an icon button and Merge, vCard, Export, Trash and Erase in the more menu (destructive last); toolbar = every action as a button (as before). // Default: "split"
+ *         record_tabs?: bool|Param, // 0.6.0: show the list tabs (Companies, Contacts, Tags...) under the record page header; false hides them on record pages. // Default: true
+ *         filters_fold?: bool|Param, // 0.6.0: fold toggle on the filters card of the lists (UiKit ListPage filtersFold). // Default: false
+ *         filters_slot?: scalar|Param|null, // 0.6.0: Twig template of the host that wraps the filters region (e.g. a bottom sheet on phones). It receives page, form (the filter FormView) and filters (the rendered UiKit filters markup). null = no wrapper. // Default: null
+ *         list_tabs?: bool|Param, // 0.6.1: show the area tabs (Companies, Contacts, Tags, Custom fields, Settings...) on the list, admin and form pages; false hides them there. The company / contact record page follows record_tabs. // Default: true
+ *         admin_create?: "inline"|"dialog"|"dialog_inline"|Param, // 0.6.1: how Tags and Custom fields offer create. inline = the create form in a card under the list (as before); dialog (0.8.0: on demand) = a View\Action in page.header.actions (New tag, New field for companies, New field for contacts), a real link to the page with ?new=1 (the no-JS fallback, which shows the form card) that loads the form into a UiKit remote form dialog (X-Nowo-Dialog: 1 answers the fragment, 422 in the dialog, 204 + X-Nowo-Redirect once saved); dialog_inline (deprecated since 0.8.0, removed in 1.0) = the 0.6.1 - 0.7 dialog whose form is rendered in the page (admin/_create.html.twig). // Default: "inline"
+ *         settings_width?: "form"|"full"|Param, // 0.6.1: the Settings form. form = the UiKit form panel (the host form column width, as before); full = the bundle card at the full content width, like the lists. // Default: "form"
+ *         list_per_page?: list<int|Param>,
+ *         record_create?: "page"|"dialog"|Param, // 0.8.0: how "New company" / "New contact" open. page = the form page (as before); dialog = the header action (a real link to the form page, the no-JS fallback) loads that page on demand into a UiKit remote form dialog (X-Nowo-Dialog: 1 answers the fragment, an invalid submission 422 in the dialog, success 204 + X-Nowo-Redirect to the new record). Same access checks and CSRF token as the page. // Default: "page"
+ *         pipeline_forms?: "inline"|"dialog"|Param, // 0.9.0 (pipeline.enabled): how the funnel pages offer their forms and confirms. inline = as in 0.3 - 0.8: the move-to-stage and next action forms in the deal page, the lifecycle and next action forms in the 360° page, the new funnel form under the funnels, a stage edit form per stage and the new stage form in the funnel page, the trash / purge confirms of a deal in the page (deprecated: dialog becomes the default in 1.0); dialog = every one of them is its own page (GET; the no-JS fallback and a deep link) opened on demand into one UiKit remote form dialog per page by a real link (X-Nowo-Dialog: 1 answers the fragment, an invalid submission 422 in the dialog, success 204 + X-Nowo-Redirect), so a page renders no form it has not opened. Same access checks, tenant, CSRF tokens and version checks as the inline forms. // Default: "inline"
+ *         filters_more?: array{ // 0.10.2 (Beacon filter standard): per list, the filter fields folded under the "More filters" disclosure after the Filter / Clear buttons (UiKit FilterField more; it shows how many of them are set and stays open while one is). Lists: companies, contacts, deals; [] for a list = no fold there. Fields: companies tag, role, owner, status, created_from, created_to, updated_from, updated_to; contacts tag, role, purpose, primary_contact, language, company, owner, status, created_from, created_to, updated_from, updated_to; deals funnel, status, owner, stage, company, contact, stale, expected_close_from, expected_close_to. Defaults: the request's (rarer filters folded).
+ *             companies?: list<scalar|Param|null>,
+ *             contacts?: list<scalar|Param|null>,
+ *             deals?: list<scalar|Param|null>,
+ *         },
+ *         per_page_position?: "filters"|"pagination"|Param, // 0.10.2 (with list_per_page): where the "Rows per page" select goes. filters = compact, the first item of the filter actions, right before Filter / Clear (UiKit FilterField pager); pagination = in the UiKit pagination bar instead (the filter form has no per_page field). // Default: "filters"
+ *         search_width?: "xs"|"sm"|"md"|"lg"|"full"|Param, // 0.10.2: the width of the search field in the filter grid (UiKit FilterField width). null (default) = one grid column like the other fields; lg = two columns (0.10.1 and before); full = the whole row. // Default: null
+ *         per_page_row_class?: scalar|Param|null, // 0.10.2: extra CSS classes on the row of the compact "Rows per page" select (UiKit FilterField rowClass), e.g. a host pager class ("issue-filters__pager"). null = none. // Default: null
+ *         tab_icons?: array<string, scalar|Param|null>,
  *     },
- *     pipeline?: array{
+ *     pipeline?: array{ // 0.3.0: funnels with per-stage statistics, deals and next actions (tables and routes only while enabled).
+ *         enabled?: bool|Param, // Default: false
+ *         lost_reasons?: list<scalar|Param|null>,
+ *         task_port?: scalar|Param|null, // Service id of a host CrmTaskPort for next actions; null = the TaskBoard bridge when taskboard.board_id is set, else the built-in list. // Default: null
+ *         taskboard?: array{ // TaskBoard bridge (nowo-tech/task-board-bundle installed): next actions become tasks on this board.
+ *             board_id?: scalar|Param|null, // The board new tasks go to; null = no bridge. // Default: null
+ *             column?: scalar|Param|null, // The column (TaskBoard status name) new tasks go to; null = the board's first. // Default: null
+ *         },
+ *     },
+ *     activities?: array{ // 0.11.0: logged calls, meetings and e-mails with the activity feed of a record (filter by kind and person), pinned notes, @mentions and meetings on TaskBoard's calendar (tables and routes only while enabled).
+ *         enabled?: bool|Param, // Default: false
+ *         call_outcomes?: list<scalar|Param|null>,
+ *         max_pinned?: int|Param, // Most pinned notes per record; pinning one more unpins the oldest. 0 = no limit (as before 0.11.0). // Default: 1
+ *         host_source?: scalar|Param|null, // Service id of a host CrmHostActivitySourceInterface (tasks, time entries, linked mail, tickets on the feed); null = none. // Default: null
+ *         audience?: scalar|Param|null, // Service id of a host CrmRecordAudienceInterface (who may view a record: mention candidates and recipients); null = the default rule of security.resource_scoping. // Default: null
+ *         notifier?: scalar|Param|null, // Service id of a host CrmNotifierInterface; null = the NotifyKit bridge when NotifyKit (>= 0.3) is installed, else no notifications. // Default: null
+ *         mentions?: array{
+ *             enabled?: bool|Param, // @mentions in notes: MilkdownEditor (>= 1.19) as the note field with the CRM's candidates, and notifications to the mentioned members. // Default: true
+ *             max_per_note?: int|Param, // Most members one save of a note notifies. // Default: 20
+ *             rate_limit?: array{ // Calls of the mention endpoints (candidates and names) per person; beyond it 429 with Retry-After.
+ *                 limit?: int|Param, // Default: 60
+ *                 interval?: int|Param, // Seconds (rounded up to minutes). // Default: 60
+ *             },
+ *         },
+ *         notify_kit?: array{
+ *             recipient_type?: scalar|Param|null, // NotifyKit's RecipientRef type of the CRM's actor ids. // Default: "user"
+ *         },
+ *         taskboard_calendar?: bool|Param, // Meetings on TaskBoard's calendar (a CalendarEventSourceInterface source, when TaskBoard >= 2.24 is installed). // Default: true
+ *     },
+ *     templates?: array{ // 0.13.0: personal and shared e-mail templates and snippets stored by MailKit (nowo-tech/mail-kit-bundle >= 2.8 with nowo_mail_kit.templates.enabled), the contact.*, company.*, deal.*, me.* placeholders, a consent purpose per template, and Write e-mail on a contact's 360° page (sent mail logged as an email activity). Needs activities.enabled. Table and routes only while enabled.
+ *         enabled?: bool|Param, // Default: false
+ *         mail_sender?: scalar|Param|null, // Service id of a host CrmMailSenderInterface (e.g. a person's own mailbox); null = MailKit's mailer (Symfony Mailer, plain text, the person's e-mail as Reply-To when the actor directory shares it). // Default: null
+ *         send_rate_limit?: array{ // Write e-mail sends per person; beyond it the form shows an error asking to wait (422, no 429 / Retry-After).
+ *             limit?: int|Param, // Default: 30
+ *             interval?: int|Param, // Seconds (rounded up to minutes). // Default: 300
+ *         },
+ *     },
+ *     catalog?: array{ // 0.14.0: the product catalogue (name, SKU, description, unit price in minor units of its currency, tax rate, billing period when recurring, archived), line items on deals (a product or a free line, with their own price, discount, tax and period snapshot), the funnel option "deal amount from line items", the monthly / annual recurring revenue of deals and funnel stages, and with import.hubspot.enabled the HubSpot products and line items. Needs pipeline.enabled. Tables and routes only while enabled.
  *         enabled?: bool|Param, // Default: false
  *     },
- *     quotes?: array{
+ *     quotes?: array{ // 0.16.0: quotes from a deal (its line items copied), versions, numbering per tenant, the branded PDF (ReportKit's closed PDF runner when nowo-tech/report-kit-bundle is installed), the customer's signed, expiring answer link (public routes nowo_crm_kit_public) with an immutable acceptance record, deal won / lost on the answer. Needs catalog.enabled. Tables and routes only while enabled.
  *         enabled?: bool|Param, // Default: false
+ *         validity_days?: int|Param, // Default validity of a new quote, in days from today. // Default: 30
+ *         default_terms?: scalar|Param|null, // Terms of a new quote (at most 5000 characters); null = none. // Default: null
+ *         number_format?: scalar|Param|null, // Number format of the kit's default series (tokens {YYYY}, {YY}, {MM}, {NUM} / {NUM:n}; literals A-Z a-z 0-9 / . _ -); a host settings provider gives a catalogue of series per organisation. // Default: "Q{NUM:6}"
+ *         settings_provider?: scalar|Param|null, // Service id of a host CrmQuoteSettingsProviderInterface (series catalogue and evidence retention per organisation); null = the configuration. // Default: null
+ *         link_ttl_days?: int|Param, // A link stops at the end of the validity date, at most this many days after the send. // Default: 30
+ *         link_rate_limit?: int|Param, // Requests of the public quote page per client (IP) and 15 minutes in the kit's own window; beyond: 429 with Retry-After. // Default: 30
+ *         link_rate_limiter?: scalar|Param|null, // Service id of a host Symfony RateLimiterFactoryInterface for the public page (e.g. limiter.quote_link on a shared cache pool); null = the kit's own window (link_rate_limit). // Default: null
+ *         public_csp?: bool|Param, // Send the kit's strict Content-Security-Policy on the public pages; false = none (the host's header only). // Default: true
+ *         answer_csrf_token_id?: scalar|Param|null, // CSRF token id of the public answer forms: list it in framework.csrf_protection.stateless_token_ids (no session). // Default: "submit"
+ *         answer_evidence_retention_days?: scalar|Param|null, // Days after which the purge redacts the personal fields of a quote answer (name typed, e-mail, IP, user agent; decision, time, PDF hash and PDF stay); default five years; null = keep; a settings provider may give one per organisation. // Default: 1825
+ *         lost_reason?: scalar|Param|null, // Lost reason (a pipeline.lost_reasons key) of a deal whose quote is rejected; null = the first configured. // Default: "price"
+ *         public_path?: scalar|Param|null, // Path of the public answer page (the host imports the nowo_crm_kit_public routes outside the CRM's access control). // Default: "/quote"
+ *         public_base_url?: scalar|Param|null, // Origin of the e-mailed answer links, scheme and host only, no path (e.g. https://crm.example.com); null = the router's context (set framework.trusted_hosts, and router.default_uri for console or Messenger sends). // Default: null
+ *         document_renderer?: scalar|Param|null, // Service id of a host CrmDocumentRendererInterface; null = ReportKit's closed PDF runner when installed, else sending is unavailable. // Default: null
+ *         brand_provider?: scalar|Param|null, // Service id of a host CrmBrandProviderInterface (a brand per organisation); null = ReportKit's brand resolver when installed, else the neutral brand. // Default: null
+ *         mail_sender?: scalar|Param|null, // Service id of a host CrmMailSenderInterface; null = MailKit's mailer when installed (Symfony Mailer), else sending is unavailable. // Default: null
+ *         signature_provider?: scalar|Param|null, // Service id of a host CrmSignatureProviderInterface; null = the kit's own answer link. // Default: null
+ *     },
+ *     knowledge?: array{ // 0.16.0: knowledge-base suggestions for ticket replies (block D, FR-081).
+ *         article_suggester?: scalar|Param|null, // Service id of a host CrmArticleSuggesterInterface (search over the tenant's published articles); null = no suggestion. // Default: null
+ *     },
+ *     api?: array{ // 0.3.0: the Api\Operation layer (an MCP host needs only this) and the /crm/v1 JSON API.
+ *         enabled?: bool|Param, // The operations, the principal and the idempotency table. // Default: false
+ *         page_size?: int|Param, // Default page size of the keyset lists (at most 100). // Default: 25
+ *         idempotency_ttl_seconds?: int|Param, // How long an Idempotency-Key is kept. // Default: 86400
+ *         tenant_directory?: scalar|Param|null, // 0.22.0: service id of a CrmApiTenantDirectoryInterface (the candidates of tenants.list); null = only the configured tenant resolver's current tenant. // Default: null
+ *         http?: array{
+ *             enabled?: bool|Param, // The /crm/v1 routes (route type nowo_crm_kit_api). // Default: false
+ *             prefix?: scalar|Param|null, // Default: "/api"
+ *             authenticator?: scalar|Param|null, // Service id of a CrmApiAuthenticatorInterface; null = SecurityUserCrmApiAuthenticator (the firewall user + default_grant). // Default: null
+ *             tenant_resolver?: scalar|Param|null, // Service id of a CrmApiTenantResolverInterface; null = the configured tenant resolver. // Default: null
+ *             default_grant?: array{ // What SecurityUserCrmApiAuthenticator grants a firewall user.
+ *                 level?: "view"|"edit"|"manage"|Param, // Default: "view"
+ *                 amounts?: bool|Param, // Default: false
+ *                 consents?: bool|Param, // Default: false
+ *                 destructive?: bool|Param, // Default: false
+ *                 operations?: list<scalar|Param|null>,
+ *             },
+ *         },
  *     },
  *     invoices?: array{
  *         enabled?: bool|Param, // Default: false
  *     },
- *     campaigns?: array{
+ *     portal?: array{
  *         enabled?: bool|Param, // Default: false
  *     },
- *     portal?: array{
+ *     campaigns?: array{
  *         enabled?: bool|Param, // Default: false
  *     },
  *     reports?: array{

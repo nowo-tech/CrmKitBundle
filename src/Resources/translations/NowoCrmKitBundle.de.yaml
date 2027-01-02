@@ -702,7 +702,6 @@ deal:
         expected_close_from: 'Erwarteter Abschluss ab'
         expected_close_to: 'Erwarteter Abschluss bis'
         q_placeholder: 'Deals nach Titel suchen'
-        q_aria: 'Deals suchen'
     new: 'Neuer Deal'
     edit: 'Bearbeiten'
     edit_title: '%name% bearbeiten'
@@ -1307,7 +1306,10 @@ forecast:
     title: "Prognose"
     caption: "Prognose für %period%"
     zone_line: "Zeiten in %zone%; Geschäftsjahr ab %month%."
-    period_label: "%key% (%from% – %to%)"
+    period:
+        month: "%month% %year%"
+        quarter: "Q%number% %year% (%from% – %to%)"
+        year: "Geschäftsjahr %year% (%from% – %to%)"
     period_nav: "Zeitraum"
     previous: "Vorheriger Zeitraum"
     next: "Nächster Zeitraum"
@@ -1376,6 +1378,7 @@ forecast:
         category: "Kategorie"
         currency: "Währung"
         first_currency: "Häufigste Währung"
+        any_currency: "Alle Währungen"
     deals:
         title: "%category% · %line%"
         period: "Zeitraum %period%"

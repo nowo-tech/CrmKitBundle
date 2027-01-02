@@ -1,0 +1,20 @@
+{#
+  The period picker the forecast and goal pages share (0.23.0): the arrows (icon links with their name for assistive
+  technology and as a tooltip; the name itself without an icon set), the period in the person's language and, only when
+  another period shows, "Current period". Links in reading order, no JavaScript.
+  Variables: label (the period's text), previous, next, current (URLs), is_current (bool), prefix (of the test ids:
+  crm-forecast | crm-goals), bundle.
+#}
+{%- set _d = 'NowoCrmKitBundle' -%}
+{%- set _icons = nowo_ui_kit_icon_set|default('bootstrap-icons') != 'none' -%}
+{%- set _button = nowo_ui_class('btn_secondary', bundle) ~ (_icons ? ' ' ~ nowo_ui_class('btn_icon', bundle)) -%}
+{%- set _previous = 'forecast.previous'|trans({}, _d) -%}
+{%- set _next = 'forecast.next'|trans({}, _d) -%}
+<nav class="{{ nowo_ui_class('toolbar', bundle) }} crm-kit-period" aria-label="{{ 'forecast.period_nav'|trans({}, _d) }}" data-testid="{{ prefix }}-period">
+    <a class="{{ _button }}" href="{{ previous }}" rel="prev"{% if _icons %} aria-label="{{ _previous }}" title="{{ _previous }}"{% endif %} data-testid="{{ prefix }}-previous">{{ _icons ? include('@NowoUiKitBundle/components/_icon.html.twig', {name: 'prev', label: ''}, false)|trim|raw : _previous }}</a>
+    <strong class="crm-kit-period__label" data-testid="{{ prefix }}-period-label">{{ label }}</strong>
+    <a class="{{ _button }}" href="{{ next }}" rel="next"{% if _icons %} aria-label="{{ _next }}" title="{{ _next }}"{% endif %} data-testid="{{ prefix }}-next">{{ _icons ? include('@NowoUiKitBundle/components/_icon.html.twig', {name: 'next', label: ''}, false)|trim|raw : _next }}</a>
+    {%- if not is_current %}
+    <a class="{{ nowo_ui_class('btn_secondary', bundle) }}" href="{{ current }}" data-testid="{{ prefix }}-current">{{ 'forecast.current'|trans({}, _d) }}</a>
+    {%- endif %}
+</nav>

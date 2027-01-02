@@ -702,7 +702,6 @@ deal:
         expected_close_from: 'Chiusura prevista dal'
         expected_close_to: 'Chiusura prevista fino al'
         q_placeholder: 'Cerca trattative per titolo'
-        q_aria: 'Cerca trattative'
     new: 'Nuova trattativa'
     edit: 'Modifica'
     edit_title: 'Modifica %name%'
@@ -920,7 +919,7 @@ activity_log:
         kind: "Tipo"
         person: "Persona"
         any_kind: "Tutti i tipi"
-        anybody: "Chiunque"
+        anybody: "Qualsiasi persona"
         apply: "Filtra"
         clear: "Azzera"
         kind_note: "Note"
@@ -1307,7 +1306,10 @@ forecast:
     title: "Previsioni"
     caption: "Previsioni di %period%"
     zone_line: "Orari in %zone%; anno fiscale da %month%."
-    period_label: "%key% (%from% – %to%)"
+    period:
+        month: "%month% %year%"
+        quarter: "T%number% %year% (%from% – %to%)"
+        year: "anno fiscale %year% (%from% – %to%)"
     period_nav: "Periodo"
     previous: "Periodo precedente"
     next: "Periodo successivo"
@@ -1376,6 +1378,7 @@ forecast:
         category: "Categoria"
         currency: "Valuta"
         first_currency: "Valuta più usata"
+        any_currency: "Qualsiasi valuta"
     deals:
         title: "%category% · %line%"
         period: "Periodo %period%"

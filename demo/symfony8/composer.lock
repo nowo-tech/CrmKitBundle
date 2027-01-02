@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0c465d84e73d161b162040f8001f2a27",
+    "content-hash": "1917c862ae89622f8490e286487b1ce3",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -951,7 +951,7 @@
             "dist": {
                 "type": "path",
                 "url": "/var/crm-kit-bundle",
-                "reference": "8342c3d23324255624b6761482ed560d15ceee07"
+                "reference": "b3098378ece2dbae6f0f21b1dfdf7252ea5745f3"
             },
             "require": {
                 "doctrine/dbal": "^3.8.2 || ^4.0",
@@ -962,7 +962,7 @@
                 "nowo-tech/form-kit-bundle": "^2.25.1",
                 "nowo-tech/transaction-contract": "^1.1",
                 "nowo-tech/transaction-doctrine": "^1.10.1",
-                "nowo-tech/ui-kit-bundle": "^2.74",
+                "nowo-tech/ui-kit-bundle": "^2.96.2",
                 "php": ">=8.2 <8.7",
                 "psr/clock": "^1.0",
                 "psr/log": "^2.0 || ^3.0",
@@ -989,10 +989,10 @@
             "require-dev": {
                 "deptrac/deptrac": "^4.7.2",
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0 || ^0.13.0",
+                "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0",
                 "nowo-tech/mail-kit-bundle": "^2.8",
                 "nowo-tech/phpstan-frankenphp": "^1.3",
-                "nowo-tech/report-kit-bundle": "^0.3 || ^0.4",
+                "nowo-tech/report-kit-bundle": "^0.3 || ^0.4 || ^0.5",
                 "phpstan/extension-installer": "^1.4",
                 "phpstan/phpstan": "^2.0",
                 "phpstan/phpstan-phpunit": "^2.0",
@@ -1016,6 +1016,7 @@
                 "symfony/yaml": "^7.4 || ^8.0"
             },
             "suggest": {
+                "ext-intl": "Amounts and percentages of the screens in the person's own format (0.23.0); without it, 1 234,50 EUR",
                 "nowo-tech/doctrine-encrypt-bundle": "Seal the HubSpot credential with DoctrineEncrypt (secrets.box: DoctrineEncryptCrmSecretBox)",
                 "nowo-tech/mail-kit-bundle": "^2.8 — e-mail templates, snippets and Write e-mail (templates.enabled, 0.13.0; with nowo_mail_kit.templates.enabled)",
                 "nowo-tech/outbound-url-guard-bundle": "Pin api.hubapi.com to its resolved public address (import.hubspot.outbound_url_guard)",
@@ -1606,16 +1607,16 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.79.0",
+            "version": "v2.96.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "468125e1f4b11befab60519bdbfd7d2017fb212f"
+                "reference": "212ab9348f2a4b18f987f31f723b862cd76492cf"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/468125e1f4b11befab60519bdbfd7d2017fb212f",
-                "reference": "468125e1f4b11befab60519bdbfd7d2017fb212f",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/212ab9348f2a4b18f987f31f723b862cd76492cf",
+                "reference": "212ab9348f2a4b18f987f31f723b862cd76492cf",
                 "shasum": ""
             },
             "require": {
@@ -1636,7 +1637,7 @@
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0",
+                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0",
                 "nowo-tech/brand-contracts": "^1.0",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "phpstan/extension-installer": "^1.0",
@@ -1649,6 +1650,7 @@
                 "symfony/dom-crawler": "^7.4 || ^8.0",
                 "symfony/form": "^7.4 || ^8.0",
                 "symfony/http-client": "^7.4 || ^8.0",
+                "symfony/security-core": "^7.4 || ^8.0",
                 "symfony/validator": "^7.4 || ^8.0",
                 "symfony/yaml": "^7.4 || ^8.0",
                 "vincentlanglet/twig-cs-fixer": "^3.0 || ^4.0"
@@ -1658,6 +1660,7 @@
                 "phpunit/phpunit": "UI bundles: require-dev, to run Nowo\\UiKitBundle\\Test\\PageContractTestCase (REQ-UI-003 contract test)",
                 "symfony/form": "For the optional AppearanceType / AppearancePaletteType forms (appearance SPI)",
                 "symfony/http-client": "For the optional release_check feature (GitHub release-version dialog)",
+                "symfony/security-core": "The header actions slot passes the authenticated user (UserInterface) to providers; add symfony/security-bundle for the token storage. Without them the viewer is null.",
                 "symfony/ux-icons": "For icon_set: ux_icon in row actions and icons",
                 "symfony/validator": "Colour validation in the optional appearance forms"
             },
@@ -1705,8 +1708,8 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-11-28T14:35:44+00:00",
-            "published-time": "2026-11-28T14:48:17+00:00"
+            "time": "2027-01-01T23:17:38+00:00",
+            "published-time": "2027-01-01T23:20:27+00:00"
         },
         {
             "name": "psr/cache",
@@ -5071,16 +5074,16 @@
         },
         {
             "name": "symfony/security-bundle",
-            "version": "v8.2.0",
+            "version": "v8.2.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/security-bundle.git",
-                "reference": "69f1e1b4217ca063147b4e5c4d3744b2aaa9a349"
+                "reference": "c860cd015489a4abec2c24239994d9bc389a8b9e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/security-bundle/zipball/69f1e1b4217ca063147b4e5c4d3744b2aaa9a349",
-                "reference": "69f1e1b4217ca063147b4e5c4d3744b2aaa9a349",
+                "url": "https://api.github.com/repos/symfony/security-bundle/zipball/c860cd015489a4abec2c24239994d9bc389a8b9e",
+                "reference": "c860cd015489a4abec2c24239994d9bc389a8b9e",
                 "shasum": ""
             },
             "require": {
@@ -5095,9 +5098,9 @@
                 "symfony/http-foundation": "^7.4.23|^8.1.11",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/password-hasher": "^7.4|^8.0",
-                "symfony/security-core": "^8.2",
+                "symfony/security-core": "^8.2.2",
                 "symfony/security-csrf": "^8.2",
-                "symfony/security-http": "^8.2",
+                "symfony/security-http": "^8.2.3",
                 "symfony/service-contracts": "^2.5|^3"
             },
             "conflict": {
@@ -5154,7 +5157,7 @@
             "description": "Provides a tight integration of the Security component into the Symfony full-stack framework",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/security-bundle/tree/v8.2.0"
+                "source": "https://github.com/symfony/security-bundle/tree/v8.2.3"
             },
             "funding": [
                 {
@@ -5174,21 +5177,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T23:16:02+00:00",
-            "published-time": "2026-11-28T12:11:27+00:00"
+            "time": "2026-12-28T20:21:39+00:00",
+            "published-time": "2026-12-30T11:10:58+00:00"
         },
         {
             "name": "symfony/security-core",
-            "version": "v8.2.0",
+            "version": "v8.2.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/security-core.git",
-                "reference": "517fde33773050b9f272077b974935c22a5eba37"
+                "reference": "38c107481bf15c5c4a66834fae4dd74fdd179fd7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/security-core/zipball/517fde33773050b9f272077b974935c22a5eba37",
-                "reference": "517fde33773050b9f272077b974935c22a5eba37",
+                "url": "https://api.github.com/repos/symfony/security-core/zipball/38c107481bf15c5c4a66834fae4dd74fdd179fd7",
+                "reference": "38c107481bf15c5c4a66834fae4dd74fdd179fd7",
                 "shasum": ""
             },
             "require": {
@@ -5240,7 +5243,7 @@
             "description": "Symfony Security Component - Core Library",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/security-core/tree/v8.2.0"
+                "source": "https://github.com/symfony/security-core/tree/v8.2.3"
             },
             "funding": [
                 {
@@ -5260,8 +5263,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T13:10:27+00:00",
-            "published-time": "2026-11-28T12:12:58+00:00"
+            "time": "2026-12-29T20:32:30+00:00",
+            "published-time": "2026-12-30T11:10:52+00:00"
         },
         {
             "name": "symfony/security-csrf",
@@ -5339,16 +5342,16 @@
         },
         {
             "name": "symfony/security-http",
-            "version": "v8.2.0",
+            "version": "v8.2.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/security-http.git",
-                "reference": "5117d74eb5c2996168b6ca2ab9487a881f00c085"
+                "reference": "0dfb8074a793165c1981f4a430688ed8eb1823bf"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/security-http/zipball/5117d74eb5c2996168b6ca2ab9487a881f00c085",
-                "reference": "5117d74eb5c2996168b6ca2ab9487a881f00c085",
+                "url": "https://api.github.com/repos/symfony/security-http/zipball/0dfb8074a793165c1981f4a430688ed8eb1823bf",
+                "reference": "0dfb8074a793165c1981f4a430688ed8eb1823bf",
                 "shasum": ""
             },
             "require": {
@@ -5358,7 +5361,7 @@
                 "symfony/http-kernel": "^8.2",
                 "symfony/polyfill-mbstring": "^1.0",
                 "symfony/property-access": "^7.4|^8.0",
-                "symfony/security-core": "^8.2",
+                "symfony/security-core": "^8.2.2",
                 "symfony/service-contracts": "^2.5|^3"
             },
             "conflict": {
@@ -5408,7 +5411,7 @@
             "description": "Symfony Security Component - HTTP Integration",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/security-http/tree/v8.2.0"
+                "source": "https://github.com/symfony/security-http/tree/v8.2.3"
             },
             "funding": [
                 {
@@ -5428,8 +5431,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T23:16:02+00:00",
-            "published-time": "2026-11-28T12:11:48+00:00"
+            "time": "2026-12-29T04:05:50+00:00",
+            "published-time": "2026-12-30T11:13:53+00:00"
         },
         {
             "name": "symfony/service-contracts",

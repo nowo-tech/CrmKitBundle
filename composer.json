@@ -48,7 +48,7 @@
         "nowo-tech/form-kit-bundle": "^2.25.1",
         "nowo-tech/transaction-contract": "^1.1",
         "nowo-tech/transaction-doctrine": "^1.10.1",
-        "nowo-tech/ui-kit-bundle": "^2.74",
+        "nowo-tech/ui-kit-bundle": "^2.96.2",
         "psr/clock": "^1.0",
         "psr/log": "^2.0 || ^3.0",
         "symfony/asset": "^7.4 || ^8.0",
@@ -101,6 +101,7 @@
         "symfony/yaml": "^7.4 || ^8.0"
     },
     "suggest": {
+        "ext-intl": "Amounts and percentages of the screens in the person's own format (0.23.0); without it, 1 234,50 EUR",
         "nowo-tech/mail-kit-bundle": "^2.8 — e-mail templates, snippets and Write e-mail (templates.enabled, 0.13.0; with nowo_mail_kit.templates.enabled)",
         "nowo-tech/report-kit-bundle": "^0.3 — quote PDFs through the closed PDF runner and the organisation brand (quotes.enabled, 0.16.0)",
         "nowo-tech/search-kit-bundle": "^1.9 — header search groups for companies, contacts and deals (needs PHP >= 8.3)",
